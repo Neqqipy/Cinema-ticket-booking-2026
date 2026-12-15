@@ -1,0 +1,10 @@
+node_modules/
+dist/
+build/
+coverage/
+playwright-report/
+test-results/
+package-lock.json
+
+# Tài liệu kế hoạch gốc của nhóm – giữ nguyên định dạng của tác giả
+cinema-booking-team-plan.md
