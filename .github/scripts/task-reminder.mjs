@@ -112,9 +112,7 @@ function buildComment(issue, ownerLogin, targetStage, deadlineDisplay, cadenceIn
   const mention = ownerLogin ? `@${ownerLogin}` : 'bạn phụ trách';
   const displayName = ownerLogin && LOGIN_DISPLAY.get(ownerLogin) ? ` (${LOGIN_DISPLAY.get(ownerLogin)})` : '';
   const remaining = formatRemaining(cadenceInfo.diffHours);
-  const modeBadge = cadenceInfo.isUrgent
-    ? '🔴 **CẬN DEADLINE — Nhắc mỗi 1 giờ**'
-    : '🟡 **Nhắc định kỳ — 4 giờ/lần**';
+  const modeBadge = cadenceInfo.isUrgent ? '🔴 **CẬN DEADLINE — Nhắc mỗi 1 giờ**' : '🟡 **Nhắc định kỳ — 4 giờ/lần**';
 
   return [
     BOT_MARKER,
@@ -203,9 +201,7 @@ async function main() {
     '',
     '| Issue | Phụ trách | Trạng thái | Tần suất | Thời hạn |',
     '| :---: | :--- | :--- | :---: | :--- |',
-    ...results.map(
-      (r) => `| #${r.number} | ${r.owner || '-'} | ${r.status} | ${r.cadence} | ${r.remaining || '-'} |`
-    ),
+    ...results.map((r) => `| #${r.number} | ${r.owner || '-'} | ${r.status} | ${r.cadence} | ${r.remaining || '-'} |`),
   ];
   if (results.length === 0) {
     lines.push('| — | — | Không có task nào cần nhắc lúc này | — | — |');
