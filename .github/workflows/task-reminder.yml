@@ -1,0 +1,57 @@
+name: Task Reminder Bot (4h -> 1h)
+
+on:
+  schedule:
+    # Kiểm tra mỗi giờ; script tự điều chỉnh tần suất:
+    # - Bình thường (> 4h trước deadline Mở PR): nhắc 4 giờ/lần
+    # - Cận deadline (<= 4h trước deadline hoặc quá hạn): nhắc 1 giờ/lần
+    - cron: '0 * * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Chạy thử (chỉ xem trong Job Summary, không comment lên Issue)'
+        type: boolean
+        required: false
+        default: false
+      force:
+        description: 'Bỏ qua kiểm tra chu kỳ 4h/1h để nhắc ngay'
+        type: boolean
+        required: false
+        default: false
+      include_blocked:
+        description: 'Nhắc cả các Issue đang chờ Issue khác chưa đóng'
+        type: boolean
+        required: false
+        default: false
+      issue_number:
+        description: 'Chỉ kiểm tra riêng 1 số Issue (để trống để quét tất cả)'
+        type: string
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: read
+
+jobs:
+  remind-tasks:
+    name: Nhắc việc Issue chưa mở PR (4h -> 1h)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Run task reminder bot
+        run: node .github/scripts/task-reminder.mjs
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DRY_RUN: ${{ inputs.dry_run || 'false' }}
+          FORCE_REMINDER: ${{ inputs.force || 'false' }}
+          INCLUDE_BLOCKED: ${{ inputs.include_blocked || 'false' }}
+          ISSUE_NUMBER: ${{ inputs.issue_number || '' }}

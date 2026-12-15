@@ -1,0 +1,51 @@
+name: Review Reminder Bot (4h -> 1h)
+
+on:
+  schedule:
+    # Kiểm tra mỗi giờ (lệch 15 phút so với Task Reminder); script tự điều chỉnh tần suất:
+    # - Bình thường (> 4h trước mốc Review xong / Merge): nhắc 4 giờ/lần
+    # - Cận deadline (<= 4h trước mốc hoặc quá hạn): nhắc 1 giờ/lần
+    - cron: '15 * * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Chạy thử (chỉ xem trong Job Summary, không comment lên PR)'
+        type: boolean
+        required: false
+        default: false
+      force:
+        description: 'Bỏ qua kiểm tra chu kỳ 4h/1h để nhắc ngay'
+        type: boolean
+        required: false
+        default: false
+      pr_number:
+        description: 'Chỉ kiểm tra riêng 1 số PR (để trống để quét tất cả)'
+        type: string
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+  issues: read
+  pull-requests: write
+
+jobs:
+  remind-reviews:
+    name: Nhắc Review & Merge PR (4h -> 1h)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Run review reminder bot
+        run: node .github/scripts/review-reminder.mjs
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DRY_RUN: ${{ inputs.dry_run || 'false' }}
+          FORCE_REMINDER: ${{ inputs.force || 'false' }}
+          PR_NUMBER: ${{ inputs.pr_number || '' }}
