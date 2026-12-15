@@ -1,0 +1,22 @@
+{
+  "name": "@cinema/payment",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Payment Service – thanh toán giả lập, hoàn tiền và Webhook ký HMAC-SHA256",
+  "type": "module",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch --env-file-if-exists=../../.env src/server.js",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@cinema/shared-schemas": "0.1.0",
+    "express": "^5.3.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "supertest": "^7.3.2",
+    "vitest": "^5.1.2"
+  }
+}

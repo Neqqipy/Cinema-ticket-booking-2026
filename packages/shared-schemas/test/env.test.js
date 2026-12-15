@@ -1,0 +1,81 @@
+import { describe, expect, it } from 'vitest';
+import { z } from 'zod';
+import { EnvValidationError, envFields, parseEnv } from '../src/env.js';
+
+const schema = z.object({
+  NODE_ENV: envFields.nodeEnv(),
+  PORT: envFields.port(),
+  DATABASE_URL: envFields.databaseUrl(),
+  NAME: envFields.string(),
+});
+
+const validEnv = {
+  PORT: '3000',
+  DATABASE_URL: 'postgresql://postgres:secret@localhost:5432/cinema_core',
+  NAME: 'cinema',
+};
+
+function captureError(fn) {
+  try {
+    fn();
+  } catch (err) {
+    return err;
+  }
+  throw new Error('Expected function to throw');
+}
+
+describe('parseEnv', () => {
+  it('trả về giá trị đã ép kiểu khi env hợp lệ', () => {
+    expect(parseEnv('test-svc', schema, validEnv)).toEqual({
+      NODE_ENV: 'development',
+      PORT: 3000,
+      DATABASE_URL: validEnv.DATABASE_URL,
+      NAME: 'cinema',
+    });
+  });
+
+  it('bỏ qua biến thừa không khai báo trong schema', () => {
+    const result = parseEnv('test-svc', schema, { ...validEnv, UNRELATED: 'x' });
+    expect(result).not.toHaveProperty('UNRELATED');
+  });
+
+  it('liệt kê toàn bộ biến bắt buộc bị thiếu trong một lỗi duy nhất', () => {
+    const err = captureError(() => parseEnv('test-svc', schema, {}));
+    expect(err).toBeInstanceOf(EnvValidationError);
+    expect(err.serviceName).toBe('test-svc');
+    expect(err.message).toContain('[test-svc] Biến môi trường không hợp lệ');
+    for (const key of ['PORT', 'DATABASE_URL', 'NAME']) {
+      expect(err.message).toContain(`${key}: Thiếu biến môi trường bắt buộc`);
+    }
+    expect(err.issues).toHaveLength(3);
+  });
+
+  it('coi chuỗi rỗng hoặc chỉ có khoảng trắng là thiếu biến', () => {
+    const err = captureError(() => parseEnv('test-svc', schema, { ...validEnv, NAME: '   ' }));
+    expect(err.message).toContain('NAME: Thiếu biến môi trường bắt buộc');
+  });
+
+  it.each([
+    ['abc', 'Phải là số nguyên dương'],
+    ['0', 'Cổng phải từ 1 đến 65535'],
+    ['70000', 'Cổng phải từ 1 đến 65535'],
+  ])('từ chối PORT=%s', (value, message) => {
+    const err = captureError(() => parseEnv('test-svc', schema, { ...validEnv, PORT: value }));
+    expect(err.message).toContain(`PORT: ${message}`);
+  });
+
+  it.each(['mysql://root@localhost/db', 'not-a-url'])('từ chối DATABASE_URL=%s', (value) => {
+    const err = captureError(() => parseEnv('test-svc', schema, { ...validEnv, DATABASE_URL: value }));
+    expect(err.message).toContain('DATABASE_URL: Phải là URL PostgreSQL hợp lệ');
+  });
+
+  it('chấp nhận tiền tố postgres://', () => {
+    const url = 'postgres://u:p@db:5432/cinema_payment';
+    expect(parseEnv('test-svc', schema, { ...validEnv, DATABASE_URL: url }).DATABASE_URL).toBe(url);
+  });
+
+  it('từ chối NODE_ENV ngoài danh sách cho phép', () => {
+    const err = captureError(() => parseEnv('test-svc', schema, { ...validEnv, NODE_ENV: 'staging' }));
+    expect(err.message).toContain('NODE_ENV: Chỉ nhận một trong');
+  });
+});

@@ -171,7 +171,12 @@ async function main() {
     const cadence = evaluateCadence(now.utcMs, targetDeadline.utcMs, lastBotMs);
 
     if (!cadence.shouldRemind && !opts.force) {
-      results.push({ number: pr.number, mode: actionMode, status: 'SKIP_CADENCE', cadence: `${cadence.cadenceHours}h` });
+      results.push({
+        number: pr.number,
+        mode: actionMode,
+        status: 'SKIP_CADENCE',
+        cadence: `${cadence.cadenceHours}h`,
+      });
       continue;
     }
 
@@ -206,7 +211,7 @@ async function main() {
     '| PR | Người nhận nhắc | Trạng thái PR | Kết quả | Tần suất | Thời hạn |',
     '| :---: | :--- | :--- | :--- | :---: | :--- |',
     ...results.map(
-      (r) => `| #${r.number} | ${r.target || '-'} | ${r.mode} | ${r.status} | ${r.cadence} | ${r.remaining || '-'} |`
+      (r) => `| #${r.number} | ${r.target || '-'} | ${r.mode} | ${r.status} | ${r.cadence} | ${r.remaining || '-'} |`,
     ),
   ];
   if (results.length === 0) {

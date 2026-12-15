@@ -84,7 +84,10 @@ export function parseVnDayTime(dayMonthRaw, timeRaw, defaultYear = 2026) {
 
 export function resolveMemberLogin(raw) {
   if (!raw) return null;
-  const cleaned = raw.replace(/[*`@()]/g, '').trim().toLowerCase();
+  const cleaned = raw
+    .replace(/[*`@()]/g, '')
+    .trim()
+    .toLowerCase();
   for (const [key, login] of MEMBER_LOGINS.entries()) {
     if (cleaned === key || cleaned.includes(key)) return login;
   }

@@ -1,0 +1,49 @@
+name: Auto-assign Reviewer
+
+on:
+  pull_request:
+    types: [opened, reopened, ready_for_review]
+
+permissions:
+  pull-requests: write
+
+jobs:
+  assign:
+    name: Gán người review theo cặp
+    # Bỏ qua PR nháp, PR từ fork và PR do bot (Dependabot) tạo
+    if: >-
+      !github.event.pull_request.draft &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.user.type != 'Bot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/github-script@v9
+        with:
+          script: |
+            // Cặp review chéo 1-1 (CONTRIBUTING.md mục 5): TV1 ↔ TV3, TV2 ↔ TV4
+            const REVIEW_PAIRS = {
+              Acrylite: 'Tac-sudo',
+              'Tac-sudo': 'Acrylite',
+              vyntien: 'Neqqipy',
+              Neqqipy: 'vyntien',
+            };
+            const pr = context.payload.pull_request;
+            const { owner, repo } = context.repo;
+            const author = pr.user.login;
+            const reviewer = REVIEW_PAIRS[author];
+
+            if (!pr.assignees.some((a) => a.login === author)) {
+              await github.rest.issues.addAssignees({ owner, repo, issue_number: pr.number, assignees: [author] });
+            }
+
+            if (!reviewer) {
+              core.notice(`Không có cặp review cho ${author} – hãy chọn người review thủ công.`);
+              return;
+            }
+            if (pr.requested_reviewers.some((r) => r.login === reviewer)) {
+              core.info(`${reviewer} đã được yêu cầu review.`);
+              return;
+            }
+            await github.rest.pulls.requestReviewers({ owner, repo, pull_number: pr.number, reviewers: [reviewer] });
+            core.info(`Đã yêu cầu ${reviewer} review PR #${pr.number}.`);

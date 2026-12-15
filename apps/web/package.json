@@ -1,0 +1,7 @@
+{
+  "name": "@cinema/web",
+  "version": "0.1.0",
+  "private": true,
+  "description": "React 19 SPA – Vite, React Router 8 (Data Router), TanStack Query 5, Tailwind CSS 4, shadcn/ui",
+  "type": "module"
+}
