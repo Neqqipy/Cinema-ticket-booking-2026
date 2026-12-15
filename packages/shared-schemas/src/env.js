@@ -1,0 +1,65 @@
+import { z } from 'zod';
+
+const MISSING_MESSAGE = 'Thiếu biến môi trường bắt buộc';
+
+/**
+ * Lỗi ném ra khi biến môi trường không hợp lệ. `issues` giữ nguyên danh sách lỗi của Zod
+ * để có thể log/kiểm thử chi tiết; `message` đã được định dạng sẵn để in ra console.
+ */
+export class EnvValidationError extends Error {
+  constructor(serviceName, issues) {
+    const details = issues.map((issue) => `  - ${issue.path.join('.') || '(gốc)'}: ${issue.message}`).join('\n');
+    super(`[${serviceName}] Biến môi trường không hợp lệ:\n${details}`);
+    this.name = 'EnvValidationError';
+    this.serviceName = serviceName;
+    this.issues = issues;
+  }
+}
+
+const requiredString = () =>
+  z
+    .string({ error: (issue) => (issue.input === undefined ? MISSING_MESSAGE : 'Phải là chuỗi ký tự') })
+    .trim()
+    .min(1, MISSING_MESSAGE);
+
+/** Các bộ kiểm chứng dùng lại cho schema env của từng dịch vụ. */
+export const envFields = {
+  /** Chuỗi bắt buộc, không rỗng. */
+  string: requiredString,
+
+  /** Cổng TCP hợp lệ (1–65535), nhận chuỗi từ process.env và trả về số. */
+  port: () =>
+    requiredString()
+      .regex(/^\d+$/, 'Phải là số nguyên dương')
+      .transform(Number)
+      .pipe(z.number().int().min(1, 'Cổng phải từ 1 đến 65535').max(65535, 'Cổng phải từ 1 đến 65535')),
+
+  /** Chuỗi kết nối PostgreSQL dạng postgres:// hoặc postgresql://. */
+  databaseUrl: () =>
+    requiredString().pipe(
+      z.url({
+        protocol: /^postgres(ql)?$/,
+        error: 'Phải là URL PostgreSQL hợp lệ (postgresql://user:pass@host:5432/db)',
+      }),
+    ),
+
+  /** Môi trường chạy; mặc định development khi không khai báo. */
+  nodeEnv: () =>
+    z
+      .enum(['development', 'test', 'production'], {
+        error: 'Chỉ nhận một trong: development, test, production',
+      })
+      .default('development'),
+};
+
+/**
+ * Kiểm chứng `source` (mặc định `process.env`) theo `schema`.
+ * Trả về object đã ép kiểu; ném `EnvValidationError` liệt kê mọi biến thiếu/sai.
+ */
+export function parseEnv(serviceName, schema, source = process.env) {
+  const result = schema.safeParse(source);
+  if (!result.success) {
+    throw new EnvValidationError(serviceName, result.error.issues);
+  }
+  return result.data;
+}
