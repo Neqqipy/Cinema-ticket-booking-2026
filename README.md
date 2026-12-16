@@ -35,7 +35,31 @@ npm test                   # Vitest của mọi workspace
 npm --workspace=@cinema/api run dev   # chạy riêng 1 dịch vụ (đọc .env ở gốc repo)
 ```
 
-Mỗi dịch vụ kiểm chứng biến môi trường bằng Zod khi khởi động; thiếu hoặc sai biến sẽ in danh sách lỗi và thoát ngay. Khởi chạy toàn bộ hệ thống bằng `docker compose up` sẽ được bổ sung ở Task #2.
+Mỗi dịch vụ kiểm chứng biến môi trường bằng Zod khi khởi động; thiếu hoặc sai biến sẽ in danh sách lỗi và thoát ngay.
+
+## Khởi chạy toàn bộ hệ thống bằng Docker Compose
+
+Yêu cầu: Docker Engine kèm **Docker Compose v2.24+** (Docker Desktop bản mới đã có sẵn).
+
+```bash
+docker compose up --build          # build image, chờ PostgreSQL sẵn sàng rồi khởi động các dịch vụ
+docker compose ps                  # mọi container phải ở trạng thái "healthy"
+docker compose down                # dừng hệ thống (giữ dữ liệu CSDL)
+docker compose down -v             # dừng và XÓA dữ liệu CSDL để khởi tạo lại từ đầu
+```
+
+Không có file `.env` vẫn chạy được với giá trị trong `.env.example`; tạo `.env` khi cần đổi cổng hoặc bí mật.
+
+| Thành phần                   | URL trên máy host            | Ghi chú                                    |
+| ---------------------------- | ---------------------------- | ------------------------------------------ |
+| Giao diện SPA                | http://localhost:5173        | Nginx phục vụ bản build Vite               |
+| Core API (`services/api`)    | http://localhost:3000/health | CSDL `cinema_core`                         |
+| Payment (`services/payment`) | http://localhost:3001/health | CSDL `cinema_payment`                      |
+| Notification                 | http://localhost:3002/health | Gửi mail qua Mailpit                       |
+| Mailpit (hộp thư giả lập)    | http://localhost:8025        | SMTP `localhost:1025`                      |
+| PostgreSQL 17                | `localhost:5432`             | Tài khoản `postgres` / `postgres_dev_only` |
+
+Khi khởi động, container `api` và `payment` tự chạy `npm run db:migrate` rồi `npm run db:seed` nếu workspace có khai báo các script này (xem [CONTRIBUTING.md](./CONTRIBUTING.md) mục 6).
 
 Quy trình nhánh, commit, Pull Request và review xem tại [CONTRIBUTING.md](./CONTRIBUTING.md).
 

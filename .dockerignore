@@ -1,0 +1,19 @@
+# Build context của mọi Dockerfile là gốc repo – loại bỏ file không cần để build nhanh và không lộ bí mật
+**/node_modules
+**/dist
+**/build
+**/coverage
+**/.vite
+playwright-report
+test-results
+*.log
+
+.git
+.github
+.vscode
+.idea
+
+# Không bao giờ đưa file env thật vào image (chỉ giữ file mẫu)
+.env
+.env.*
+!.env.example
