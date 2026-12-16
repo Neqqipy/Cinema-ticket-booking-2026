@@ -9,6 +9,8 @@ export const SERVICE_NAME = 'payment';
  */
 export const envSchema = z.object({
   NODE_ENV: envFields.nodeEnv(),
+  /** Mức log pino (fatal…trace, silent); mặc định info */
+  LOG_LEVEL: envFields.logLevel(),
   /** Cổng HTTP của Payment Service */
   PAYMENT_PORT: envFields.port(),
   /** CSDL riêng `cinema_payment` */

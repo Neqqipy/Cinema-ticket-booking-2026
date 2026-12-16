@@ -37,6 +37,8 @@ npm --workspace=@cinema/api run dev   # chạy riêng 1 dịch vụ (đọc .env
 
 Mỗi dịch vụ kiểm chứng biến môi trường bằng Zod khi khởi động; thiếu hoặc sai biến sẽ in danh sách lỗi và thoát ngay.
 
+Mỗi dịch vụ ghi log JSON (pino) kèm `requestId` lấy từ header `x-request-id`; khi gọi sang dịch vụ khác, dùng `fetchWithRequestId` để giữ chung mã truy vết. Xem [`packages/observability`](packages/observability/README.md).
+
 ## Khởi chạy toàn bộ hệ thống bằng Docker Compose
 
 Yêu cầu: Docker Engine kèm **Docker Compose v2.24+** (Docker Desktop bản mới đã có sẵn).

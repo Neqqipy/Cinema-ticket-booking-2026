@@ -9,6 +9,8 @@ export const SERVICE_NAME = 'notification';
  */
 export const envSchema = z.object({
   NODE_ENV: envFields.nodeEnv(),
+  /** Mức log pino (fatal…trace, silent); mặc định info */
+  LOG_LEVEL: envFields.logLevel(),
   /** Cổng HTTP của Notification Service */
   NOTIFICATION_PORT: envFields.port(),
   /** Máy chủ SMTP (Mailpit khi chạy local) */

@@ -2,6 +2,9 @@ import { z } from 'zod';
 
 const MISSING_MESSAGE = 'Thiếu biến môi trường bắt buộc';
 
+/** Các mức log pino hợp lệ cho biến `LOG_LEVEL`. */
+export const LOG_LEVELS = ['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'];
+
 /**
  * Lỗi ném ra khi biến môi trường không hợp lệ. `issues` giữ nguyên danh sách lỗi của Zod
  * để có thể log/kiểm thử chi tiết; `message` đã được định dạng sẵn để in ra console.
@@ -50,6 +53,9 @@ export const envFields = {
         error: 'Chỉ nhận một trong: development, test, production',
       })
       .default('development'),
+
+  /** Mức log của pino; mặc định info. */
+  logLevel: () => z.enum(LOG_LEVELS, { error: `Chỉ nhận một trong: ${LOG_LEVELS.join(', ')}` }).default('info'),
 };
 
 /**
