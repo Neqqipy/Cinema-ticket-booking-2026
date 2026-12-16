@@ -2,7 +2,7 @@
 
 ## 1. Chức năng chính
 
-- Schema Zod 4 dùng chung giữa FE và BE (Booking, SeatHold, Payment… bổ sung ở các task sau) và hằng số domain.
+- Schema Zod 4 dùng chung giữa FE và BE (`ErrorDetailSchema`, `ErrorResponseSchema`, `HealthResponseSchema`, `PaginationQuerySchema`, `PaginationMetaSchema`, và các schema nghiệp vụ bổ sung ở các task sau) cùng tiện ích mở rộng OpenAPI 3.1 (`OpenAPIRegistry`, `OpenApiGeneratorV31`, `z` đã gắn `extendZodWithOpenApi`).
 - Tiện ích kiểm chứng biến môi trường `parseEnv` + bộ trường dựng sẵn `envFields` (`port`, `databaseUrl`, `string`, `nodeEnv`).
 
 ## 2. Cách dùng `parseEnv`
