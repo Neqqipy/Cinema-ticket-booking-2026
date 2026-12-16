@@ -7,9 +7,10 @@
 
 ## 2. Danh sách Endpoint chính
 
-| Phương thức | Đường dẫn | Quyền truy cập | Mô tả                      |
-| ----------- | --------- | -------------- | -------------------------- |
-| `GET`       | `/health` | Công khai      | Kiểm tra dịch vụ đang chạy |
+| Phương thức | Đường dẫn   | Quyền truy cập | Mô tả                                                  |
+| ----------- | ----------- | -------------- | ------------------------------------------------------ |
+| `GET`       | `/health`   | Công khai      | Kiểm tra dịch vụ đang chạy                             |
+| `GET`       | `/api-docs` | Công khai      | Giao diện Swagger UI sinh tự động từ Zod (OpenAPI 3.1) |
 
 ## 3. Biến môi trường & CSDL
 
@@ -20,5 +21,6 @@ _(Lưu ý SOA: dịch vụ này chỉ đọc và ghi trên CSDL của chính nó
 
 ## 4. Chạy & kiểm thử
 
-- Chạy local (đọc `.env` ở gốc repo nếu có): `npm --workspace=@cinema/api run dev` → `http://localhost:3000/health`
+- Chạy local (đọc `.env` ở gốc repo nếu có): `npm --workspace=@cinema/api run dev` → `http://localhost:3000/health` và `http://localhost:3000/api-docs`
 - Chạy kiểm thử: `npm --workspace=@cinema/api run test`
+- Kiểm tra đặc tả OpenAPI (Redocly CLI): `npm --workspace=@cinema/api run openapi:lint`
