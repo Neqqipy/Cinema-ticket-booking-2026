@@ -19,10 +19,11 @@ describe('createApp (api)', () => {
     expect(res.headers).not.toHaveProperty('x-powered-by');
   });
 
-  it('trả 404 cho đường dẫn không tồn tại', async () => {
+  it('trả 404 JSON lỗi chuẩn cho đường dẫn không tồn tại', async () => {
     const res = await request(app).get('/khong-ton-tai');
 
     expect(res.status).toBe(404);
+    expect(res.body.error).toMatchObject({ code: 'NOT_FOUND', requestId: res.headers['x-request-id'] });
     expect(res.headers).not.toHaveProperty('x-powered-by');
   });
 
