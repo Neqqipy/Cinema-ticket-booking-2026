@@ -3,7 +3,7 @@
 ## 1. Chức năng chính
 
 - Schema Zod 4 dùng chung giữa FE và BE (Booking, SeatHold, Payment… bổ sung ở các task sau) và hằng số domain.
-- Tiện ích kiểm chứng biến môi trường `parseEnv` + bộ trường dựng sẵn `envFields` (`port`, `databaseUrl`, `string`, `nodeEnv`).
+- Tiện ích kiểm chứng biến môi trường `parseEnv` + bộ trường dựng sẵn `envFields` (`port`, `databaseUrl`, `string`, `nodeEnv`, `logLevel`).
 
 ## 2. Cách dùng `parseEnv`
 

@@ -25,4 +25,12 @@ describe('createApp (notification)', () => {
     expect(res.status).toBe(404);
     expect(res.headers).not.toHaveProperty('x-powered-by');
   });
+
+  it('trả x-request-id: sinh mới khi thiếu, dùng lại khi client gửi lên', async () => {
+    const generated = await request(app).get('/health');
+    expect(generated.headers['x-request-id']).toMatch(/^[0-9a-f-]{36}$/);
+
+    const reused = await request(app).get('/health').set('x-request-id', 'trace-web-001');
+    expect(reused.headers['x-request-id']).toBe('trace-web-001');
+  });
 });

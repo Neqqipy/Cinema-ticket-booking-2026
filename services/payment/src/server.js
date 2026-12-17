@@ -1,3 +1,4 @@
+import { createLogger } from '@cinema/observability';
 import { EnvValidationError } from '@cinema/shared-schemas/env';
 import { createApp } from './app.js';
 import { SERVICE_NAME, loadEnv } from './config/env.js';
@@ -13,7 +14,9 @@ try {
   throw err;
 }
 
-createApp().listen(env.PAYMENT_PORT, (err) => {
+const logger = createLogger({ service: SERVICE_NAME, level: env.LOG_LEVEL });
+
+createApp({ logger }).listen(env.PAYMENT_PORT, (err) => {
   if (err) throw err;
-  console.log(`[${SERVICE_NAME}] đang chạy tại http://localhost:${env.PAYMENT_PORT} (${env.NODE_ENV})`);
+  logger.info({ port: env.PAYMENT_PORT, nodeEnv: env.NODE_ENV }, `đang chạy tại http://localhost:${env.PAYMENT_PORT}`);
 });
