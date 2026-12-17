@@ -1,5 +1,7 @@
 import js from '@eslint/js';
 import prettier from 'eslint-config-prettier';
+import reactHooks from 'eslint-plugin-react-hooks';
+import reactRefresh from 'eslint-plugin-react-refresh';
 import globals from 'globals';
 
 export default [
@@ -32,15 +34,32 @@ export default [
     },
   },
 
-  // React SPA chạy trên trình duyệt (plugin React/Hooks bổ sung ở Task #5)
+  // React SPA chạy trên trình duyệt (React 19 + Hooks + Fast Refresh)
   {
-    files: ['apps/web/**/*.{js,jsx}'],
+    files: ['apps/web/src/**/*.{js,jsx}'],
     languageOptions: {
+      ecmaVersion: 'latest',
+      sourceType: 'module',
       globals: { ...globals.browser },
       parserOptions: { ecmaFeatures: { jsx: true } },
     },
+    plugins: {
+      'react-hooks': reactHooks,
+      'react-refresh': reactRefresh,
+    },
+    rules: {
+      ...reactHooks.configs.recommended.rules,
+      'react-refresh/only-export-components': [
+        'warn',
+        { allowConstantExport: true, allowExportNames: ['useTheme', 'buttonVariants', 'badgeVariants'] },
+      ],
+      'no-unused-vars': ['error', { argsIgnorePattern: '^_', varsIgnorePattern: '^[A-Z_]', caughtErrors: 'none' }],
+      eqeqeq: ['error', 'always'],
+      'no-var': 'error',
+      'prefer-const': 'error',
+    },
   },
 
-  // Tắt các rule định dạng trùng với Prettier – luôn đặt cuối cùng
+  // Tắt các rule định dạng trùng với Prettier - luôn đặt cuối cùng
   prettier,
 ];
