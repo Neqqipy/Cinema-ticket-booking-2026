@@ -6,12 +6,15 @@
   "type": "module",
   "exports": {
     ".": "./src/index.js",
-    "./env": "./src/env.js"
+    "./env": "./src/env.js",
+    "./openapi": "./src/openapi.js",
+    "./common": "./src/common.js"
   },
   "scripts": {
     "test": "vitest run"
   },
   "dependencies": {
+    "@asteasolutions/zod-to-openapi": "^9.3.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
