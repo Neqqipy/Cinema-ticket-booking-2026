@@ -1,0 +1,57 @@
+import { z } from 'zod';
+
+/** Vai trò tài khoản lưu trong cột `users.role` (khách vãng lai `guest` không có tài khoản). */
+export const USER_ROLES = ['customer', 'staff', 'manager', 'admin'];
+
+export const PASSWORD_MIN_LENGTH = 8;
+/** bcrypt chỉ dùng 72 byte đầu của mật khẩu, phần dư bị bỏ qua nên phải chặn từ đầu vào. */
+export const PASSWORD_MAX_BYTES = 72;
+
+const byteLength = (value) => new TextEncoder().encode(value).length;
+
+/** Email đã cắt khoảng trắng và chuyển chữ thường để so trùng không phân biệt hoa thường. */
+export const emailSchema = z
+  .string({ error: 'Email là bắt buộc' })
+  .trim()
+  .toLowerCase()
+  .max(254, 'Email tối đa 254 ký tự')
+  .pipe(z.email('Email không hợp lệ'));
+
+export const passwordSchema = z
+  .string({ error: 'Mật khẩu là bắt buộc' })
+  .min(PASSWORD_MIN_LENGTH, `Mật khẩu tối thiểu ${PASSWORD_MIN_LENGTH} ký tự`)
+  .refine((value) => byteLength(value) <= PASSWORD_MAX_BYTES, `Mật khẩu tối đa ${PASSWORD_MAX_BYTES} byte`)
+  .regex(/\p{L}/u, 'Mật khẩu phải có ít nhất 1 chữ cái')
+  .regex(/\d/, 'Mật khẩu phải có ít nhất 1 chữ số');
+
+export const fullNameSchema = z
+  .string({ error: 'Họ tên là bắt buộc' })
+  .trim()
+  .min(2, 'Họ tên tối thiểu 2 ký tự')
+  .max(100, 'Họ tên tối đa 100 ký tự');
+
+/** Số điện thoại Việt Nam: bắt đầu bằng 0 hoặc +84, theo sau 9–10 chữ số. */
+export const phoneSchema = z
+  .string({ error: 'Số điện thoại phải là chuỗi ký tự' })
+  .trim()
+  .regex(/^(?:\+84|0)\d{9,10}$/, 'Số điện thoại không hợp lệ');
+
+/**
+ * Body của `POST /api/v1/auth/register`. Trường lạ (ví dụ `role`) bị loại bỏ,
+ * nên người dùng không thể tự cấp quyền khi đăng ký.
+ */
+export const registerBodySchema = z.object({
+  email: emailSchema,
+  password: passwordSchema,
+  fullName: fullNameSchema,
+  phone: phoneSchema.optional(),
+});
+
+/** Body của `POST /api/v1/auth/verify-email`: token gốc nhận được trong email. */
+export const verifyEmailBodySchema = z.object({
+  token: z
+    .string({ error: 'Mã xác thực là bắt buộc' })
+    .trim()
+    .min(1, 'Mã xác thực là bắt buộc')
+    .max(256, 'Mã xác thực không hợp lệ'),
+});

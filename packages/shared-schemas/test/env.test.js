@@ -86,4 +86,13 @@ describe('parseEnv', () => {
     const err = captureError(() => parseEnv('test-svc', logSchema, { LOG_LEVEL: 'verbose' }));
     expect(err.message).toContain('LOG_LEVEL: Chỉ nhận một trong: fatal, error');
   });
+
+  it('envFields.url chỉ nhận URL http(s)', () => {
+    const urlSchema = z.object({ URL: envFields.url() });
+    expect(parseEnv('test-svc', urlSchema, { URL: 'http://notification:3002' })).toEqual({
+      URL: 'http://notification:3002',
+    });
+    const err = captureError(() => parseEnv('test-svc', urlSchema, { URL: 'ftp://host' }));
+    expect(err.message).toContain('URL: Phải là URL http(s) hợp lệ');
+  });
 });
