@@ -9,6 +9,8 @@ export const SERVICE_NAME = 'api';
  */
 export const envSchema = z.object({
   NODE_ENV: envFields.nodeEnv(),
+  /** Mức log pino (fatal…trace, silent); mặc định info */
+  LOG_LEVEL: envFields.logLevel(),
   /** Cổng HTTP của Core API */
   API_PORT: envFields.port(),
   /** CSDL riêng `cinema_core` */

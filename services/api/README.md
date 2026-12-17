@@ -4,6 +4,7 @@
 
 - Auth, Catalog, Cinemas, Showtimes, Booking, Check-in, Reports, SSR Share.
 - Khi khởi động, kiểm chứng biến môi trường bằng Zod (`src/config/env.js`); thiếu/sai biến sẽ in danh sách lỗi và thoát với mã 1.
+- Ghi log JSON bằng `pino` (`@cinema/observability`): mọi phản hồi có header `x-request-id`, log của cùng một request có chung `requestId`, token/mật khẩu bị che.
 
 ## 2. Danh sách Endpoint chính
 
@@ -13,7 +14,7 @@
 
 ## 3. Biến môi trường & CSDL
 
-- Biến bắt buộc: `API_PORT`, `CORE_DATABASE_URL`, `CORS_ORIGIN` (xem `.env.example` ở gốc repo); `NODE_ENV` tùy chọn, mặc định `development`.
+- Biến bắt buộc: `API_PORT`, `CORE_DATABASE_URL`, `CORS_ORIGIN` (xem `.env.example` ở gốc repo); `NODE_ENV` tùy chọn, mặc định `development`; `LOG_LEVEL` tùy chọn, mặc định `info`.
 - CSDL sở hữu: `cinema_core`.
 
 _(Lưu ý SOA: dịch vụ này chỉ đọc và ghi trên CSDL của chính nó, không truy cập trực tiếp bảng của dịch vụ khác.)_

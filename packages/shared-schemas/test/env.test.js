@@ -78,4 +78,12 @@ describe('parseEnv', () => {
     const err = captureError(() => parseEnv('test-svc', schema, { ...validEnv, NODE_ENV: 'staging' }));
     expect(err.message).toContain('NODE_ENV: Chỉ nhận một trong');
   });
+
+  it('mặc định LOG_LEVEL=info và từ chối mức không hợp lệ', () => {
+    const logSchema = z.object({ LOG_LEVEL: envFields.logLevel() });
+    expect(parseEnv('test-svc', logSchema, {})).toEqual({ LOG_LEVEL: 'info' });
+    expect(parseEnv('test-svc', logSchema, { LOG_LEVEL: 'debug' })).toEqual({ LOG_LEVEL: 'debug' });
+    const err = captureError(() => parseEnv('test-svc', logSchema, { LOG_LEVEL: 'verbose' }));
+    expect(err.message).toContain('LOG_LEVEL: Chỉ nhận một trong: fatal, error');
+  });
 });

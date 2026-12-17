@@ -7,6 +7,7 @@
 FROM node:22-alpine AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./
+COPY packages/observability/package.json packages/observability/
 COPY packages/shared-schemas/package.json packages/shared-schemas/
 COPY services/payment/package.json services/payment/
 RUN npm ci --omit=dev --workspace=@cinema/payment --ignore-scripts --no-audit --no-fund
@@ -18,6 +19,7 @@ ENV NODE_ENV=production \
     NPM_CONFIG_FUND=false
 WORKDIR /app
 COPY --from=deps --chown=node:node /app ./
+COPY --chown=node:node packages/observability ./packages/observability
 COPY --chown=node:node packages/shared-schemas ./packages/shared-schemas
 COPY --chown=node:node services/payment ./services/payment
 COPY --chmod=755 docker/service-entrypoint.sh /usr/local/bin/service-entrypoint.sh
