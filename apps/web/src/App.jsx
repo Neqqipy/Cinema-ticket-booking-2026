@@ -33,7 +33,7 @@ const SAMPLE_MOVIES = [
     durationMinutes: 166,
     cinema: 'CineVN Quận 1 · Phòng 03 IMAX',
     rating: 'T16',
-    score: '9.2',
+    score: 9.2,
     format: 'IMAX 3D',
     priceVnd: 95000,
     posterGradient: 'from-amber-900/80 via-rose-950/90 to-slate-950',
@@ -45,7 +45,7 @@ const SAMPLE_MOVIES = [
     durationMinutes: 131,
     cinema: 'CineVN Thủ Đức · Gigamall',
     rating: 'T18',
-    score: '8.9',
+    score: 8.9,
     format: '2D · IMAX',
     priceVnd: 85000,
     posterGradient: 'from-rose-900/80 via-fuchsia-950/90 to-slate-950',
@@ -57,7 +57,7 @@ const SAMPLE_MOVIES = [
     durationMinutes: 138,
     cinema: 'CineVN Gò Vấp · Vincom',
     rating: 'K',
-    score: '8.7',
+    score: 8.7,
     format: '2D',
     priceVnd: 85000,
     posterGradient: 'from-blue-900/80 via-indigo-950/90 to-slate-950',
@@ -69,7 +69,7 @@ const SAMPLE_MOVIES = [
     durationMinutes: 100,
     cinema: 'CineVN Quận 1 · Phòng 02',
     rating: 'T13',
-    score: '8.5',
+    score: 8.5,
     format: '2D',
     priceVnd: 75000,
     posterGradient: 'from-emerald-900/80 via-teal-950/90 to-slate-950',
@@ -137,7 +137,7 @@ function CustomerPreview({ searchQuery }) {
               </Badge>
               <Badge variant="warning">
                 <Star className="size-3.5" aria-hidden="true" />
-                <span>IMAX 3D · 9.2</span>
+                <span>IMAX 3D · {formatNumber(SAMPLE_MOVIES[0].score, 1)}</span>
               </Badge>
             </div>
 
@@ -247,7 +247,7 @@ function CustomerPreview({ searchQuery }) {
                   </Badge>
                   <span className="inline-flex items-center gap-1 rounded-md bg-black/55 px-2 py-0.5 text-xs font-bold text-amber-300">
                     <Star className="size-3 fill-amber-300" aria-hidden="true" />
-                    {movie.score}
+                    {formatNumber(movie.score, 1)}
                   </span>
                 </div>
               </div>

@@ -1,7 +1,8 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '@/App';
+import { CustomerLayout } from '@/components/layout/CustomerLayout';
 import { THEME_STORAGE_KEY, ThemeProvider } from '@/contexts/ThemeContext';
 
 describe('Theme system and responsive layouts', () => {
@@ -10,7 +11,7 @@ describe('Theme system and responsive layouts', () => {
     document.documentElement.classList.remove('dark');
   });
 
-  it('toggles Light and Dark Mode and persists preference to localStorage', async () => {
+  it('does not write localStorage on initial render and persists only on explicit toggle', async () => {
     const user = userEvent.setup();
 
     render(
@@ -22,6 +23,7 @@ describe('Theme system and responsive layouts', () => {
     const toggleButton = screen.getByRole('button', { name: 'Chuyển sang chế độ tối' });
     expect(toggleButton).toHaveAttribute('aria-pressed', 'false');
     expect(document.documentElement.classList.contains('dark')).toBe(false);
+    expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBeNull();
 
     await user.click(toggleButton);
 
@@ -55,6 +57,7 @@ describe('Theme system and responsive layouts', () => {
     expect(screen.getAllByText(/95\.000 ₫/).length).toBeGreaterThanOrEqual(2);
     expect(screen.getByText('20/12/2026')).toBeInTheDocument();
     expect(screen.getByText('19:30')).toBeInTheDocument();
+    expect(screen.getByText('9,2')).toBeInTheDocument();
 
     const adminButton = screen.getByRole('button', { name: /Quản trị/i });
     await user.click(adminButton);
@@ -66,5 +69,24 @@ describe('Theme system and responsive layouts', () => {
     await user.click(backButton);
 
     expect(screen.getByRole('heading', { name: 'PHIM ĐANG CHIẾU' })).toBeInTheDocument();
+  });
+
+  it('handles empty navItems safely when clicking BrandLogo in CustomerLayout', async () => {
+    const user = userEvent.setup();
+    const onSelectNav = vi.fn();
+
+    render(
+      <ThemeProvider defaultTheme="light">
+        <CustomerLayout navItems={[]} onSelectNav={onSelectNav}>
+          <p>Nội dung trống</p>
+        </CustomerLayout>
+      </ThemeProvider>,
+    );
+
+    const brandLink = screen.getByRole('link', { name: /CineVN/i });
+    await user.click(brandLink);
+
+    expect(onSelectNav).not.toHaveBeenCalled();
+    expect(screen.getByText('Nội dung trống')).toBeInTheDocument();
   });
 });

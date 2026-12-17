@@ -28,6 +28,10 @@ export function CustomerLayout({
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const handleNavClick = (event, item) => {
+    if (!item) {
+      setMobileMenuOpen(false);
+      return;
+    }
     if (onSelectNav) {
       event.preventDefault();
       onSelectNav(item.id);
@@ -49,7 +53,12 @@ export function CustomerLayout({
           <div className="flex min-w-0 items-center gap-6">
             <a
               href="#top"
-              onClick={(event) => handleNavClick(event, navItems[0])}
+              aria-label="Trang chủ CineVN"
+              onClick={(event) => {
+                if (navItems[0]) {
+                  handleNavClick(event, navItems[0]);
+                }
+              }}
               className="rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card"
             >
               <BrandLogo />

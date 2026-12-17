@@ -25,6 +25,14 @@ function resolveInitialTheme() {
   return 'light';
 }
 
+function persistTheme(nextTheme) {
+  try {
+    window.localStorage.setItem(THEME_STORAGE_KEY, nextTheme);
+  } catch {
+    // Ignore storage write errors in restricted browsing modes
+  }
+}
+
 export function ThemeProvider({ children, defaultTheme }) {
   const [theme, setThemeState] = useState(() => {
     if (defaultTheme === 'light' || defaultTheme === 'dark') {
@@ -37,22 +45,21 @@ export function ThemeProvider({ children, defaultTheme }) {
     const root = document.documentElement;
     root.classList.toggle('dark', theme === 'dark');
     root.style.colorScheme = theme;
-
-    try {
-      window.localStorage.setItem(THEME_STORAGE_KEY, theme);
-    } catch {
-      // Ignore storage write errors in restricted browsing modes
-    }
   }, [theme]);
 
   const setTheme = useCallback((nextTheme) => {
     if (nextTheme === 'light' || nextTheme === 'dark') {
+      persistTheme(nextTheme);
       setThemeState(nextTheme);
     }
   }, []);
 
   const toggleTheme = useCallback(() => {
-    setThemeState((current) => (current === 'dark' ? 'light' : 'dark'));
+    setThemeState((current) => {
+      const next = current === 'dark' ? 'light' : 'dark';
+      persistTheme(next);
+      return next;
+    });
   }, []);
 
   const value = useMemo(
