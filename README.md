@@ -63,6 +63,19 @@ Không có file `.env` vẫn chạy được với giá trị trong `.env.exampl
 
 Khi khởi động, container `api` và `payment` tự chạy `npm run db:migrate` rồi `npm run db:seed` nếu workspace có khai báo các script này (xem [CONTRIBUTING.md](./CONTRIBUTING.md) mục 6).
 
+### Tài khoản demo (nạp sẵn bằng seed)
+
+Mật khẩu chung: `CinemaVN@2026` (chỉ dùng cho môi trường demo). Mọi tài khoản đã xác thực email.
+
+| Vai trò                     | Email                       | Phạm vi                                           |
+| --------------------------- | --------------------------- | ------------------------------------------------- |
+| Quản trị viên (`admin`)     | `admin@cinemavn.demo`       | Toàn chuỗi rạp                                    |
+| Quản lý rạp (`manager`)     | `manager.nvc@cinemavn.demo` | Cụm rạp Nguyễn Văn Cừ (gắn khi có seed `cinemas`) |
+| Nhân viên soát vé (`staff`) | `staff.nvc@cinemavn.demo`   | Cụm rạp Nguyễn Văn Cừ (gắn khi có seed `cinemas`) |
+| Khách hàng (`customer`)     | `customer01@cinemavn.demo`  | Hồ sơ và lịch sử đặt vé của chính mình            |
+| Khách hàng (`customer`)     | `customer02@cinemavn.demo`  | Hồ sơ và lịch sử đặt vé của chính mình            |
+| Khách vãng lai (`guest`)    | _(không cần tài khoản)_     | Đặt vé và tra cứu vé bằng mã đặt chỗ              |
+
 Quy trình nhánh, commit, Pull Request và review xem tại [CONTRIBUTING.md](./CONTRIBUTING.md).
 
 ## Phân công nhóm (4 thành viên)

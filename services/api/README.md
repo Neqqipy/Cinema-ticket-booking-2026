@@ -3,23 +3,34 @@
 ## 1. Chức năng chính
 
 - Auth, Catalog, Cinemas, Showtimes, Booking, Check-in, Reports, SSR Share.
+- Đăng ký tài khoản (`bcrypt`, kiểm chứng Zod) và xác thực email: mã xác thực chỉ lưu bản băm SHA-256, hạn 24 giờ, dùng một lần; liên kết xác thực được gửi qua `services/notification`.
 - Khi khởi động, kiểm chứng biến môi trường bằng Zod (`src/config/env.js`); thiếu/sai biến sẽ in danh sách lỗi và thoát với mã 1.
 - Ghi log JSON bằng `pino` (`@cinema/observability`): mọi phản hồi có header `x-request-id`, log của cùng một request có chung `requestId`, token/mật khẩu bị che.
+- Lỗi trả về dạng chuẩn `{ "error": { "code", "message", "details?", "requestId" } }`, không lộ stack trace hay lỗi thô của PostgreSQL. Response người dùng chỉ gồm các trường trong whitelist (`src/modules/auth/user.dto.js`), không bao giờ có `password_hash`.
 
 ## 2. Danh sách Endpoint chính
 
-| Phương thức | Đường dẫn | Quyền truy cập | Mô tả                      |
-| ----------- | --------- | -------------- | -------------------------- |
-| `GET`       | `/health` | Công khai      | Kiểm tra dịch vụ đang chạy |
+| Phương thức | Đường dẫn                   | Quyền truy cập | Mô tả                                                            |
+| ----------- | --------------------------- | -------------- | ---------------------------------------------------------------- |
+| `GET`       | `/health`                   | Công khai      | Kiểm tra dịch vụ đang chạy                                       |
+| `POST`      | `/api/v1/auth/register`     | Công khai      | Đăng ký `customer`: 201, 409 trùng email, 422 dữ liệu sai        |
+| `POST`      | `/api/v1/auth/verify-email` | Công khai      | Xác thực email bằng `{ token }`: 200, 400 mã sai/đã dùng/hết hạn |
 
 ## 3. Biến môi trường & CSDL
 
-- Biến bắt buộc: `API_PORT`, `CORE_DATABASE_URL`, `CORS_ORIGIN` (xem `.env.example` ở gốc repo); `NODE_ENV` tùy chọn, mặc định `development`; `LOG_LEVEL` tùy chọn, mặc định `info`.
-- CSDL sở hữu: `cinema_core`.
+- Biến bắt buộc: `API_PORT`, `CORE_DATABASE_URL`, `CORS_ORIGIN`, `NOTIFICATION_SERVICE_URL`, `WEB_APP_URL` (xem `.env.example` ở gốc repo). Tùy chọn: `NODE_ENV` (mặc định `development`), `LOG_LEVEL` (mặc định `info`), `BCRYPT_ROUNDS` (mặc định `12`).
+- CSDL sở hữu: `cinema_core`. Migration và seed (Knex 3, ES Module) nằm trong `src/db/migrations` và `src/db/seeds`.
+
+| Bảng                  | Ý nghĩa                                                                                                                  |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `users`               | Tài khoản: `email` (UNIQUE, chữ thường), `password_hash`, `full_name`, `phone`, `role`, `cinema_id`, `email_verified_at` |
+| `refresh_tokens`      | Bản băm refresh token theo họ `family_id`, phục vụ xoay vòng và phát hiện dùng lại (issue #14)                           |
+| `email_verifications` | Bản băm mã xác thực email, `expires_at`, `used_at`                                                                       |
 
 _(Lưu ý SOA: dịch vụ này chỉ đọc và ghi trên CSDL của chính nó, không truy cập trực tiếp bảng của dịch vụ khác.)_
 
 ## 4. Chạy & kiểm thử
 
 - Chạy local (đọc `.env` ở gốc repo nếu có): `npm --workspace=@cinema/api run dev` → `http://localhost:3000/health`
-- Chạy kiểm thử: `npm --workspace=@cinema/api run test`
+- CSDL: `npm --workspace=@cinema/api run db:migrate` · `db:rollback` · `db:seed` (seed chạy lại nhiều lần không tạo trùng). Docker Compose tự chạy `db:migrate` và `db:seed` khi container khởi động.
+- Chạy kiểm thử: `npm --workspace=@cinema/api run test`. Kiểm thử tích hợp (`test/*.integration.test.js`) chỉ chạy khi có `TEST_CORE_DATABASE_URL` trỏ tới **CSDL trống dành riêng cho test** (mọi bảng bị xóa và tạo lại); CI tự cấp PostgreSQL 17 cho biến này.
