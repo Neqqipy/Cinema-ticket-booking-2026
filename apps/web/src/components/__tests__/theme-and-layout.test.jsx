@@ -1,9 +1,23 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createMemoryRouter, MemoryRouter } from 'react-router';
+import { beforeEach, describe, expect, it } from 'vitest';
 import App from '@/App';
 import { CustomerLayout } from '@/components/layout/CustomerLayout';
 import { THEME_STORAGE_KEY, ThemeProvider } from '@/contexts/ThemeContext';
+import { createAuthStore } from '@/features/auth/auth-store';
+import { createDevSession } from '@/features/auth/dev-sessions';
+import { ROLES } from '@/features/auth/roles';
+import { createQueryClient } from '@/lib/query-client';
+import { createAppRoutes } from '@/routes/routes';
+
+function renderApp({ initialEntries = ['/'], session = null, defaultTheme } = {}) {
+  const authStore = createAuthStore(session);
+  const queryClient = createQueryClient();
+  const router = createMemoryRouter(createAppRoutes(authStore), { initialEntries });
+
+  return render(<App router={router} authStore={authStore} queryClient={queryClient} defaultTheme={defaultTheme} />);
+}
 
 describe('Theme system and responsive layouts', () => {
   beforeEach(() => {
@@ -14,13 +28,9 @@ describe('Theme system and responsive layouts', () => {
   it('does not write localStorage on initial render and persists only on explicit toggle', async () => {
     const user = userEvent.setup();
 
-    render(
-      <ThemeProvider defaultTheme="light">
-        <App />
-      </ThemeProvider>,
-    );
+    renderApp({ defaultTheme: 'light' });
 
-    const toggleButton = screen.getByRole('button', { name: 'Chuyển sang chế độ tối' });
+    const toggleButton = await screen.findByRole('button', { name: 'Chuyển sang chế độ tối' });
     expect(toggleButton).toHaveAttribute('aria-pressed', 'false');
     expect(document.documentElement.classList.contains('dark')).toBe(false);
     expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBeNull();
@@ -32,61 +42,50 @@ describe('Theme system and responsive layouts', () => {
     expect(screen.getByRole('button', { name: 'Chuyển sang chế độ sáng' })).toHaveAttribute('aria-pressed', 'true');
   });
 
-  it('restores saved Dark Mode from localStorage on initial render', () => {
+  it('restores saved Dark Mode from localStorage on initial render', async () => {
     window.localStorage.setItem(THEME_STORAGE_KEY, 'dark');
 
-    render(
-      <ThemeProvider>
-        <App />
-      </ThemeProvider>,
-    );
+    renderApp();
 
+    expect(await screen.findByRole('button', { name: 'Chuyển sang chế độ sáng' })).toBeInTheDocument();
     expect(document.documentElement.classList.contains('dark')).toBe(true);
-    expect(screen.getByRole('button', { name: 'Chuyển sang chế độ sáng' })).toBeInTheDocument();
   });
 
-  it('renders CustomerLayout with Vietnam Intl values and switches to AdminLayout', async () => {
+  it('renders CustomerLayout with Vietnam Intl values and navigates to AdminLayout for admin role', async () => {
     const user = userEvent.setup();
 
-    render(
-      <ThemeProvider defaultTheme="light">
-        <App />
-      </ThemeProvider>,
-    );
+    renderApp({ session: createDevSession(ROLES.ADMIN), defaultTheme: 'light' });
 
+    expect(await screen.findByRole('heading', { name: 'PHIM ĐANG CHIẾU' })).toBeInTheDocument();
     expect(screen.getAllByText(/95\.000 ₫/).length).toBeGreaterThanOrEqual(2);
     expect(screen.getByText('20/12/2026')).toBeInTheDocument();
     expect(screen.getByText('19:30')).toBeInTheDocument();
     expect(screen.getByText('9,2')).toBeInTheDocument();
 
-    const adminButton = screen.getByRole('button', { name: /Quản trị/i });
-    await user.click(adminButton);
+    const adminLink = screen.getByRole('link', { name: /Quản trị/i });
+    await user.click(adminLink);
 
-    expect(screen.getByRole('heading', { name: 'Bảng điều khiển' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Bảng điều khiển' })).toBeInTheDocument();
     expect(screen.getByText('541.700.000 ₫')).toBeInTheDocument();
 
-    const backButton = screen.getByRole('button', { name: /Về trang Khách hàng/i });
-    await user.click(backButton);
+    const backLink = screen.getByRole('link', { name: /Về trang Khách hàng/i });
+    await user.click(backLink);
 
-    expect(screen.getByRole('heading', { name: 'PHIM ĐANG CHIẾU' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'PHIM ĐANG CHIẾU' })).toBeInTheDocument();
   });
 
-  it('handles empty navItems safely when clicking BrandLogo in CustomerLayout', async () => {
-    const user = userEvent.setup();
-    const onSelectNav = vi.fn();
-
+  it('renders CustomerLayout safely when navItems is empty', () => {
     render(
-      <ThemeProvider defaultTheme="light">
-        <CustomerLayout navItems={[]} onSelectNav={onSelectNav}>
-          <p>Nội dung trống</p>
-        </CustomerLayout>
-      </ThemeProvider>,
+      <MemoryRouter>
+        <ThemeProvider defaultTheme="light">
+          <CustomerLayout navItems={[]}>
+            <p>Nội dung trống</p>
+          </CustomerLayout>
+        </ThemeProvider>
+      </MemoryRouter>,
     );
 
-    const brandLink = screen.getByRole('link', { name: /CineVN/i });
-    await user.click(brandLink);
-
-    expect(onSelectNav).not.toHaveBeenCalled();
+    expect(screen.getByRole('link', { name: /CineVN/i })).toHaveAttribute('href', '/');
     expect(screen.getByText('Nội dung trống')).toBeInTheDocument();
   });
 });
