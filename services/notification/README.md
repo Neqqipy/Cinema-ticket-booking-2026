@@ -15,7 +15,7 @@
 ## 3. Biến môi trường & CSDL
 
 - Biến bắt buộc: `NOTIFICATION_PORT`, `SMTP_HOST`, `SMTP_PORT`, `MAIL_FROM` (xem `.env.example` ở gốc repo); `NODE_ENV` tùy chọn, mặc định `development`; `LOG_LEVEL` tùy chọn, mặc định `info`.
-- CSDL sở hữu: — (không sở hữu CSDL).
+- CSDL sở hữu: không có (dịch vụ không lưu dữ liệu riêng).
 
 _(Lưu ý SOA: dịch vụ này chỉ đọc và ghi trên CSDL của chính nó, không truy cập trực tiếp bảng của dịch vụ khác.)_
 
