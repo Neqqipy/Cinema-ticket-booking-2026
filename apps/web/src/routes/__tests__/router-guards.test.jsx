@@ -125,6 +125,33 @@ describe('React Router 8 Data Router and role-based route protection', () => {
     expect(router.state.location.pathname).toBe(PATHS.staffCheckIn);
   });
 
+  it('ignores redirectTo containing control characters without hitting ErrorBoundary', async () => {
+    const { router } = renderAt('/login?redirectTo=%2F%09%2Fevil.com', {
+      session: createDevSession(ROLES.STAFF),
+    });
+
+    expect(await screen.findByRole('heading', { name: 'Soát vé QR và danh sách khán giả' })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe(PATHS.staffCheckIn);
+  });
+
+  it('falls back to role home after login when redirectTo targets an unauthorized area', async () => {
+    const user = userEvent.setup();
+    const { router } = renderAt('/login?redirectTo=%2Fadmin%2Fdashboard');
+
+    expect(await screen.findByRole('heading', { name: 'Đăng nhập CineVN' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Khách hàng' }));
+
+    expect(await screen.findByRole('heading', { name: 'PHIM ĐANG CHIẾU' })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe(PATHS.home);
+  });
+
+  it('renders 404 inside OpsShell for unknown paths under /admin', async () => {
+    renderAt('/admin/khong-co', { session: createDevSession(ROLES.ADMIN) });
+
+    expect(await screen.findByRole('heading', { name: 'Không tìm thấy trang' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Về trang Khách hàng/i })).toBeInTheDocument();
+  });
+
   it('loads and updates URL movie filters through Data Router loader', async () => {
     const user = userEvent.setup();
     const { router } = renderAt('/?format=imax');

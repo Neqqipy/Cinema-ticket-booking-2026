@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { filterMovies, parseMovieFilters } from '@/features/catalog/movie-filters';
 import { ROLES } from '@/features/auth/roles';
 import { shouldRetryQuery } from '@/lib/query-client';
-import { buildLoginPath, getHomePathForRole, PATHS, sanitizeRedirectPath } from '@/routes/paths';
+import { buildLoginPath, canRoleAccessPath, getHomePathForRole, PATHS, sanitizeRedirectPath } from '@/routes/paths';
 
 describe('paths, filters, and query retry policy', () => {
   it('blocks open-redirect targets and allows safe internal paths', () => {
@@ -10,10 +10,27 @@ describe('paths, filters, and query retry policy', () => {
     expect(sanitizeRedirectPath('/manager/showtimes?date=2026-12-20')).toBe('/manager/showtimes?date=2026-12-20');
     expect(sanitizeRedirectPath('//evil.example/phish')).toBeNull();
     expect(sanitizeRedirectPath('/\\evil.example')).toBeNull();
+    expect(sanitizeRedirectPath('/\t/evil.example')).toBeNull();
+    expect(sanitizeRedirectPath('/\n/evil.example')).toBeNull();
+    expect(sanitizeRedirectPath('/\r/evil.example')).toBeNull();
+    expect(sanitizeRedirectPath(decodeURIComponent('%2F%09%2Fevil.com'))).toBeNull();
+    expect(sanitizeRedirectPath(decodeURIComponent('%2F%0A%2Fevil.com'))).toBeNull();
     expect(sanitizeRedirectPath('https://evil.example')).toBeNull();
     expect(sanitizeRedirectPath('/login')).toBeNull();
     expect(sanitizeRedirectPath('/login?redirectTo=/admin')).toBeNull();
     expect(sanitizeRedirectPath(null)).toBeNull();
+  });
+
+  it('checks role access per protected route prefix', () => {
+    expect(canRoleAccessPath(ROLES.CUSTOMER, '/')).toBe(true);
+    expect(canRoleAccessPath(ROLES.CUSTOMER, '/account/profile')).toBe(true);
+    expect(canRoleAccessPath(ROLES.CUSTOMER, '/admin/dashboard')).toBe(false);
+    expect(canRoleAccessPath(ROLES.STAFF, '/staff/check-in')).toBe(true);
+    expect(canRoleAccessPath(ROLES.STAFF, '/manager/showtimes')).toBe(false);
+    expect(canRoleAccessPath(ROLES.MANAGER, '/staff/check-in')).toBe(true);
+    expect(canRoleAccessPath(ROLES.MANAGER, '/manager/reports')).toBe(true);
+    expect(canRoleAccessPath(ROLES.MANAGER, '/admin/users')).toBe(false);
+    expect(canRoleAccessPath(ROLES.ADMIN, '/admin/users')).toBe(true);
   });
 
   it('builds login redirect URLs preserving query params except for home', () => {
