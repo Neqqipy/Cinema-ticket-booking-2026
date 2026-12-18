@@ -1,19 +1,33 @@
 import express from 'express';
 import { createLogger, requestLogger } from '@cinema/observability';
 import { SERVICE_NAME } from './config/env.js';
+import { errorHandler, notFoundHandler } from './http/errors.js';
+import { createAuthRouter } from './modules/auth/auth.routes.js';
 
 /**
  * Tạo Express app (tách khỏi server.js để Supertest gọi trực tiếp không cần mở cổng).
  * `logger` mặc định ghi JSON ra stdout (im lặng khi chạy Vitest, NODE_ENV=test).
+ * Nhóm route nghiệp vụ chỉ được gắn khi truyền service tương ứng (server.js dựng từ CSDL thật).
+ *
+ * @param {object} [options]
+ * @param {import('pino').Logger} [options.logger]
+ * @param {ReturnType<import('./modules/auth/auth.service.js').createAuthService>} [options.authService]
  */
-export function createApp({ logger = createLogger({ service: SERVICE_NAME }) } = {}) {
+export function createApp({ logger = createLogger({ service: SERVICE_NAME }), authService } = {}) {
   const app = express();
   app.disable('x-powered-by');
   app.use(requestLogger({ logger }));
+  app.use(express.json({ limit: '100kb' }));
 
   app.get('/health', (_req, res) => {
     res.json({ status: 'ok', service: SERVICE_NAME });
   });
 
+  if (authService) {
+    app.use('/api/v1/auth', createAuthRouter({ authService }));
+  }
+
+  app.use(notFoundHandler);
+  app.use(errorHandler);
   return app;
 }

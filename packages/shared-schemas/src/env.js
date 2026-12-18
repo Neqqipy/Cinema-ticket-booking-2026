@@ -46,6 +46,12 @@ export const envFields = {
       }),
     ),
 
+  /** URL http:// hoặc https:// (địa chỉ dịch vụ khác, origin của SPA). */
+  url: () =>
+    requiredString().pipe(
+      z.url({ protocol: /^https?$/, error: 'Phải là URL http(s) hợp lệ (ví dụ http://localhost:3002)' }),
+    ),
+
   /** Môi trường chạy; mặc định development khi không khai báo. */
   nodeEnv: () =>
     z

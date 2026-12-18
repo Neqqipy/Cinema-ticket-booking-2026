@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { loadEnv } from '../src/config/env.js';
 
 const exampleEnv = parseDotenv(readFileSync(new URL('../../../.env.example', import.meta.url), 'utf8'));
-const REQUIRED = ['API_PORT', 'CORE_DATABASE_URL', 'CORS_ORIGIN'];
+const REQUIRED = ['API_PORT', 'CORE_DATABASE_URL', 'CORS_ORIGIN', 'NOTIFICATION_SERVICE_URL', 'WEB_APP_URL'];
 
 describe('loadEnv (api)', () => {
   it('chấp nhận toàn bộ giá trị mẫu trong .env.example', () => {

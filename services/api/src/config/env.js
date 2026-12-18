@@ -17,6 +17,17 @@ export const envSchema = z.object({
   CORE_DATABASE_URL: envFields.databaseUrl(),
   /** Origin của SPA được phép gọi API (Task #39 sẽ siết whitelist) */
   CORS_ORIGIN: envFields.string(),
+  /** Địa chỉ nội bộ của Notification Service (gửi email xác thực) */
+  NOTIFICATION_SERVICE_URL: envFields.url(),
+  /** Origin công khai của SPA, dùng dựng liên kết trong email (ví dụ /verify-email?token=...) */
+  WEB_APP_URL: envFields.url(),
+  /** Chi phí bcrypt (4–15); mặc định 12 */
+  BCRYPT_ROUNDS: z.coerce
+    .number({ error: 'Phải là số nguyên' })
+    .int('Phải là số nguyên')
+    .min(4, 'BCRYPT_ROUNDS phải từ 4 đến 15')
+    .max(15, 'BCRYPT_ROUNDS phải từ 4 đến 15')
+    .default(12),
 });
 
 /** Đọc và kiểm chứng env; ném `EnvValidationError` liệt kê mọi biến thiếu/sai. */

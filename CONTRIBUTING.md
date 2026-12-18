@@ -88,7 +88,7 @@ Tiếng Anh không dấu, chữ thường, nối bằng `-`:
 - **Định dạng:** tiền (`95.000 ₫`), ngày (`20/12/2026`), giờ (`19:30`) dùng chung helper `Intl` múi giờ `Asia/Ho_Chi_Minh`.
 - **Ranh giới SOA:** `apps/web` chỉ gọi REST API JSON; mỗi dịch vụ chỉ đọc/ghi CSDL của chính nó; thay đổi API phải cập nhật OpenAPI 3.1.
 - **Biến môi trường:** thêm biến mới vào schema `src/config/env.js` của dịch vụ **và** `.env.example`. Dịch vụ phải báo lỗi rõ ràng khi thiếu biến (test `env.test.js` kiểm tra `.env.example` luôn hợp lệ).
-- **Migration & Seed (Docker):** dịch vụ có CSDL khai báo script `db:migrate` và `db:seed` trong `package.json` của workspace; container tự chạy 2 script này mỗi lần khởi động, nên seed phải **chạy lại nhiều lần vẫn cho cùng kết quả** (idempotent).
+- **Migration & Seed (Docker):** dịch vụ có CSDL khai báo script `db:migrate` và `db:seed` trong `package.json` của workspace; container tự chạy 2 script này mỗi lần khởi động, nên seed phải **chạy lại nhiều lần vẫn cho cùng kết quả** (idempotent). Ở `services/api`, thêm file migration ES Module vào `src/db/migrations` (tên `YYYYMMDDHHmmss_<mô_tả>.js`, export `up`/`down`) và seed vào `src/db/seeds`; đặt tên ràng buộc theo Data dictionary (`pk_`, `fk_<bảng>_<cột>`, `uq_`, `idx_`, `ck_`).
 - **Bí mật:** tuyệt đối không commit `.env` hay khóa bí mật; không đặt secret vào biến `VITE_*` (bị nhúng vào bundle client).
 
 ## 7. Các lệnh hữu ích
