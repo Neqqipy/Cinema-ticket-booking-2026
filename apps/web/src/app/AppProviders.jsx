@@ -1,0 +1,33 @@
+import { useEffect } from 'react';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { ThemeProvider } from '@/contexts/ThemeContext';
+import { AuthProvider } from '@/features/auth/AuthProvider';
+
+/**
+ * Khi phiên kết thúc, xóa toàn bộ cache TanStack Query để dữ liệu cá nhân của tài khoản cũ
+ * (lịch sử đặt vé, hồ sơ) không hiển thị lại cho người dùng kế tiếp trên cùng trình duyệt.
+ */
+function useClearQueryCacheOnSignOut(authStore, queryClient) {
+  useEffect(() => {
+    let previousUserId = authStore.getUser()?.id ?? null;
+    return authStore.subscribe(() => {
+      const currentUserId = authStore.getUser()?.id ?? null;
+      if (previousUserId !== null && currentUserId !== previousUserId) {
+        queryClient.clear();
+      }
+      previousUserId = currentUserId;
+    });
+  }, [authStore, queryClient]);
+}
+
+export function AppProviders({ authStore, queryClient, defaultTheme, children }) {
+  useClearQueryCacheOnSignOut(authStore, queryClient);
+
+  return (
+    <ThemeProvider defaultTheme={defaultTheme}>
+      <QueryClientProvider client={queryClient}>
+        <AuthProvider store={authStore}>{children}</AuthProvider>
+      </QueryClientProvider>
+    </ThemeProvider>
+  );
+}

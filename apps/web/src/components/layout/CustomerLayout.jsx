@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Film, Menu, Search, ShieldCheck, User } from 'lucide-react';
+import { Link, NavLink } from 'react-router';
+import { Film, LogIn, LogOut, Menu, Search, ShieldCheck, User } from 'lucide-react';
 import { BrandLogo } from '@/components/layout/BrandLogo';
 import { ThemeToggle } from '@/components/theme/ThemeToggle';
 import { Button } from '@/components/ui/button';
@@ -9,35 +10,71 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTr
 import { VIETNAM_TIMEZONE } from '@/lib/intl';
 import { cn } from '@/lib/utils';
 
-const DEFAULT_NAV_ITEMS = [
-  { id: 'now-showing', label: 'Phim đang chiếu', href: '#phim-dang-chieu' },
-  { id: 'schedule', label: 'Lịch chiếu', href: '#lich-chieu' },
-  { id: 'tickets', label: 'Tra cứu & Vé của tôi', href: '#tra-cuu-ve' },
-];
+const focusRing =
+  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card';
+
+function AccountActions({ user, accountPath, loginPath, onSignOut, onNavigate, layout = 'inline' }) {
+  const stacked = layout === 'stacked';
+
+  if (!user) {
+    return (
+      <Button asChild variant="secondary" size="sm" className={stacked ? 'w-full justify-start' : 'h-10 gap-2 px-3'}>
+        <Link to={loginPath} onClick={onNavigate}>
+          <LogIn className="size-4" aria-hidden="true" />
+          <span>Đăng nhập</span>
+        </Link>
+      </Button>
+    );
+  }
+
+  return (
+    <div className={cn('flex gap-2', stacked ? 'flex-col' : 'items-center')}>
+      {accountPath ? (
+        <Button
+          asChild
+          variant="secondary"
+          size="sm"
+          className={stacked ? 'w-full justify-start' : 'h-10 gap-2 rounded-full px-3'}
+        >
+          <Link to={accountPath} onClick={onNavigate}>
+            <User className="size-4" aria-hidden="true" />
+            <span className="max-w-24 truncate text-sm font-medium">{user.fullName}</span>
+          </Link>
+        </Button>
+      ) : (
+        <span className="max-w-32 truncate px-2 text-sm font-medium text-muted-foreground">{user.fullName}</span>
+      )}
+      <Button
+        type="button"
+        variant="ghost"
+        size={stacked ? 'default' : 'icon'}
+        aria-label="Đăng xuất"
+        onClick={() => {
+          onNavigate?.();
+          onSignOut?.();
+        }}
+        className={stacked ? 'w-full justify-start' : undefined}
+      >
+        <LogOut className="size-4" aria-hidden="true" />
+        {stacked ? <span>Đăng xuất</span> : null}
+      </Button>
+    </div>
+  );
+}
 
 export function CustomerLayout({
   children,
-  navItems = DEFAULT_NAV_ITEMS,
-  activeNavId = 'now-showing',
-  onSelectNav,
-  onOpenAdmin,
+  navItems = [],
   searchQuery = '',
   onSearchChange,
-  userName = 'Tài khoản',
+  user = null,
+  accountPath,
+  opsPath,
+  loginPath = '/login',
+  onSignOut,
 }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-
-  const handleNavClick = (event, item) => {
-    if (!item) {
-      setMobileMenuOpen(false);
-      return;
-    }
-    if (onSelectNav) {
-      event.preventDefault();
-      onSelectNav(item.id);
-    }
-    setMobileMenuOpen(false);
-  };
+  const closeMobileMenu = () => setMobileMenuOpen(false);
 
   return (
     <div className="flex min-h-screen flex-col bg-background text-foreground">
@@ -51,43 +88,29 @@ export function CustomerLayout({
       <header className="sticky top-0 z-40 border-b border-border bg-card/95 backdrop-blur-md">
         <div className="mx-auto flex h-16 w-full max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
           <div className="flex min-w-0 items-center gap-6">
-            <a
-              href="#top"
-              aria-label="Trang chủ CineVN"
-              onClick={(event) => {
-                if (navItems[0]) {
-                  handleNavClick(event, navItems[0]);
-                }
-              }}
-              className="rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card"
-            >
+            <Link to="/" aria-label="Trang chủ CineVN" className={cn('rounded-lg', focusRing)}>
               <BrandLogo />
-            </a>
+            </Link>
 
             <nav aria-label="Điều hướng khách hàng" className="hidden items-center gap-1 lg:flex">
-              {navItems.map((item) => {
-                const isActive = item.id === activeNavId;
-                return (
-                  <a
-                    key={item.id}
-                    href={item.href}
-                    onClick={(event) => handleNavClick(event, item)}
-                    aria-current={isActive ? 'page' : undefined}
-                    className={cn(
-                      'relative rounded-md px-3 py-2 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card',
-                      isActive ? 'text-foreground' : 'text-muted-foreground hover:text-foreground',
-                    )}
-                  >
-                    {item.label}
-                    {isActive ? (
-                      <span
-                        className="absolute inset-x-3 -bottom-[13px] h-0.5 rounded-full bg-primary"
-                        aria-hidden="true"
-                      />
-                    ) : null}
-                  </a>
-                );
-              })}
+              {navItems.map((item) => (
+                <NavLink
+                  key={item.id}
+                  to={item.to}
+                  end={item.end}
+                  className={({ isActive }) =>
+                    cn(
+                      'relative rounded-md px-3 py-2 text-sm font-semibold transition-colors',
+                      focusRing,
+                      isActive
+                        ? 'text-foreground after:absolute after:inset-x-3 after:-bottom-[13px] after:h-0.5 after:rounded-full after:bg-primary'
+                        : 'text-muted-foreground hover:text-foreground',
+                    )
+                  }
+                >
+                  {item.label}
+                </NavLink>
+              ))}
             </nav>
           </div>
 
@@ -109,33 +132,18 @@ export function CustomerLayout({
 
             <ThemeToggle />
 
-            {onOpenAdmin ? (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={onOpenAdmin}
-                className="hidden h-10 gap-1.5 px-3 md:inline-flex"
-              >
-                <ShieldCheck className="size-4" aria-hidden="true" />
-                <span>Quản trị</span>
+            {opsPath ? (
+              <Button asChild variant="outline" size="sm" className="hidden h-10 gap-1.5 px-3 md:inline-flex">
+                <Link to={opsPath}>
+                  <ShieldCheck className="size-4" aria-hidden="true" />
+                  <span>Quản trị</span>
+                </Link>
               </Button>
             ) : null}
 
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              className="hidden h-10 gap-2 rounded-full px-3 sm:inline-flex"
-            >
-              <span
-                className="inline-flex size-6 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground"
-                aria-hidden="true"
-              >
-                <User className="size-3.5" />
-              </span>
-              <span className="max-w-24 truncate text-sm font-medium">{userName}</span>
-            </Button>
+            <div className="hidden sm:block">
+              <AccountActions user={user} accountPath={accountPath} loginPath={loginPath} onSignOut={onSignOut} />
+            </div>
 
             <Sheet open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
               <SheetTrigger asChild>
@@ -171,46 +179,43 @@ export function CustomerLayout({
                 </div>
 
                 <nav aria-label="Điều hướng di động" className="flex flex-col gap-1">
-                  {navItems.map((item) => {
-                    const isActive = item.id === activeNavId;
-                    return (
-                      <a
-                        key={item.id}
-                        href={item.href}
-                        onClick={(event) => handleNavClick(event, item)}
-                        aria-current={isActive ? 'page' : undefined}
-                        className={cn(
+                  {navItems.map((item) => (
+                    <NavLink
+                      key={item.id}
+                      to={item.to}
+                      end={item.end}
+                      onClick={closeMobileMenu}
+                      className={({ isActive }) =>
+                        cn(
                           'rounded-lg px-3 py-2.5 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                           isActive ? 'bg-primary text-primary-foreground' : 'text-foreground hover:bg-secondary',
-                        )}
-                      >
-                        {item.label}
-                      </a>
-                    );
-                  })}
+                        )
+                      }
+                    >
+                      {item.label}
+                    </NavLink>
+                  ))}
                 </nav>
 
                 <Separator />
 
                 <div className="flex flex-col gap-2">
-                  {onOpenAdmin ? (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      onClick={() => {
-                        setMobileMenuOpen(false);
-                        onOpenAdmin();
-                      }}
-                      className="w-full justify-start"
-                    >
-                      <ShieldCheck className="size-4" aria-hidden="true" />
-                      <span>Chuyển sang khu vực Quản trị</span>
+                  {opsPath ? (
+                    <Button asChild variant="outline" className="w-full justify-start">
+                      <Link to={opsPath} onClick={closeMobileMenu}>
+                        <ShieldCheck className="size-4" aria-hidden="true" />
+                        <span>Chuyển sang khu vực Quản trị</span>
+                      </Link>
                     </Button>
                   ) : null}
-                  <Button type="button" variant="secondary" className="w-full justify-start">
-                    <User className="size-4" aria-hidden="true" />
-                    <span>{userName}</span>
-                  </Button>
+                  <AccountActions
+                    user={user}
+                    accountPath={accountPath}
+                    loginPath={loginPath}
+                    onSignOut={onSignOut}
+                    onNavigate={closeMobileMenu}
+                    layout="stacked"
+                  />
                 </div>
               </SheetContent>
             </Sheet>
@@ -238,38 +243,21 @@ export function CustomerLayout({
           <div className="space-y-2.5">
             <h2 className="text-xs font-bold tracking-wider text-foreground uppercase">Khám phá</h2>
             <ul className="space-y-1.5 text-sm text-muted-foreground">
-              <li>
-                <a
-                  href="#phim-dang-chieu"
-                  onClick={(event) => handleNavClick(event, navItems[0])}
-                  className="rounded hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  Phim đang chiếu
-                </a>
-              </li>
-              <li>
-                <a
-                  href="#lich-chieu"
-                  onClick={(event) => handleNavClick(event, navItems[1] ?? navItems[0])}
-                  className="rounded hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  Lịch chiếu theo ngày
-                </a>
-              </li>
-              <li>
-                <a
-                  href="#tra-cuu-ve"
-                  onClick={(event) => handleNavClick(event, navItems[2] ?? navItems[0])}
-                  className="rounded hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  Tra cứu & Hủy vé
-                </a>
-              </li>
+              {navItems.map((item) => (
+                <li key={item.id}>
+                  <Link
+                    to={item.to}
+                    className="rounded hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    {item.label}
+                  </Link>
+                </li>
+              ))}
             </ul>
           </div>
 
           <div className="space-y-2.5 md:text-right">
-            <h2 className="text-xs font-bold tracking-wider text-foreground uppercase">Vận hành & Chuẩn hóa</h2>
+            <h2 className="text-xs font-bold tracking-wider text-foreground uppercase">Vận hành &amp; Chuẩn hóa</h2>
             <p className="text-sm text-muted-foreground">Múi giờ: {VIETNAM_TIMEZONE} · Tiền tệ: VND</p>
             <p className="text-sm text-muted-foreground">React 19 · Express 5 SOA · PostgreSQL 17</p>
           </div>

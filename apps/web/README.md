@@ -1,12 +1,34 @@
 # Ứng dụng: `apps/web` (React 19 SPA)
 
-> Khung workspace được tạo ở Task #1. Bộ khung Vite + React 19 + Tailwind CSS 4 + `shadcn/ui` sẽ được dựng ở **Task #5** (TV4), định tuyến Data Router ở **Task #7**.
+Giao diện SPA dùng React 19, Vite, Tailwind CSS 4, `shadcn/ui`, React Router 8 (Data Router) và TanStack Query 5.
 
-## 1. Chức năng chính
+## 1. Cấu trúc định tuyến (Data Router)
 
-- Giao diện cho 5 vai trò: khách vãng lai, khách hàng, nhân viên rạp, quản lý rạp, quản trị viên.
+Định nghĩa tập trung tại `src/routes/routes.jsx` với `createBrowserRouter`, `loader`, `action`, `middleware`, `lazy` theo từng trang và route lồng nhau:
+
+- **Công khai / Khách (`PublicShell`):** `/`, `/showtimes`, `/booking-lookup`, `/login`, `/register`, `/verify-email`, `/forbidden`, `*` (404).
+- **Khách hàng (`customer`):** `/account/profile`, `/account/bookings`.
+- **Nhân viên rạp (`staff`, `manager`, `admin`):** `/staff/check-in`.
+- **Quản lý rạp (`manager`, `admin`):** `/manager/showtimes`, `/manager/bookings`, `/manager/reports`.
+- **Quản trị viên (`admin`):** `/admin/dashboard`, `/admin/cinemas`, `/admin/movies`, `/admin/pricing`, `/admin/users`.
+
+Route cần quyền được bảo vệ đồng thời ở hai lớp: `middleware` (`requireRoles` chặn trước khi chạy `loader`) và `<ProtectedRoute />` (phản ứng ngay khi phiên thay đổi hoặc đăng xuất). Truy cập chưa đăng nhập chuyển về `/login?redirectTo=...`; sai vai trò chuyển về `/forbidden` (403).
+
+## 2. Quản lý trạng thái & dữ liệu
+
+- **Server state:** `TanStack Query 5` (`QueryClientProvider` cấu hình trong `src/lib/query-client.js`), tự xóa cache khi chuyển phiên/đăng xuất.
+- **Phiên xác thực:** `src/features/auth/auth-store.js` chỉ lưu trong bộ nhớ (không lưu access token vào `localStorage` theo mục 3.1). Vì vậy khi tải lại trang (F5), phiên hiện tại sẽ mất; ở bước tích hợp module Auth tiếp theo, ứng dụng sẽ tự gọi API refresh token (qua cookie `HttpOnly`) lúc khởi động để khôi phục phiên.
+- **Bộ lọc URL:** Trang chủ đọc/ghi `?q=` và `?format=` qua `movieFiltersLoader` và `useSearchParams`.
+
+## 3. Lưu ý bảo mật
+
 - Chỉ gọi REST API JSON của các dịch vụ; không truy cập CSDL trực tiếp.
+- Biến `VITE_*` được nhúng vào bundle phía client - **tuyệt đối không đặt bí mật** vào các biến này.
+- Kiểm tra quyền phía client chỉ phục vụ điều hướng UI; mọi API vẫn phải kiểm tra `authorize` và `scopeToCinema` phía server.
 
-## 2. Lưu ý bảo mật
+## 4. Kiểm thử
 
-- Biến `VITE_*` được nhúng vào bundle phía client — **tuyệt đối không đặt bí mật** vào các biến này.
+```bash
+npm test -w @cinema/web
+npm run build -w @cinema/web
+```
