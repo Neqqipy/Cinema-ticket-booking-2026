@@ -1,6 +1,6 @@
 import bcrypt from 'bcrypt';
 import request from 'supertest';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../src/app.js';
 import { createDb } from '../src/db/knex.js';
 import { DEMO_PASSWORD, DEMO_USERS } from '../src/db/seeds/01_demo_users.js';
@@ -51,6 +51,11 @@ describe.skipIf(!DB_URL)('Auth API: đăng ký và xác thực email (PostgreSQL
     await db('users').del(); // CASCADE xóa refresh_tokens, email_verifications
     clock = new Date('2026-12-20T12:00:00Z');
     notificationClient = { sendEmailVerification: vi.fn().mockResolvedValue(undefined) };
+  });
+
+  // Trả lại biến môi trường đã stub kể cả khi test lỗi giữa chừng.
+  afterEach(() => {
+    vi.unstubAllEnvs();
   });
 
   afterAll(async () => {
@@ -199,7 +204,6 @@ describe.skipIf(!DB_URL)('Auth API: đăng ký và xác thực email (PostgreSQL
       vi.stubEnv('BCRYPT_ROUNDS', '4');
       await db.seed.run();
       await db.seed.run();
-      vi.unstubAllEnvs();
 
       const rows = await db('users').orderBy('email');
       expect(rows).toHaveLength(DEMO_USERS.length);
@@ -208,6 +212,20 @@ describe.skipIf(!DB_URL)('Auth API: đăng ký và xác thực email (PostgreSQL
         expect(row.email_verified_at).not.toBeNull();
         await expect(bcrypt.compare(DEMO_PASSWORD, row.password_hash)).resolves.toBe(true);
       }
+    });
+
+    it('chạy lại chỉ bổ sung tài khoản còn thiếu, không đụng tài khoản đã có', async () => {
+      vi.stubEnv('BCRYPT_ROUNDS', '4');
+      await db.seed.run();
+      const [kept, removed] = DEMO_USERS;
+      await db('users').where({ email: removed.email }).del();
+      const before = await db('users').where({ email: kept.email }).first('id', 'password_hash');
+
+      await db.seed.run();
+
+      expect(await db('users').count({ n: '*' }).first()).toEqual({ n: String(DEMO_USERS.length) });
+      expect(await db('users').where({ email: kept.email }).first('id', 'password_hash')).toEqual(before);
+      expect(await db('users').where({ email: removed.email }).first('id')).toBeDefined();
     });
   });
 });

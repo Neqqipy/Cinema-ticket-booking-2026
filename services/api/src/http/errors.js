@@ -41,7 +41,9 @@ export function notFoundHandler(req, _res, next) {
  * Lỗi không lường trước chỉ ghi chi tiết vào log; client chỉ nhận thông báo chung,
  * không lộ stack trace hay lỗi thô của PostgreSQL.
  */
-export function errorHandler(err, req, res, _next) {
+export function errorHandler(err, req, res, next) {
+  // Response đã gửi một phần (ví dụ đang stream): giao cho handler mặc định của Express đóng kết nối.
+  if (res.headersSent) return next(err);
   if (err instanceof HttpError) {
     return sendError(res, err.status, err);
   }

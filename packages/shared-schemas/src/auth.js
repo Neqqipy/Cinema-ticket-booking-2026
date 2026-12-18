@@ -44,7 +44,11 @@ export const registerBodySchema = z.object({
   email: emailSchema,
   password: passwordSchema,
   fullName: fullNameSchema,
-  phone: phoneSchema.optional(),
+  // Ô tùy chọn để trống trên form (react-hook-form gửi "") được coi như không nhập.
+  phone: z.preprocess(
+    (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+    phoneSchema.optional(),
+  ),
 });
 
 /** Body của `POST /api/v1/auth/verify-email`: token gốc nhận được trong email. */

@@ -17,15 +17,27 @@ export const DEMO_USERS = [
 
 /**
  * Idempotent: chạy lại mỗi lần container khởi động (DB_SEED_ON_START) không tạo trùng
- * và không ghi đè tài khoản đã có.
+ * và không ghi đè tài khoản đã có. Chỉ băm mật khẩu cho tài khoản còn thiếu để không tốn
+ * CPU bcrypt mỗi lần khởi động; `onConflict` vẫn giữ an toàn khi hai tiến trình seed chạy cùng lúc.
  *
  * @param {import('knex').Knex} knex
  */
 export async function seed(knex) {
+  const existing = new Set(
+    await knex('users')
+      .whereIn(
+        'email',
+        DEMO_USERS.map((user) => user.email),
+      )
+      .pluck('email'),
+  );
+  const missing = DEMO_USERS.filter((user) => !existing.has(user.email));
+  if (missing.length === 0) return;
+
   const rounds = Number(process.env.BCRYPT_ROUNDS) || DEFAULT_BCRYPT_ROUNDS;
   const verifiedAt = new Date();
   const rows = await Promise.all(
-    DEMO_USERS.map(async (user) => ({
+    missing.map(async (user) => ({
       ...user,
       password_hash: await hashPassword(DEMO_PASSWORD, rounds),
       email_verified_at: verifiedAt,

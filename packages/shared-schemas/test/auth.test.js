@@ -23,6 +23,13 @@ describe('registerBodySchema', () => {
     expect(fieldsOf(registerBodySchema.safeParse({ ...valid, phone: '12345' }))).toEqual(['phone']);
   });
 
+  it.each(['', '   '])('coi số điện thoại rỗng %j như không nhập (ô trống của form)', (phone) => {
+    const data = registerBodySchema.parse({ ...valid, phone });
+
+    expect(data).toEqual(valid);
+    expect(data.phone).toBeUndefined();
+  });
+
   it.each([
     ['quá ngắn', 'Ab1'],
     ['không có chữ số', 'MatKhauDai'],
