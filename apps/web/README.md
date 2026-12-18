@@ -17,7 +17,7 @@ Route cần quyền được bảo vệ đồng thời ở hai lớp: `middlewar
 ## 2. Quản lý trạng thái & dữ liệu
 
 - **Server state:** `TanStack Query 5` (`QueryClientProvider` cấu hình trong `src/lib/query-client.js`), tự xóa cache khi chuyển phiên/đăng xuất.
-- **Phiên xác thực:** `src/features/auth/auth-store.js` chỉ lưu trong bộ nhớ (không lưu access token vào `localStorage`).
+- **Phiên xác thực:** `src/features/auth/auth-store.js` chỉ lưu trong bộ nhớ (không lưu access token vào `localStorage` theo mục 3.1). Vì vậy khi tải lại trang (F5), phiên hiện tại sẽ mất; ở bước tích hợp module Auth tiếp theo, ứng dụng sẽ tự gọi API refresh token (qua cookie `HttpOnly`) lúc khởi động để khôi phục phiên.
 - **Bộ lọc URL:** Trang chủ đọc/ghi `?q=` và `?format=` qua `movieFiltersLoader` và `useSearchParams`.
 
 ## 3. Lưu ý bảo mật

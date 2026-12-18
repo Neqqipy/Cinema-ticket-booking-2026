@@ -28,12 +28,16 @@ function lazyPlaceholder(props) {
   };
 }
 
-function createProtectedArea({ path, allowedRoles, authStore, defaultChildPath, children }) {
+function createProtectedArea({ path, allowedRoles, authStore, defaultChildPath, notFoundRoute, children }) {
+  const areaChildren = [{ index: true, loader: redirectTo(defaultChildPath), element: null }, ...children];
+  if (notFoundRoute) {
+    areaChildren.push(notFoundRoute);
+  }
   return {
     path,
     middleware: [requireRoles(authStore, allowedRoles)],
     element: <ProtectedRoute allowedRoles={allowedRoles} />,
-    children: [{ index: true, loader: redirectTo(defaultChildPath), element: null }, ...children],
+    children: areaChildren,
   };
 }
 
@@ -146,6 +150,11 @@ export function createAppRoutes(authStore) {
               allowedRoles: AREA_ROLES.staff,
               authStore,
               defaultChildPath: PATHS.staffCheckIn,
+              notFoundRoute: {
+                path: '*',
+                handle: { title: 'Không tìm thấy trang' },
+                lazy: lazyComponent(() => import('@/pages/NotFoundPage'), 'NotFoundPage'),
+              },
               children: [
                 {
                   path: 'check-in',
@@ -167,6 +176,11 @@ export function createAppRoutes(authStore) {
               allowedRoles: AREA_ROLES.manager,
               authStore,
               defaultChildPath: PATHS.managerShowtimes,
+              notFoundRoute: {
+                path: '*',
+                handle: { title: 'Không tìm thấy trang' },
+                lazy: lazyComponent(() => import('@/pages/NotFoundPage'), 'NotFoundPage'),
+              },
               children: [
                 {
                   path: 'showtimes',
@@ -214,6 +228,11 @@ export function createAppRoutes(authStore) {
               allowedRoles: AREA_ROLES.admin,
               authStore,
               defaultChildPath: PATHS.adminDashboard,
+              notFoundRoute: {
+                path: '*',
+                handle: { title: 'Không tìm thấy trang' },
+                lazy: lazyComponent(() => import('@/pages/NotFoundPage'), 'NotFoundPage'),
+              },
               children: [
                 {
                   path: 'dashboard',

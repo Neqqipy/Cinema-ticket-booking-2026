@@ -1,11 +1,14 @@
 import { data, redirect } from 'react-router';
 import { createDevSession } from '@/features/auth/dev-sessions';
 import { isKnownRole } from '@/features/auth/roles';
-import { getHomePathForRole, sanitizeRedirectPath } from '@/routes/paths';
+import { canRoleAccessPath, getHomePathForRole, sanitizeRedirectPath } from '@/routes/paths';
 
 function resolvePostLoginPath(request, role) {
   const requested = sanitizeRedirectPath(new URL(request.url).searchParams.get('redirectTo'));
-  return requested ?? getHomePathForRole(role);
+  if (requested && canRoleAccessPath(role, requested)) {
+    return requested;
+  }
+  return getHomePathForRole(role);
 }
 
 /** Người đã đăng nhập mở lại `/login` được chuyển thẳng về đích, tránh tạo phiên chồng phiên. */
