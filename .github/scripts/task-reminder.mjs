@@ -156,7 +156,7 @@ async function main() {
     if (!targetDeadline) continue;
 
     const reminder = evaluateMilestone(now.utcMs, targetDeadline.utcMs, issue.comments?.nodes, BOT_MARKER);
-    const milestoneLabel = reminder.milestone ? reminder.milestone.label : (opts.force ? 'Thủ công' : '> 1 ngày');
+    const milestoneLabel = reminder.milestone ? reminder.milestone.label : opts.force ? 'Thủ công' : '> 1 ngày';
 
     if (!reminder.shouldRemind && !opts.force) {
       results.push({ number: issue.number, status: 'SKIP_MILESTONE', milestone: milestoneLabel });
@@ -192,7 +192,9 @@ async function main() {
     '',
     '| Issue | Phụ trách | Trạng thái | Mốc nhắc | Thời hạn |',
     '| :---: | :--- | :--- | :---: | :--- |',
-    ...results.map((r) => `| #${r.number} | ${r.owner || '-'} | ${r.status} | ${r.milestone} | ${r.remaining || '-'} |`),
+    ...results.map(
+      (r) => `| #${r.number} | ${r.owner || '-'} | ${r.status} | ${r.milestone} | ${r.remaining || '-'} |`,
+    ),
   ];
   if (results.length === 0) {
     lines.push('| - | - | Không có task nào cần nhắc lúc này | - | - |');

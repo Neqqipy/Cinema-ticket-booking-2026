@@ -106,12 +106,9 @@ export function resolveMemberLogin(raw) {
 export function extractIssueMeta(body, defaultYear = 2026) {
   const text = (body || '').replace(/\r\n/g, '\n');
 
-  const ownerMatch =
-    text.match(/Người phụ trách:\*\*\s*([^\n]+)/i) ||
-    text.match(/([@a-zA-Z0-9_-]+)\)?\s+làm\b/i);
+  const ownerMatch = text.match(/Người phụ trách:\*\*\s*([^\n]+)/i) || text.match(/([@a-zA-Z0-9_-]+)\)?\s+làm\b/i);
   const reviewerMatch =
-    text.match(/Người review 1-1:\*\*\s*([^\n]+)/i) ||
-    text.match(/,\s*[^(\n]*\(?(@?[a-zA-Z0-9_-]+)\)?\s+review\b/i);
+    text.match(/Người review 1-1:\*\*\s*([^\n]+)/i) || text.match(/,\s*[^(\n]*\(?(@?[a-zA-Z0-9_-]+)\)?\s+review\b/i);
   const blockedMatch = text.match(/Chờ Task #[^:]*:\*\*\s*([^\n]+)/i);
 
   const prMatch =
@@ -149,16 +146,9 @@ export function milestoneMarker(key, deadlineMs) {
  * Determine whether to send a reminder for the current deadline milestone (24h, 12h, 4h, 1h, overdue).
  * Each milestone is reminded at most once per deadline timestamp.
  */
-export function evaluateMilestone(
-  nowMs,
-  deadlineMs,
-  comments,
-  botMarker,
-  milestones = REMINDER_MILESTONES,
-) {
+export function evaluateMilestone(nowMs, deadlineMs, comments, botMarker, milestones = REMINDER_MILESTONES) {
   const diffHours = (deadlineMs - nowMs) / HOUR_MS;
-  const milestone =
-    milestones.find((m) => diffHours <= m.maxHours + CRON_TOLERANCE_HOURS) || null;
+  const milestone = milestones.find((m) => diffHours <= m.maxHours + CRON_TOLERANCE_HOURS) || null;
 
   if (!milestone) {
     return { shouldRemind: false, milestone: null, diffHours };

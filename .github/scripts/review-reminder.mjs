@@ -164,8 +164,14 @@ async function main() {
       };
     }
 
-    const reminder = evaluateMilestone(now.utcMs, targetDeadline.utcMs, pr.comments?.nodes, BOT_MARKER, REVIEW_MILESTONES);
-    const milestoneLabel = reminder.milestone ? reminder.milestone.label : (opts.force ? 'Thủ công' : '> 1 ngày');
+    const reminder = evaluateMilestone(
+      now.utcMs,
+      targetDeadline.utcMs,
+      pr.comments?.nodes,
+      BOT_MARKER,
+      REVIEW_MILESTONES,
+    );
+    const milestoneLabel = reminder.milestone ? reminder.milestone.label : opts.force ? 'Thủ công' : '> 1 ngày';
 
     if (!reminder.shouldRemind && !opts.force) {
       results.push({
