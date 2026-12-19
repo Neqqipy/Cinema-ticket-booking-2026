@@ -77,7 +77,7 @@ export function CustomerLayout({
   const closeMobileMenu = () => setMobileMenuOpen(false);
 
   return (
-    <div className="flex min-h-screen flex-col bg-background text-foreground">
+    <div className="flex min-h-screen flex-col overflow-x-clip bg-background text-foreground transition-colors duration-200">
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[60] focus:rounded-lg focus:bg-primary focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-primary-foreground"
@@ -85,7 +85,7 @@ export function CustomerLayout({
         Bỏ qua tới nội dung chính
       </a>
 
-      <header className="sticky top-0 z-40 border-b border-border bg-card/95 backdrop-blur-md">
+      <header className="sticky top-0 z-40 border-b border-border bg-white/95 backdrop-blur-md dark:bg-[#09090b]/95">
         <div className="mx-auto flex h-16 w-full max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
           <div className="flex min-w-0 items-center gap-6">
             <Link to="/" aria-label="Trang chủ CineVN" className={cn('rounded-lg', focusRing)}>
@@ -133,7 +133,12 @@ export function CustomerLayout({
             <ThemeToggle />
 
             {opsPath ? (
-              <Button asChild variant="outline" size="sm" className="hidden h-10 gap-1.5 px-3 md:inline-flex">
+              <Button
+                asChild
+                variant="outline"
+                size="sm"
+                className="hidden h-10 gap-1.5 px-3 md:inline-flex dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-200 dark:hover:bg-rose-500/20"
+              >
                 <Link to={opsPath}>
                   <ShieldCheck className="size-4" aria-hidden="true" />
                   <span>Quản trị</span>
@@ -223,11 +228,13 @@ export function CustomerLayout({
         </div>
       </header>
 
-      <main id="main-content" className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
-        {children}
+      <main id="main-content" className="cinema-ambient flex flex-1 flex-col">
+        <div className="mx-auto flex w-full max-w-7xl flex-1 flex-col px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+          {children}
+        </div>
       </main>
 
-      <footer className="border-t border-border bg-card">
+      <footer className="border-t border-border bg-white dark:bg-[#070709]">
         <div className="mx-auto grid w-full max-w-7xl grid-cols-1 gap-8 px-4 py-8 sm:px-6 md:grid-cols-3 lg:px-8">
           <div className="space-y-2.5">
             <div className="inline-flex items-center gap-2 font-bold text-foreground">
