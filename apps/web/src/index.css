@@ -30,35 +30,35 @@
   --border: #e2e8f0;
   --input: #cbd5e1;
   --ring: #d90429;
-  --surface-hero: linear-gradient(135deg, #fff1f2 0%, #ffffff 55%, #fff7ed 100%);
+  --surface-hero: linear-gradient(135deg, #fff1f2 0%, rgba(255, 251, 235, 0.5) 50%, #ffffff 100%);
   --radius: 0.75rem;
 }
 
 .dark {
-  --background: #0b0c10;
-  --foreground: #f8fafc;
-  --card: #14151b;
-  --card-foreground: #f8fafc;
-  --popover: #14151b;
-  --popover-foreground: #f8fafc;
+  --background: #09090b;
+  --foreground: #f4f4f5;
+  --card: #141115;
+  --card-foreground: #f4f4f5;
+  --popover: #18181b;
+  --popover-foreground: #fafafa;
   --primary: #e11d48;
   --primary-foreground: #ffffff;
-  --secondary: #1e202b;
-  --secondary-foreground: #f8fafc;
-  --muted: #1a1c26;
-  --muted-foreground: #94a3b8;
+  --secondary: #1e1b20;
+  --secondary-foreground: #f4f4f5;
+  --muted: #1b181d;
+  --muted-foreground: #a1a1aa;
   --accent: #2c131d;
   --accent-foreground: #fda4af;
   --warning: #fbbf24;
-  --warning-foreground: #0b0c10;
+  --warning-foreground: #09090b;
   --success: #34d399;
-  --success-foreground: #0b0c10;
+  --success-foreground: #09090b;
   --destructive: #dc2626;
   --destructive-foreground: #ffffff;
-  --border: #262834;
-  --input: #323546;
+  --border: rgba(255, 255, 255, 0.1);
+  --input: rgba(255, 255, 255, 0.14);
   --ring: #fb7185;
-  --surface-hero: radial-gradient(circle at top left, rgba(225, 29, 72, 0.18), rgba(20, 21, 27, 0.96) 55%);
+  --surface-hero: linear-gradient(135deg, #1f0b14 0%, #140d14 50%, #0c0a0f 100%);
 }
 
 @theme inline {
@@ -119,4 +119,33 @@
 
 .bg-cine-hero {
   background: var(--surface-hero);
+}
+
+/* Cinema Ambient Glow: Deep Obsidian + Warm Crimson & Amber Gold */
+.cinema-ambient {
+  background-color: #f8fafc;
+  background-image:
+    radial-gradient(ellipse 65% 50% at 15% 0%, rgba(225, 29, 72, 0.12), transparent 62%),
+    radial-gradient(ellipse 55% 45% at 85% 8%, rgba(245, 158, 11, 0.12), transparent 58%),
+    radial-gradient(ellipse 50% 40% at 50% 100%, rgba(225, 29, 72, 0.06), transparent 60%);
+}
+
+.dark .cinema-ambient {
+  background-color: #09090b;
+  background-image:
+    radial-gradient(ellipse 65% 50% at 15% 0%, rgba(225, 29, 72, 0.24), transparent 62%),
+    radial-gradient(ellipse 55% 45% at 85% 8%, rgba(245, 158, 11, 0.16), transparent 58%),
+    radial-gradient(ellipse 55% 45% at 50% 100%, rgba(190, 18, 60, 0.18), transparent 62%);
+}
+
+.screen-glow {
+  box-shadow:
+    0 10px 35px -4px rgba(225, 29, 72, 0.55),
+    0 4px 16px rgba(245, 158, 11, 0.3);
+}
+
+.cta-glow {
+  box-shadow:
+    0 8px 24px -4px rgba(225, 29, 72, 0.45),
+    0 4px 14px rgba(245, 158, 11, 0.2);
 }
