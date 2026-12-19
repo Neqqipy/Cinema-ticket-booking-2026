@@ -18,6 +18,7 @@ function BookingProbe() {
     selectShowtime,
     toggleSeat,
     setConcessionQty,
+    setContact,
     nextStep,
     resetBooking,
   } = useBooking();
@@ -40,6 +41,9 @@ function BookingProbe() {
       </button>
       <button type="button" onClick={() => setConcessionQty({ ...demoCombo, quantity: 2 })}>
         Thêm combo
+      </button>
+      <button type="button" onClick={() => setContact({ fullName: 'Khách Nhập Tay', email: 'tay@example.com' })}>
+        Nhập thông tin tay
       </button>
       <button type="button" onClick={() => nextStep()}>
         Tiếp tục
@@ -131,5 +135,28 @@ describe('BookingProvider và useBooking', () => {
     );
     expect(screen.getByTestId('contact-mode')).toHaveTextContent(BOOKING_CONTACT_MODE.GUEST);
     expect(screen.getByTestId('contact-email')).toHaveTextContent('');
+  });
+
+  it('khi khách đã nhập tay contact rồi mới đăng nhập, giữ thông tin đã nhập và đổi mode sang customer', async () => {
+    const user = userEvent.setup();
+    const customer = { id: 'u-1', fullName: 'Nguyễn Văn An', email: 'an@cinemavn.demo' };
+
+    const { rerender } = render(
+      <BookingProvider user={null}>
+        <BookingProbe />
+      </BookingProvider>,
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Nhập thông tin tay' }));
+    expect(screen.getByTestId('contact-mode')).toHaveTextContent(BOOKING_CONTACT_MODE.GUEST);
+    expect(screen.getByTestId('contact-email')).toHaveTextContent('tay@example.com');
+
+    rerender(
+      <BookingProvider user={customer}>
+        <BookingProbe />
+      </BookingProvider>,
+    );
+    expect(screen.getByTestId('contact-mode')).toHaveTextContent(BOOKING_CONTACT_MODE.CUSTOMER);
+    expect(screen.getByTestId('contact-email')).toHaveTextContent('tay@example.com');
   });
 });

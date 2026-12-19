@@ -116,6 +116,19 @@ export function canNavigateToStep(state, targetStep) {
   return hasRequiredContact(state.contact);
 }
 
+/** Lùi bước hiện tại về bước hợp lệ cao nhất nếu dữ liệu vừa đổi làm bước đang đứng không còn hợp lệ. */
+function ensureValidStep(nextState) {
+  let index = getStepIndex(nextState.step);
+  if (index === -1) {
+    return { ...nextState, step: BOOKING_STEP.SHOWTIME };
+  }
+  while (index > 0 && !canNavigateToStep(nextState, BOOKING_STEPS[index])) {
+    index -= 1;
+  }
+  const safeStep = BOOKING_STEPS[index];
+  return safeStep === nextState.step ? nextState : { ...nextState, step: safeStep };
+}
+
 /** Tổng tiền vé (số nguyên VND). */
 export function getSeatsSubtotalVnd(state) {
   return state.selectedSeats.reduce((sum, seat) => sum + toNonNegativeInt(seat.priceVnd), 0);
@@ -148,6 +161,14 @@ export function bookingReducer(state, action) {
       if (!showtime || typeof showtime !== 'object' || !showtime.id) {
         return state;
       }
+      if (state.showtime?.id === showtime.id) {
+        return {
+          ...state,
+          step: BOOKING_STEP.SEATS,
+          showtime: { ...showtime },
+          error: null,
+        };
+      }
       return {
         ...state,
         step: BOOKING_STEP.SEATS,
@@ -160,6 +181,9 @@ export function bookingReducer(state, action) {
     }
 
     case BOOKING_ACTIONS.TOGGLE_SEAT: {
+      if (!state.showtime?.id) {
+        return state;
+      }
       const seat = action.payload;
       if (!seat || typeof seat !== 'object' || !seat.id) {
         return state;
@@ -169,14 +193,17 @@ export function bookingReducer(state, action) {
         ? state.selectedSeats.filter((item) => item.id !== seat.id)
         : [...state.selectedSeats, normalizeSeat(seat)];
 
-      return {
+      return ensureValidStep({
         ...state,
         selectedSeats,
         error: null,
-      };
+      });
     }
 
     case BOOKING_ACTIONS.SET_SEATS: {
+      if (!state.showtime?.id) {
+        return state;
+      }
       const incoming = Array.isArray(action.payload) ? action.payload : [];
       const seen = new Set();
       const selectedSeats = [];
@@ -186,14 +213,17 @@ export function bookingReducer(state, action) {
           selectedSeats.push(normalizeSeat(seat));
         }
       }
-      return {
+      return ensureValidStep({
         ...state,
         selectedSeats,
         error: null,
-      };
+      });
     }
 
     case BOOKING_ACTIONS.SET_CONCESSION_QTY: {
+      if (!state.showtime?.id) {
+        return state;
+      }
       const item = action.payload;
       if (!item || typeof item !== 'object' || !item.id) {
         return state;
@@ -237,7 +267,7 @@ export function bookingReducer(state, action) {
           ? patch.mode
           : state.contact.mode;
 
-      return {
+      return ensureValidStep({
         ...state,
         contact: {
           ...state.contact,
@@ -246,16 +276,26 @@ export function bookingReducer(state, action) {
         },
         contactTouched: true,
         error: null,
-      };
+      });
     }
 
     case BOOKING_ACTIONS.SYNC_USER_CONTACT: {
+      const user = action.payload ?? null;
       if (state.contactTouched) {
+        if (user?.id && state.contact.mode !== BOOKING_CONTACT_MODE.CUSTOMER) {
+          return {
+            ...state,
+            contact: {
+              ...state.contact,
+              mode: BOOKING_CONTACT_MODE.CUSTOMER,
+            },
+          };
+        }
         return state;
       }
       return {
         ...state,
-        contact: buildContactFromUser(action.payload ?? null),
+        contact: buildContactFromUser(user),
       };
     }
 

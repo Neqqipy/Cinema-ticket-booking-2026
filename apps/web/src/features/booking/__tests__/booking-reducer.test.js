@@ -87,6 +87,28 @@ describe('bookingReducer (hàm thuần khiết Flux)', () => {
     expect(state.selectedSeats).toHaveLength(1);
   });
 
+  it('SELECT_SHOWTIME với đúng id đang chọn thì giữ nguyên ghế và combo, chuyển về bước seats', () => {
+    let state = bookingReducer(initialBookingState, {
+      type: BOOKING_ACTIONS.SELECT_SHOWTIME,
+      payload: sampleShowtime,
+    });
+    state = bookingReducer(state, { type: BOOKING_ACTIONS.TOGGLE_SEAT, payload: seatA1 });
+    state = bookingReducer(state, {
+      type: BOOKING_ACTIONS.SET_CONCESSION_QTY,
+      payload: { ...combo1, quantity: 2 },
+    });
+    state = bookingReducer(state, { type: BOOKING_ACTIONS.GO_TO_STEP, payload: BOOKING_STEP.SHOWTIME });
+
+    const reselected = bookingReducer(state, {
+      type: BOOKING_ACTIONS.SELECT_SHOWTIME,
+      payload: { ...sampleShowtime },
+    });
+
+    expect(reselected.step).toBe(BOOKING_STEP.SEATS);
+    expect(reselected.selectedSeats).toEqual([seatA1]);
+    expect(reselected.concessions).toEqual([{ ...combo1, quantity: 2 }]);
+  });
+
   it('TOGGLE_SEAT thêm ghế mới và bỏ ghế đã chọn mà không mutate state cũ', () => {
     const start = bookingReducer(initialBookingState, {
       type: BOOKING_ACTIONS.SELECT_SHOWTIME,
@@ -104,7 +126,11 @@ describe('bookingReducer (hàm thuần khiết Flux)', () => {
   });
 
   it('SET_SEATS thay thế danh sách ghế và loại bỏ ghế trùng id', () => {
-    const updated = bookingReducer(initialBookingState, {
+    const start = bookingReducer(initialBookingState, {
+      type: BOOKING_ACTIONS.SELECT_SHOWTIME,
+      payload: sampleShowtime,
+    });
+    const updated = bookingReducer(start, {
       type: BOOKING_ACTIONS.SET_SEATS,
       payload: [seatA1, seatB5, seatA1, { code: 'INVALID' }],
     });
@@ -112,8 +138,56 @@ describe('bookingReducer (hàm thuần khiết Flux)', () => {
     expect(updated.selectedSeats).toEqual([seatA1, seatB5]);
   });
 
-  it('SET_CONCESSION_QTY thêm, cập nhật và xóa combo khi số lượng <= 0', () => {
+  it('bỏ hết ghế (TOGGLE_SEAT / SET_SEATS) ở bước sau sẽ tự lùi về bước seats', () => {
     let state = bookingReducer(initialBookingState, {
+      type: BOOKING_ACTIONS.SELECT_SHOWTIME,
+      payload: sampleShowtime,
+    });
+    state = bookingReducer(state, { type: BOOKING_ACTIONS.TOGGLE_SEAT, payload: seatA1 });
+    state = bookingReducer(state, {
+      type: BOOKING_ACTIONS.SET_CONTACT,
+      payload: { fullName: 'Nguyễn Văn An', email: 'an@example.com' },
+    });
+    state = bookingReducer(state, { type: BOOKING_ACTIONS.GO_TO_STEP, payload: BOOKING_STEP.PAYMENT });
+    expect(state.step).toBe(BOOKING_STEP.PAYMENT);
+
+    const afterToggleOut = bookingReducer(state, { type: BOOKING_ACTIONS.TOGGLE_SEAT, payload: seatA1 });
+    expect(afterToggleOut.selectedSeats).toEqual([]);
+    expect(afterToggleOut.step).toBe(BOOKING_STEP.SEATS);
+
+    const afterClearSeats = bookingReducer(state, { type: BOOKING_ACTIONS.SET_SEATS, payload: [] });
+    expect(afterClearSeats.selectedSeats).toEqual([]);
+    expect(afterClearSeats.step).toBe(BOOKING_STEP.SEATS);
+
+    // Xóa trắng thông tin liên hệ khi đang ở bước payment sẽ lùi về bước contact
+    const afterEmptyContact = bookingReducer(state, {
+      type: BOOKING_ACTIONS.SET_CONTACT,
+      payload: { email: '' },
+    });
+    expect(afterEmptyContact.step).toBe(BOOKING_STEP.CONTACT);
+  });
+
+  it('bỏ qua TOGGLE_SEAT, SET_SEATS và SET_CONCESSION_QTY khi chưa chọn suất chiếu', () => {
+    expect(bookingReducer(initialBookingState, { type: BOOKING_ACTIONS.TOGGLE_SEAT, payload: seatA1 })).toBe(
+      initialBookingState,
+    );
+    expect(bookingReducer(initialBookingState, { type: BOOKING_ACTIONS.SET_SEATS, payload: [seatA1] })).toBe(
+      initialBookingState,
+    );
+    expect(
+      bookingReducer(initialBookingState, {
+        type: BOOKING_ACTIONS.SET_CONCESSION_QTY,
+        payload: { ...combo1, quantity: 1 },
+      }),
+    ).toBe(initialBookingState);
+  });
+
+  it('SET_CONCESSION_QTY thêm, cập nhật và xóa combo khi số lượng <= 0', () => {
+    const start = bookingReducer(initialBookingState, {
+      type: BOOKING_ACTIONS.SELECT_SHOWTIME,
+      payload: sampleShowtime,
+    });
+    let state = bookingReducer(start, {
       type: BOOKING_ACTIONS.SET_CONCESSION_QTY,
       payload: { ...combo1, quantity: 2 },
     });
@@ -138,7 +212,7 @@ describe('bookingReducer (hàm thuần khiết Flux)', () => {
     expect(negative.concessions).toEqual([]);
   });
 
-  it('SET_CONTACT lưu thông tin người đặt và đánh dấu contactTouched để SYNC_USER_CONTACT không ghi đè', () => {
+  it('SET_CONTACT đánh dấu contactTouched; SYNC_USER_CONTACT giữ thông tin đã nhập và đổi mode sang customer', () => {
     const edited = bookingReducer(initialBookingState, {
       type: BOOKING_ACTIONS.SET_CONTACT,
       payload: { fullName: 'Trần Khách', email: 'khach@example.com', phone: '0912345678' },
@@ -156,7 +230,12 @@ describe('bookingReducer (hàm thuần khiết Flux)', () => {
       type: BOOKING_ACTIONS.SYNC_USER_CONTACT,
       payload: { id: 'u-1', fullName: 'Tài khoản khác', email: 'other@example.com' },
     });
-    expect(afterSync).toBe(edited);
+    expect(afterSync.contact).toEqual({
+      mode: BOOKING_CONTACT_MODE.CUSTOMER,
+      fullName: 'Trần Khách',
+      email: 'khach@example.com',
+      phone: '0912345678',
+    });
   });
 
   it('SYNC_USER_CONTACT tự điền thông tin người dùng khi form chưa bị chỉnh tay', () => {
@@ -228,6 +307,10 @@ describe('bookingReducer (hàm thuần khiết Flux)', () => {
 
   it('tính chính xác tiền ghế, tiền bắp nước và tổng đơn theo số nguyên VND', () => {
     let state = bookingReducer(initialBookingState, {
+      type: BOOKING_ACTIONS.SELECT_SHOWTIME,
+      payload: sampleShowtime,
+    });
+    state = bookingReducer(state, {
       type: BOOKING_ACTIONS.SET_SEATS,
       payload: [seatA1, seatB5],
     });
