@@ -18,6 +18,7 @@ Route cần quyền được bảo vệ đồng thời ở hai lớp: `middlewar
 
 - **Server state:** `TanStack Query 5` (`QueryClientProvider` cấu hình trong `src/lib/query-client.js`), tự xóa cache khi chuyển phiên/đăng xuất.
 - **Phiên xác thực:** `src/features/auth/auth-store.js` chỉ lưu trong bộ nhớ (không lưu access token vào `localStorage` theo mục 3.1). Vì vậy khi tải lại trang (F5), phiên hiện tại sẽ mất; ở bước tích hợp module Auth tiếp theo, ứng dụng sẽ tự gọi API refresh token (qua cookie `HttpOnly`) lúc khởi động để khôi phục phiên.
+- **Luồng đặt vé (Flux - `BookingContext` + `useReducer`):** `src/features/booking/` quản lý đồng bộ 5 bước (`showtime` -> `seats` -> `concessions` -> `contact` -> `payment`) thuần trong bộ nhớ RAM (không lưu PII vào `localStorage`/`sessionStorage`). `BookingProvider` được gắn trong `PublicShell`, tự điền `contact` khi người dùng đăng nhập và tự reset phiên đặt vé khi đăng xuất hoặc đổi tài khoản. Mọi màn hình đặt vé đọc/ghi state qua hook `useBooking()`; giá tiền lưu số nguyên VND và định dạng hiển thị qua `formatCurrency` (`src/lib/intl.js`).
 - **Bộ lọc URL:** Trang chủ đọc/ghi `?q=` và `?format=` qua `movieFiltersLoader` và `useSearchParams`.
 
 ## 3. Lưu ý bảo mật
