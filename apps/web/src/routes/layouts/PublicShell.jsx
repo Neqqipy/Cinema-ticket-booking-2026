@@ -3,6 +3,7 @@ import { CustomerLayout } from '@/components/layout/CustomerLayout';
 import { useAuth } from '@/features/auth/auth-context';
 import { AREA_ROLES, hasAnyRole } from '@/features/auth/roles';
 import { useSignOut } from '@/features/auth/use-sign-out';
+import { BookingProvider } from '@/features/booking/BookingProvider';
 import { CUSTOMER_NAV_ITEMS } from '@/routes/navigation';
 import { buildLoginPath, getHomePathForRole, PATHS } from '@/routes/paths';
 
@@ -46,7 +47,9 @@ export function PublicShell() {
       loginPath={location.pathname === PATHS.login ? `${PATHS.login}${location.search}` : buildLoginPath(location)}
       onSignOut={signOut}
     >
-      <Outlet />
+      <BookingProvider user={user}>
+        <Outlet />
+      </BookingProvider>
     </CustomerLayout>
   );
 }
