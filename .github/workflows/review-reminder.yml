@@ -1,10 +1,8 @@
-name: Review Reminder Bot (4h -> 1h)
+name: Review Reminder Bot (4h - 1h)
 
 on:
   schedule:
-    # Kiểm tra mỗi giờ (lệch 15 phút so với Task Reminder); script tự điều chỉnh tần suất:
-    # - Bình thường (> 4h trước mốc Review xong / Merge): nhắc 4 giờ/lần
-    # - Cận deadline (<= 4h trước mốc hoặc quá hạn): nhắc 1 giờ/lần
+    # Kiểm tra mỗi giờ (lệch 15 phút so với Task Reminder); nhắc 1 lần tại mốc còn 4h và 1h trước deadline
     - cron: '15 * * * *'
   workflow_dispatch:
     inputs:
@@ -14,7 +12,7 @@ on:
         required: false
         default: false
       force:
-        description: 'Bỏ qua kiểm tra chu kỳ 4h/1h để nhắc ngay'
+        description: 'Bỏ qua kiểm tra mốc đã nhắc để gửi nhắc ngay'
         type: boolean
         required: false
         default: false
@@ -31,7 +29,7 @@ permissions:
 
 jobs:
   remind-reviews:
-    name: Nhắc Review & Merge PR (4h -> 1h)
+    name: Nhắc Review & Merge PR (4h - 1h)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository

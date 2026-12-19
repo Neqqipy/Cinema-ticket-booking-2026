@@ -5,9 +5,15 @@ import { appendFileSync } from 'node:fs';
 export const DEFAULT_REPO = 'Neqqipy/Cinema-ticket-booking-2026';
 export const TZ_OFFSET_MS = 7 * 60 * 60 * 1000;
 export const HOUR_MS = 60 * 60 * 1000;
-export const NORMAL_CADENCE_HOURS = 4;
-export const URGENT_CADENCE_HOURS = 1;
-export const URGENT_WINDOW_HOURS = 4;
+export const CRON_TOLERANCE_HOURS = 5 / 60;
+
+export const REMINDER_MILESTONES = [
+  { key: 'overdue', maxHours: 0, label: 'Quá hạn', badge: '**QUÁ HẠN DEADLINE**', urgent: true },
+  { key: '1h', maxHours: 1, label: 'Mốc 1 giờ', badge: '**SẮP ĐẾN HẠN - Còn <= 1 giờ**', urgent: true },
+  { key: '4h', maxHours: 4, label: 'Mốc 4 giờ', badge: '**CẬN DEADLINE - Còn <= 4 giờ**', urgent: true },
+  { key: '12h', maxHours: 12, label: 'Mốc 12 giờ', badge: '**NHẮC DEADLINE - Còn <= 12 giờ**', urgent: false },
+  { key: '24h', maxHours: 24, label: 'Mốc 1 ngày', badge: '**NHẮC DEADLINE - Còn <= 1 ngày**', urgent: false },
+];
 
 export const MEMBER_LOGINS = new Map([
   ['acrylite', 'Acrylite'],
@@ -100,13 +106,23 @@ export function resolveMemberLogin(raw) {
 export function extractIssueMeta(body, defaultYear = 2026) {
   const text = (body || '').replace(/\r\n/g, '\n');
 
-  const ownerMatch = text.match(/Người phụ trách:\*\*\s*([^\n]+)/i);
-  const reviewerMatch = text.match(/Người review 1-1:\*\*\s*([^\n]+)/i);
+  const ownerMatch =
+    text.match(/Người phụ trách:\*\*\s*([^\n]+)/i) ||
+    text.match(/([@a-zA-Z0-9_-]+)\)?\s+làm\b/i);
+  const reviewerMatch =
+    text.match(/Người review 1-1:\*\*\s*([^\n]+)/i) ||
+    text.match(/,\s*[^(\n]*\(?(@?[a-zA-Z0-9_-]+)\)?\s+review\b/i);
   const blockedMatch = text.match(/Chờ Task #[^:]*:\*\*\s*([^\n]+)/i);
 
-  const prMatch = text.match(/Mở PR:\s*\*\*(\d{1,2}\/\d{1,2})\s*\((\d{1,2}:\d{2})\)\*\*/i);
-  const reviewMatch = text.match(/Review xong:\s*\*\*(\d{1,2}\/\d{1,2})\s*\((\d{1,2}:\d{2})\)\*\*/i);
-  const mergeMatch = text.match(/Hoàn tất \(Merge\):\s*\*\*(\d{1,2}\/\d{1,2})\s*\((\d{1,2}:\d{2})\)\*\*/i);
+  const prMatch =
+    text.match(/Mở PR:\s*\*\*(\d{1,2}\/\d{1,2}(?:\/\d{4})?)\s*\((\d{1,2}:\d{2})\)\*\*/i) ||
+    text.match(/Mở PR\s+trước\s+(\d{1,2}\/\d{1,2}(?:\/\d{4})?)\s+(\d{1,2}:\d{2})/i);
+  const reviewMatch =
+    text.match(/Review xong:\s*\*\*(\d{1,2}\/\d{1,2}(?:\/\d{4})?)\s*\((\d{1,2}:\d{2})\)\*\*/i) ||
+    text.match(/(?:phản hồi|review)\s+trước\s+(\d{1,2}\/\d{1,2}(?:\/\d{4})?)\s+(\d{1,2}:\d{2})/i);
+  const mergeMatch =
+    text.match(/Hoàn tất \(Merge\):\s*\*\*(\d{1,2}\/\d{1,2}(?:\/\d{4})?)\s*\((\d{1,2}:\d{2})\)\*\*/i) ||
+    text.match(/(?:merge\s+trước|Hạn\s+Done)\s+(\d{1,2}\/\d{1,2}(?:\/\d{4})?)\s+(\d{1,2}:\d{2})/i);
 
   const blockedByNumbers = [];
   if (blockedMatch && !/^—|^-|không/i.test(blockedMatch[1].trim())) {
@@ -125,22 +141,40 @@ export function extractIssueMeta(body, defaultYear = 2026) {
   };
 }
 
-/**
- * Determine reminder cadence (4h normal -> 1h when <= 4h before deadline or overdue).
- */
-export function evaluateCadence(nowMs, deadlineMs, lastBotCommentAtMs) {
-  const diffHours = (deadlineMs - nowMs) / HOUR_MS;
-  const isUrgent = diffHours <= URGENT_WINDOW_HOURS;
-  const cadenceHours = isUrgent ? URGENT_CADENCE_HOURS : NORMAL_CADENCE_HOURS;
+export function milestoneMarker(key, deadlineMs) {
+  return `<!-- milestone:${key}@${deadlineMs} -->`;
+}
 
-  if (!lastBotCommentAtMs) {
-    return { shouldRemind: true, isUrgent, cadenceHours, diffHours };
+/**
+ * Determine whether to send a reminder for the current deadline milestone (24h, 12h, 4h, 1h, overdue).
+ * Each milestone is reminded at most once per deadline timestamp.
+ */
+export function evaluateMilestone(
+  nowMs,
+  deadlineMs,
+  comments,
+  botMarker,
+  milestones = REMINDER_MILESTONES,
+) {
+  const diffHours = (deadlineMs - nowMs) / HOUR_MS;
+  const milestone =
+    milestones.find((m) => diffHours <= m.maxHours + CRON_TOLERANCE_HOURS) || null;
+
+  if (!milestone) {
+    return { shouldRemind: false, milestone: null, diffHours };
   }
 
-  // Subtract 5 minutes tolerance so GitHub Actions cron jitter (~2-5m) doesn't skip a slot.
-  const elapsedHours = (nowMs - lastBotCommentAtMs) / HOUR_MS;
-  const shouldRemind = elapsedHours >= cadenceHours - 5 / 60;
-  return { shouldRemind, isUrgent, cadenceHours, diffHours, elapsedHours };
+  const marker = milestoneMarker(milestone.key, deadlineMs);
+  const alreadyReminded = (comments || []).some((c) => {
+    const body = c.body || '';
+    return body.includes(botMarker) && body.includes(marker);
+  });
+
+  return {
+    shouldRemind: !alreadyReminded,
+    milestone,
+    diffHours,
+  };
 }
 
 export function formatRemaining(diffHours) {

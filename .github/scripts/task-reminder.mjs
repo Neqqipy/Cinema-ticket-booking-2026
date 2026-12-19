@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 import {
   DEFAULT_REPO,
-  HOUR_MS,
   LOGIN_DISPLAY,
   appendSummary,
-  evaluateCadence,
+  evaluateMilestone,
   extractIssueMeta,
   formatRemaining,
   githubGraphql,
+  milestoneMarker,
   nowVietnam,
   postComment,
   resolveToken,
@@ -98,33 +98,28 @@ function getLinkedOpenPrs(issue) {
   return [...seen.values()];
 }
 
-function getLastBotCommentMs(issue) {
-  const comments = issue.comments?.nodes || [];
-  for (let i = comments.length - 1; i >= 0; i -= 1) {
-    if ((comments[i].body || '').includes(BOT_MARKER)) {
-      return Date.parse(comments[i].createdAt);
-    }
-  }
-  return null;
-}
-
-function buildComment(issue, ownerLogin, targetStage, deadlineDisplay, cadenceInfo, now) {
+function buildComment(issue, ownerLogin, targetStage, targetDeadline, reminderInfo, now) {
   const mention = ownerLogin ? `@${ownerLogin}` : 'bạn phụ trách';
   const displayName = ownerLogin && LOGIN_DISPLAY.get(ownerLogin) ? ` (${LOGIN_DISPLAY.get(ownerLogin)})` : '';
-  const remaining = formatRemaining(cadenceInfo.diffHours);
-  const modeBadge = cadenceInfo.isUrgent ? '🔴 **CẬN DEADLINE — Nhắc mỗi 1 giờ**' : '🟡 **Nhắc định kỳ — 4 giờ/lần**';
+  const remaining = formatRemaining(reminderInfo.diffHours);
+  const milestone = reminderInfo.milestone || {
+    key: 'manual',
+    label: 'Thủ công',
+    badge: '**NHẮC VIỆC THỦ CÔNG**',
+  };
 
   return [
     BOT_MARKER,
-    `### ⏰ Nhắc việc Task #${issue.number}`,
+    milestoneMarker(milestone.key, targetDeadline.utcMs),
+    `### Nhắc việc Task #${issue.number}`,
     '',
-    `${modeBadge} · *${now.dateDisplay} ${now.timeDisplay} (UTC+7)*`,
+    `${milestone.badge} - *${now.dateDisplay} ${now.timeDisplay} (UTC+7)*`,
     '',
     `Chào ${mention}${displayName}, task **${issue.title}** vẫn đang mở và chưa có PR sẵn sàng cho mốc **${targetStage}**:`,
-    `- **Mốc cần đạt:** \`${targetStage}\` — **${deadlineDisplay}** (*${remaining}*)`,
+    `- **Mốc cần đạt:** \`${targetStage}\` - **${targetDeadline.display}** (*${remaining}*)`,
     `- **Hành động:** Hoàn thiện nhánh làm việc, mở Pull Request gắn \`Closes #${issue.number}\` và chuyển trạng thái trên Project.`,
     '',
-    `> *Ghi chú: Bot tự động nhắc 4h/lần và chuyển sang 1h/lần khi còn ≤ 4h trước deadline hoặc quá hạn.*`,
+    `> *Ghi chú: Bot tự động nhắc 1 lần tại các mốc trước deadline: 1 ngày, 12h, 4h, 1h và khi quá hạn.*`,
   ].join('\n');
 }
 
@@ -160,28 +155,24 @@ async function main() {
     const targetDeadline = meta.prDeadline || meta.mergeDeadline;
     if (!targetDeadline) continue;
 
-    const hoursUntil = (targetDeadline.utcMs - now.utcMs) / HOUR_MS;
-    // Start reminding from 24h before PR deadline (or if overdue).
-    if (hoursUntil > 24 && !opts.force) continue;
+    const reminder = evaluateMilestone(now.utcMs, targetDeadline.utcMs, issue.comments?.nodes, BOT_MARKER);
+    const milestoneLabel = reminder.milestone ? reminder.milestone.label : (opts.force ? 'Thủ công' : '> 1 ngày');
 
-    const lastBotMs = getLastBotCommentMs(issue);
-    const cadence = evaluateCadence(now.utcMs, targetDeadline.utcMs, lastBotMs);
-
-    if (!cadence.shouldRemind && !opts.force) {
-      results.push({ number: issue.number, status: 'SKIP_CADENCE', cadence: `${cadence.cadenceHours}h` });
+    if (!reminder.shouldRemind && !opts.force) {
+      results.push({ number: issue.number, status: 'SKIP_MILESTONE', milestone: milestoneLabel });
       continue;
     }
 
     const stageLabel = meta.prDeadline ? 'Mở PR' : 'Hoàn tất (Merge)';
-    const body = buildComment(issue, ownerLogin, stageLabel, targetDeadline.display, cadence, now);
+    const body = buildComment(issue, ownerLogin, stageLabel, targetDeadline, reminder, now);
 
     if (opts.dryRun) {
       results.push({
         number: issue.number,
         owner: ownerLogin || '-',
         status: 'DRY_RUN',
-        cadence: `${cadence.cadenceHours}h`,
-        remaining: formatRemaining(cadence.diffHours),
+        milestone: milestoneLabel,
+        remaining: formatRemaining(reminder.diffHours),
       });
     } else {
       await postComment(token, opts.repo, issue.number, body);
@@ -189,22 +180,22 @@ async function main() {
         number: issue.number,
         owner: ownerLogin || '-',
         status: 'REMINDED',
-        cadence: `${cadence.cadenceHours}h`,
-        remaining: formatRemaining(cadence.diffHours),
+        milestone: milestoneLabel,
+        remaining: formatRemaining(reminder.diffHours),
       });
     }
   }
 
   const lines = [
-    `## ⏰ Task Reminder Summary (${now.dateDisplay} ${now.timeDisplay} UTC+7)`,
+    `## Task Reminder Summary (${now.dateDisplay} ${now.timeDisplay} UTC+7)`,
     `- Repo: \`${opts.repo}\` | Dry run: \`${opts.dryRun}\` | Force: \`${opts.force}\``,
     '',
-    '| Issue | Phụ trách | Trạng thái | Tần suất | Thời hạn |',
+    '| Issue | Phụ trách | Trạng thái | Mốc nhắc | Thời hạn |',
     '| :---: | :--- | :--- | :---: | :--- |',
-    ...results.map((r) => `| #${r.number} | ${r.owner || '-'} | ${r.status} | ${r.cadence} | ${r.remaining || '-'} |`),
+    ...results.map((r) => `| #${r.number} | ${r.owner || '-'} | ${r.status} | ${r.milestone} | ${r.remaining || '-'} |`),
   ];
   if (results.length === 0) {
-    lines.push('| — | — | Không có task nào cần nhắc lúc này | — | — |');
+    lines.push('| - | - | Không có task nào cần nhắc lúc này | - | - |');
   }
   appendSummary(lines);
 }
