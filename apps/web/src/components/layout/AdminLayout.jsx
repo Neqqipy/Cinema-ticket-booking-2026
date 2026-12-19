@@ -8,13 +8,16 @@ import { Separator } from '@/components/ui/separator';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { cn } from '@/lib/utils';
 
-function SidebarContent({ navItems, backTo, onNavigate, user, roleLabel, onSignOut }) {
+function SidebarContent({ navItems, backTo, onNavigate, user, roleLabel, onSignOut, showThemeToggle = false }) {
   return (
     <div className="flex h-full flex-col justify-between gap-6">
       <div className="space-y-6">
-        <BrandLogo variant="ops" subtitle="Staff · Manager · Admin" />
+        <div className="flex items-center justify-between gap-2">
+          <BrandLogo variant="ops" subtitle="Staff · Manager · Admin" />
+          {showThemeToggle ? <ThemeToggle /> : null}
+        </div>
 
-        <nav aria-label="Điều hướng quản trị" className="flex flex-col gap-1.5">
+        <nav aria-label="Điều hướng quản trị" className="flex flex-col gap-1">
           {navItems.map((item) => {
             const Icon = item.icon;
             return (
@@ -24,7 +27,7 @@ function SidebarContent({ navItems, backTo, onNavigate, user, roleLabel, onSignO
                 onClick={onNavigate}
                 className={({ isActive }) =>
                   cn(
-                    'flex w-full items-center gap-3 rounded-lg px-3.5 py-2.5 text-left text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card',
+                    'flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card',
                     isActive
                       ? 'bg-primary text-primary-foreground shadow-sm'
                       : 'text-muted-foreground hover:bg-secondary hover:text-foreground',
@@ -43,14 +46,14 @@ function SidebarContent({ navItems, backTo, onNavigate, user, roleLabel, onSignO
         <Separator />
         {user ? (
           <div className="min-w-0 px-1">
-            <p className="truncate text-sm font-semibold text-foreground">{user.fullName}</p>
-            {roleLabel ? <p className="truncate text-xs text-muted-foreground">{roleLabel}</p> : null}
+            <p className="truncate text-xs font-semibold text-foreground">{user.fullName}</p>
+            {roleLabel ? <p className="truncate text-[11px] text-muted-foreground">{roleLabel}</p> : null}
           </div>
         ) : null}
         {backTo ? (
-          <Button asChild variant="outline" className="w-full justify-start">
+          <Button asChild variant="outline" size="sm" className="w-full justify-start">
             <Link to={backTo} onClick={onNavigate}>
-              <ArrowLeft className="size-4" aria-hidden="true" />
+              <ArrowLeft className="size-3.5" aria-hidden="true" />
               <span>Về trang Khách hàng</span>
             </Link>
           </Button>
@@ -59,13 +62,14 @@ function SidebarContent({ navItems, backTo, onNavigate, user, roleLabel, onSignO
           <Button
             type="button"
             variant="ghost"
+            size="sm"
             onClick={() => {
               onNavigate?.();
               onSignOut();
             }}
             className="w-full justify-start"
           >
-            <LogOut className="size-4" aria-hidden="true" />
+            <LogOut className="size-3.5" aria-hidden="true" />
             <span>Đăng xuất</span>
           </Button>
         ) : null}
@@ -74,22 +78,13 @@ function SidebarContent({ navItems, backTo, onNavigate, user, roleLabel, onSignO
   );
 }
 
-export function AdminLayout({
-  children,
-  title = 'Bảng điều khiển',
-  subtitle,
-  navItems = [],
-  backTo,
-  user = null,
-  roleLabel,
-  onSignOut,
-}) {
+export function AdminLayout({ children, navItems = [], backTo, user = null, roleLabel, onSignOut }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const closeSidebar = () => setSidebarOpen(false);
   const sidebarProps = { navItems, backTo, user, roleLabel, onSignOut };
 
   return (
-    <div className="flex min-h-screen bg-background text-foreground">
+    <div className="flex min-h-screen flex-col bg-background text-foreground lg:flex-row">
       <a
         href="#admin-main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[60] focus:rounded-lg focus:bg-primary focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-primary-foreground"
@@ -97,49 +92,42 @@ export function AdminLayout({
         Bỏ qua tới nội dung quản trị
       </a>
 
-      <aside className="hidden w-64 shrink-0 border-r border-border bg-card p-5 md:flex md:flex-col">
-        <SidebarContent {...sidebarProps} />
+      {/* Desktop Sidebar */}
+      <aside className="hidden w-64 shrink-0 border-r border-border bg-card p-5 dark:bg-[#111015] lg:flex lg:flex-col">
+        <SidebarContent {...sidebarProps} showThemeToggle />
       </aside>
 
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-border bg-card/95 px-4 backdrop-blur-md md:px-6">
-          <div className="flex min-w-0 items-center gap-3">
-            <Sheet open={sidebarOpen} onOpenChange={setSidebarOpen}>
-              <SheetTrigger asChild>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="icon"
-                  aria-label="Mở thanh điều hướng quản trị"
-                  className="md:hidden"
-                >
-                  <Menu className="size-5" aria-hidden="true" />
-                </Button>
-              </SheetTrigger>
-              <SheetContent side="left" className="w-72 p-5">
-                <SheetHeader className="sr-only">
-                  <SheetTitle>CineVN Ops</SheetTitle>
-                  <SheetDescription>Điều hướng dành cho Staff, Manager và Admin.</SheetDescription>
-                </SheetHeader>
-                <SidebarContent {...sidebarProps} onNavigate={closeSidebar} />
-              </SheetContent>
-            </Sheet>
+      {/* Mobile / Tablet Topbar */}
+      <header className="sticky top-0 z-30 flex items-center justify-between gap-2 border-b border-border bg-card/95 px-4 py-3 backdrop-blur-md dark:bg-[#111015]/95 lg:hidden">
+        <BrandLogo variant="ops" />
 
-            <div className="min-w-0">
-              <p className="truncate text-sm font-bold text-foreground md:text-base">{title}</p>
-              {subtitle ? <p className="hidden truncate text-xs text-muted-foreground sm:block">{subtitle}</p> : null}
-            </div>
-          </div>
+        <div className="flex shrink-0 items-center gap-2">
+          <ThemeToggle />
+          {backTo ? (
+            <Button asChild variant="outline" size="sm" className="hidden sm:inline-flex">
+              <Link to={backTo}>Trang khách</Link>
+            </Button>
+          ) : null}
+          <Sheet open={sidebarOpen} onOpenChange={setSidebarOpen}>
+            <SheetTrigger asChild>
+              <Button type="button" variant="outline" size="icon" aria-label="Mở thanh điều hướng quản trị">
+                <Menu className="size-4" aria-hidden="true" />
+              </Button>
+            </SheetTrigger>
+            <SheetContent side="left" className="w-72 p-5 dark:bg-[#111015]">
+              <SheetHeader className="sr-only">
+                <SheetTitle>CineVN Ops</SheetTitle>
+                <SheetDescription>Điều hướng dành cho Staff, Manager và Admin.</SheetDescription>
+              </SheetHeader>
+              <SidebarContent {...sidebarProps} onNavigate={closeSidebar} />
+            </SheetContent>
+          </Sheet>
+        </div>
+      </header>
 
-          <div className="flex shrink-0 items-center gap-2">
-            <ThemeToggle />
-          </div>
-        </header>
-
-        <main id="admin-main-content" className="mx-auto w-full max-w-6xl flex-1 p-4 md:p-6 lg:p-8">
-          {children}
-        </main>
-      </div>
+      <main id="admin-main-content" className="min-w-0 flex-1 p-5 sm:p-6 lg:p-8">
+        <div className="mx-auto w-full max-w-6xl">{children}</div>
+      </main>
     </div>
   );
 }

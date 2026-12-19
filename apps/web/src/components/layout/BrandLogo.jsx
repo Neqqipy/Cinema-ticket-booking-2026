@@ -7,13 +7,13 @@ export function BrandLogo({ subtitle, variant = 'customer', className }) {
   return (
     <div className={cn('inline-flex items-center gap-2.5 select-none', className)}>
       <span
-        className="inline-flex size-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-primary to-orange-500 text-white shadow-sm"
+        className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-primary to-amber-500 text-white shadow-sm"
         aria-hidden="true"
       >
-        <Clapperboard className="size-5" />
+        <Clapperboard className="size-4" />
       </span>
       <span className="flex flex-col leading-tight">
-        <span className="text-lg font-extrabold tracking-tight text-foreground">
+        <span className={cn('font-extrabold tracking-tight text-foreground', isOps ? 'text-sm' : 'text-lg')}>
           {isOps ? (
             'CineVN Ops'
           ) : (
@@ -22,7 +22,7 @@ export function BrandLogo({ subtitle, variant = 'customer', className }) {
             </>
           )}
         </span>
-        {subtitle ? <span className="text-xs font-medium text-muted-foreground">{subtitle}</span> : null}
+        {subtitle ? <span className="text-[11px] font-medium text-muted-foreground">{subtitle}</span> : null}
       </span>
     </div>
   );
