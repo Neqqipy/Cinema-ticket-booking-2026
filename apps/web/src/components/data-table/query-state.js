@@ -1,6 +1,7 @@
 export const DEFAULT_PAGE = 1;
 export const DEFAULT_PAGE_SIZE = 10;
 export const DEFAULT_PAGE_SIZE_OPTIONS = [10, 20, 50];
+export const MAX_PAGE_SIZE = 100;
 export const MAX_SEARCH_LENGTH = 100;
 export const MAX_FILTER_LENGTH = 100;
 
@@ -28,6 +29,19 @@ function toPositiveInteger(value) {
     return null;
   }
   return parsed;
+}
+
+/**
+ * Normalize custom pageSizeOptions to unique integers strictly within 1..MAX_PAGE_SIZE.
+ */
+export function normalizePageSizeOptions(pageSizeOptions) {
+  if (!Array.isArray(pageSizeOptions)) {
+    return DEFAULT_PAGE_SIZE_OPTIONS;
+  }
+  const safeOptions = [
+    ...new Set(pageSizeOptions.map(toPositiveInteger).filter((size) => size !== null && size <= MAX_PAGE_SIZE)),
+  ];
+  return safeOptions.length > 0 ? safeOptions : DEFAULT_PAGE_SIZE_OPTIONS;
 }
 
 function sanitizeText(value, maxLength) {
@@ -70,14 +84,15 @@ export function parseDataTableSearchParams(searchParams, config = {}) {
 
   const page = toPositiveInteger(params.get(keys.page)) ?? DEFAULT_PAGE;
 
-  const normalizedPageSizeOptions =
-    Array.isArray(pageSizeOptions) && pageSizeOptions.length > 0 ? pageSizeOptions : DEFAULT_PAGE_SIZE_OPTIONS;
+  const normalizedPageSizeOptions = normalizePageSizeOptions(pageSizeOptions);
   const fallbackPageSize = normalizedPageSizeOptions.includes(defaultPageSize)
     ? defaultPageSize
     : normalizedPageSizeOptions[0];
   const parsedPageSize = toPositiveInteger(params.get(keys.pageSize));
   const pageSize =
-    parsedPageSize && normalizedPageSizeOptions.includes(parsedPageSize) ? parsedPageSize : fallbackPageSize;
+    parsedPageSize && parsedPageSize <= MAX_PAGE_SIZE && normalizedPageSizeOptions.includes(parsedPageSize)
+      ? parsedPageSize
+      : fallbackPageSize;
 
   const allowedSortSet = toAllowedSet(sortableColumns);
   const fallbackSort = resolveDefaultSort(defaultSort, allowedSortSet);
@@ -135,8 +150,7 @@ export function buildDataTableSearchParams(currentParams, nextState, config = {}
   const keys = { ...DEFAULT_PARAM_KEYS, ...paramKeys };
   const params = new URLSearchParams(currentParams);
 
-  const normalizedPageSizeOptions =
-    Array.isArray(pageSizeOptions) && pageSizeOptions.length > 0 ? pageSizeOptions : DEFAULT_PAGE_SIZE_OPTIONS;
+  const normalizedPageSizeOptions = normalizePageSizeOptions(pageSizeOptions);
   const fallbackPageSize = normalizedPageSizeOptions.includes(defaultPageSize)
     ? defaultPageSize
     : normalizedPageSizeOptions[0];
@@ -150,7 +164,9 @@ export function buildDataTableSearchParams(currentParams, nextState, config = {}
 
   const parsedPageSize = toPositiveInteger(nextState.pageSize);
   const pageSize =
-    parsedPageSize && normalizedPageSizeOptions.includes(parsedPageSize) ? parsedPageSize : fallbackPageSize;
+    parsedPageSize && parsedPageSize <= MAX_PAGE_SIZE && normalizedPageSizeOptions.includes(parsedPageSize)
+      ? parsedPageSize
+      : fallbackPageSize;
   if (pageSize === fallbackPageSize) {
     params.delete(keys.pageSize);
   } else {
@@ -223,7 +239,7 @@ export function getNextSortState(currentSort, columnKey, sortableColumns = []) {
  */
 export function getPaginationMeta({ page = DEFAULT_PAGE, pageSize = DEFAULT_PAGE_SIZE, totalItems = 0 } = {}) {
   const safeTotalItems = Math.max(0, Number.isFinite(totalItems) ? Math.floor(totalItems) : 0);
-  const safePageSize = Math.max(1, toPositiveInteger(pageSize) ?? DEFAULT_PAGE_SIZE);
+  const safePageSize = Math.min(MAX_PAGE_SIZE, Math.max(1, toPositiveInteger(pageSize) ?? DEFAULT_PAGE_SIZE));
   const totalPages = Math.max(1, Math.ceil(safeTotalItems / safePageSize));
   const safePage = Math.min(Math.max(DEFAULT_PAGE, toPositiveInteger(page) ?? DEFAULT_PAGE), totalPages);
 

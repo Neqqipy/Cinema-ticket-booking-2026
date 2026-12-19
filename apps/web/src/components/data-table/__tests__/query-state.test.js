@@ -5,7 +5,9 @@ import {
   DEFAULT_PAGE_SIZE,
   getNextSortState,
   getPaginationMeta,
+  MAX_PAGE_SIZE,
   MAX_SEARCH_LENGTH,
+  normalizePageSizeOptions,
   parseDataTableSearchParams,
   SORT_DIRECTIONS,
 } from '@/components/data-table/query-state';
@@ -137,5 +139,31 @@ describe('DataTable URL query-state helpers', () => {
 
     // Clamps out-of-range page to totalPages
     expect(getPaginationMeta({ page: 99, pageSize: 10, totalItems: 25 }).page).toBe(3);
+  });
+
+  it('enforces MAX_PAGE_SIZE = 100 across custom options, URL parsing, URL building, and pagination meta', () => {
+    expect(MAX_PAGE_SIZE).toBe(100);
+    expect(normalizePageSizeOptions([0, -5, 10, 50, 100, 200, 500])).toEqual([10, 50, 100]);
+    expect(normalizePageSizeOptions([150, 500])).toEqual([10, 20, 50]);
+
+    const customConfig = {
+      defaultPageSize: 20,
+      pageSizeOptions: [20, 100, 500],
+      sortableColumns: ['title'],
+    };
+
+    expect(parseDataTableSearchParams(new URLSearchParams('pageSize=500'), customConfig).pageSize).toBe(20);
+    expect(parseDataTableSearchParams(new URLSearchParams('pageSize=100'), customConfig).pageSize).toBe(100);
+
+    const built = buildDataTableSearchParams(
+      new URLSearchParams(),
+      { page: 1, pageSize: 500, sort: { key: null, direction: null }, search: '', filters: {} },
+      customConfig,
+    );
+    expect(built.get('pageSize')).toBeNull();
+
+    const meta = getPaginationMeta({ page: 1, pageSize: 999, totalItems: 250 });
+    expect(meta.pageSize).toBe(MAX_PAGE_SIZE);
+    expect(meta.totalPages).toBe(3);
   });
 });

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { RotateCcw, Search, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -12,7 +12,9 @@ export function DataTableToolbar({
   toolbar,
   className,
 }) {
+  const baseId = useId();
   const hasSearch = Boolean(search && typeof search.onChange === 'function');
+  const searchId = search?.id ?? `${baseId}-search`;
   const hasFilters = Array.isArray(filters) && filters.length > 0;
   const hasReset = Boolean(hasActiveFilters && typeof onResetFilters === 'function');
 
@@ -82,7 +84,7 @@ export function DataTableToolbar({
       <div className="flex flex-1 flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center">
         {hasSearch ? (
           <div className="relative w-full sm:max-w-xs">
-            <label htmlFor={search.id ?? 'data-table-search'} className="sr-only">
+            <label htmlFor={searchId} className="sr-only">
               {search.label ?? 'Tìm kiếm dữ liệu'}
             </label>
             <Search
@@ -90,7 +92,7 @@ export function DataTableToolbar({
               className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
             />
             <Input
-              id={search.id ?? 'data-table-search'}
+              id={searchId}
               type="search"
               value={draftSearch}
               onChange={(event) => handleSearchChange(event.target.value)}
@@ -114,7 +116,7 @@ export function DataTableToolbar({
 
         {hasFilters
           ? filters.map((filter) => {
-              const selectId = filter.id ?? `data-table-filter-${filter.key}`;
+              const selectId = filter.id ?? `${baseId}-filter-${filter.key}`;
               return (
                 <div key={filter.key} className="w-full sm:w-auto">
                   <label htmlFor={selectId} className="sr-only">

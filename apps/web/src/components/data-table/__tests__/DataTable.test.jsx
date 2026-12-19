@@ -218,4 +218,54 @@ describe('DataTable component and URL state integration', () => {
       '?tab=showtimes&sortBy=title&sortDir=asc&pageSize=5',
     );
   });
+
+  it('generates unique DOM ids when multiple DataTables render on the same page', () => {
+    const sharedProps = {
+      columns: SAMPLE_COLUMNS,
+      data: SAMPLE_ROWS.slice(0, 1),
+      search: { value: '', onChange: vi.fn(), label: 'Tìm kiếm' },
+      filters: [
+        {
+          key: 'format',
+          label: 'Định dạng',
+          value: 'all',
+          options: [
+            { value: 'all', label: 'Tất cả' },
+            { value: 'IMAX', label: 'IMAX' },
+          ],
+          onChange: vi.fn(),
+        },
+      ],
+      pagination: {
+        page: 1,
+        pageSize: 10,
+        totalItems: 1,
+        pageSizeOptions: [10, 20, 200],
+        onPageChange: vi.fn(),
+        onPageSizeChange: vi.fn(),
+      },
+    };
+
+    const { container } = render(
+      <div>
+        <DataTable {...sharedProps} />
+        <DataTable {...sharedProps} />
+      </div>,
+    );
+
+    const searchInputs = screen.getAllByRole('searchbox', { name: 'Tìm kiếm' });
+    expect(searchInputs[0].id).not.toBe(searchInputs[1].id);
+
+    const formatSelects = screen.getAllByRole('combobox', { name: 'Định dạng' });
+    expect(formatSelects[0].id).not.toBe(formatSelects[1].id);
+
+    const pageSizeSelects = screen.getAllByRole('combobox', { name: 'Số dòng mỗi trang' });
+    expect(pageSizeSelects[0].id).not.toBe(pageSizeSelects[1].id);
+
+    // Ensure pageSizeOptions > 100 are filtered out of the dropdown
+    expect(within(pageSizeSelects[0]).queryByRole('option', { name: '200 / trang' })).not.toBeInTheDocument();
+
+    const allIds = Array.from(container.querySelectorAll('[id]')).map((el) => el.id);
+    expect(new Set(allIds).size).toBe(allIds.length);
+  });
 });

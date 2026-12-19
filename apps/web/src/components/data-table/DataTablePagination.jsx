@@ -1,10 +1,17 @@
+import { useId } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { DEFAULT_PAGE_SIZE_OPTIONS, getPaginationMeta } from '@/components/data-table/query-state';
+import {
+  DEFAULT_PAGE_SIZE_OPTIONS,
+  getPaginationMeta,
+  normalizePageSizeOptions,
+} from '@/components/data-table/query-state';
 import { Button } from '@/components/ui/button';
 import { formatNumber } from '@/lib/intl';
 import { cn } from '@/lib/utils';
 
 export function DataTablePagination({ pagination, disabled = false, className }) {
+  const baseId = useId();
+
   if (!pagination) {
     return null;
   }
@@ -18,11 +25,12 @@ export function DataTablePagination({ pagination, disabled = false, className })
     onPageSizeChange,
   } = pagination;
 
+  const safePageSizeOptions = normalizePageSizeOptions(pageSizeOptions);
+  const pageSizeSelectId = `${baseId}-page-size`;
   const meta = getPaginationMeta({ page, pageSize, totalItems });
 
   const canChangePage = typeof onPageChange === 'function';
-  const canChangePageSize =
-    typeof onPageSizeChange === 'function' && Array.isArray(pageSizeOptions) && pageSizeOptions.length > 0;
+  const canChangePageSize = typeof onPageSizeChange === 'function' && safePageSizeOptions.length > 0;
 
   return (
     <div
@@ -49,18 +57,18 @@ export function DataTablePagination({ pagination, disabled = false, className })
 
         {canChangePageSize ? (
           <div className="flex items-center gap-2">
-            <label htmlFor="data-table-page-size" className="text-xs text-muted-foreground whitespace-nowrap">
+            <label htmlFor={pageSizeSelectId} className="text-xs text-muted-foreground whitespace-nowrap">
               Số dòng
             </label>
             <select
-              id="data-table-page-size"
+              id={pageSizeSelectId}
               aria-label="Số dòng mỗi trang"
               value={String(meta.pageSize)}
               disabled={disabled}
               onChange={(event) => onPageSizeChange(Number(event.target.value))}
               className="h-8 rounded-md border border-input bg-card px-2 text-xs font-medium text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-50"
             >
-              {pageSizeOptions.map((option) => (
+              {safePageSizeOptions.map((option) => (
                 <option key={option} value={String(option)}>
                   {option} / trang
                 </option>
