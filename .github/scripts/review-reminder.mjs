@@ -4,14 +4,18 @@ import {
   HOUR_MS,
   LOGIN_DISPLAY,
   appendSummary,
-  evaluateCadence,
+  evaluateMilestone,
   extractIssueMeta,
   formatRemaining,
   githubGraphql,
+  milestoneMarker,
   nowVietnam,
   postComment,
+  REMINDER_MILESTONES,
   resolveToken,
 } from './bot-utils.mjs';
+
+const REVIEW_MILESTONES = REMINDER_MILESTONES.filter((m) => m.key === '1h' || m.key === '4h');
 
 const BOT_MARKER = '<!-- bot:review-reminder -->';
 
@@ -83,23 +87,15 @@ async function fetchAllOpenPrs(token, owner, name) {
   return all;
 }
 
-function getLastBotCommentMs(pr) {
-  const comments = pr.comments?.nodes || [];
-  for (let i = comments.length - 1; i >= 0; i -= 1) {
-    if ((comments[i].body || '').includes(BOT_MARKER)) {
-      return Date.parse(comments[i].createdAt);
-    }
-  }
-  return null;
-}
-
-function buildReviewComment(pr, targetLogin, actionMode, stageLabel, deadlineDisplay, cadenceInfo, now) {
+function buildReviewComment(pr, targetLogin, actionMode, stageLabel, targetDeadline, reminderInfo, now) {
   const mention = targetLogin ? `@${targetLogin}` : 'người phụ trách';
   const displayName = targetLogin && LOGIN_DISPLAY.get(targetLogin) ? ` (${LOGIN_DISPLAY.get(targetLogin)})` : '';
-  const remaining = formatRemaining(cadenceInfo.diffHours);
-  const modeBadge = cadenceInfo.isUrgent
-    ? '🔴 **CẬN DEADLINE REVIEW — Nhắc mỗi 1 giờ**'
-    : '🟡 **Nhắc Review định kỳ — 4 giờ/lần**';
+  const remaining = formatRemaining(reminderInfo.diffHours);
+  const milestone = reminderInfo.milestone || {
+    key: 'manual',
+    label: 'Thủ công',
+    badge: '**NHẮC REVIEW THỦ CÔNG**',
+  };
 
   const actionText =
     actionMode === 'CHANGES_REQUESTED'
@@ -110,15 +106,16 @@ function buildReviewComment(pr, targetLogin, actionMode, stageLabel, deadlineDis
 
   return [
     BOT_MARKER,
-    `### 🔍 Nhắc Review PR #${pr.number}`,
+    milestoneMarker(milestone.key, targetDeadline.utcMs),
+    `### Nhắc Review PR #${pr.number}`,
     '',
-    `${modeBadge} · *${now.dateDisplay} ${now.timeDisplay} (UTC+7)*`,
+    `${milestone.badge} - *${now.dateDisplay} ${now.timeDisplay} (UTC+7)*`,
     '',
     `Chào ${mention}${displayName}, ${actionText}`,
     `- **Pull Request:** ${pr.title}`,
-    `- **Mốc cần đạt:** \`${stageLabel}\` — **${deadlineDisplay}** (*${remaining}*)`,
+    `- **Mốc cần đạt:** \`${stageLabel}\` - **${targetDeadline.display}** (*${remaining}*)`,
     '',
-    `> *Ghi chú: Bot Review chạy độc lập — nhắc 4h/lần và tự tăng lên 1h/lần khi còn ≤ 4h trước mốc Review/Merge hoặc quá hạn.*`,
+    `> *Ghi chú: Bot Review chạy độc lập - chỉ nhắc 1 lần tại mốc còn 4h và 1h trước deadline.*`,
   ].join('\n');
 }
 
@@ -158,29 +155,29 @@ async function main() {
       targetDeadline = meta.mergeDeadline;
     }
 
-    // Fallback deadline: 4h after PR creation if PR has no linked issue deadline.
+    // Fallback deadline: 48h after PR creation if PR has no linked issue deadline.
     if (!targetDeadline) {
-      const fallbackUtcMs = Date.parse(pr.createdAt) + 4 * HOUR_MS;
+      const fallbackUtcMs = Date.parse(pr.createdAt) + 48 * HOUR_MS;
       targetDeadline = {
         utcMs: fallbackUtcMs,
-        display: '4 giờ kể từ lúc mở PR',
+        display: '48 giờ kể từ lúc mở PR',
       };
     }
 
-    const lastBotMs = getLastBotCommentMs(pr);
-    const cadence = evaluateCadence(now.utcMs, targetDeadline.utcMs, lastBotMs);
+    const reminder = evaluateMilestone(now.utcMs, targetDeadline.utcMs, pr.comments?.nodes, BOT_MARKER, REVIEW_MILESTONES);
+    const milestoneLabel = reminder.milestone ? reminder.milestone.label : (opts.force ? 'Thủ công' : '> 1 ngày');
 
-    if (!cadence.shouldRemind && !opts.force) {
+    if (!reminder.shouldRemind && !opts.force) {
       results.push({
         number: pr.number,
         mode: actionMode,
-        status: 'SKIP_CADENCE',
-        cadence: `${cadence.cadenceHours}h`,
+        status: 'SKIP_MILESTONE',
+        milestone: milestoneLabel,
       });
       continue;
     }
 
-    const body = buildReviewComment(pr, targetLogin, actionMode, stageLabel, targetDeadline.display, cadence, now);
+    const body = buildReviewComment(pr, targetLogin, actionMode, stageLabel, targetDeadline, reminder, now);
 
     if (opts.dryRun) {
       results.push({
@@ -188,8 +185,8 @@ async function main() {
         target: targetLogin || '-',
         mode: actionMode,
         status: 'DRY_RUN',
-        cadence: `${cadence.cadenceHours}h`,
-        remaining: formatRemaining(cadence.diffHours),
+        milestone: milestoneLabel,
+        remaining: formatRemaining(reminder.diffHours),
       });
     } else {
       await postComment(token, opts.repo, pr.number, body);
@@ -198,24 +195,24 @@ async function main() {
         target: targetLogin || '-',
         mode: actionMode,
         status: 'REMINDED',
-        cadence: `${cadence.cadenceHours}h`,
-        remaining: formatRemaining(cadence.diffHours),
+        milestone: milestoneLabel,
+        remaining: formatRemaining(reminder.diffHours),
       });
     }
   }
 
   const lines = [
-    `## 🔍 Review Reminder Summary (${now.dateDisplay} ${now.timeDisplay} UTC+7)`,
+    `## Review Reminder Summary (${now.dateDisplay} ${now.timeDisplay} UTC+7)`,
     `- Repo: \`${opts.repo}\` | Dry run: \`${opts.dryRun}\` | Force: \`${opts.force}\``,
     '',
-    '| PR | Người nhận nhắc | Trạng thái PR | Kết quả | Tần suất | Thời hạn |',
+    '| PR | Người nhận nhắc | Trạng thái PR | Kết quả | Mốc nhắc | Thời hạn |',
     '| :---: | :--- | :--- | :--- | :---: | :--- |',
     ...results.map(
-      (r) => `| #${r.number} | ${r.target || '-'} | ${r.mode} | ${r.status} | ${r.cadence} | ${r.remaining || '-'} |`,
+      (r) => `| #${r.number} | ${r.target || '-'} | ${r.mode} | ${r.status} | ${r.milestone} | ${r.remaining || '-'} |`,
     ),
   ];
   if (results.length === 0) {
-    lines.push('| — | — | — | Không có PR nào cần nhắc review lúc này | — | — |');
+    lines.push('| - | - | - | Không có PR nào cần nhắc review lúc này | - | - |');
   }
   appendSummary(lines);
 }
