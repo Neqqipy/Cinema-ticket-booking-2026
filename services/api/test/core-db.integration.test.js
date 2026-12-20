@@ -213,7 +213,9 @@ describe.skipIf(!DB_URL)('Core DB migrations & seeds (PostgreSQL 17)', () => {
   it('hoàn tác toàn bộ migration xóa sạch bảng lẫn function trigger rồi migrate:latest lại thành công', async () => {
     await db.migrate.rollback(undefined, true);
 
-    const remainingTables = await db('pg_tables').where({ schemaname: 'public' }).whereNotLike('tablename', 'knex_%');
+    const remainingTables = await db('pg_tables')
+      .where({ schemaname: 'public' })
+      .whereNot('tablename', 'like', 'knex_%');
     expect(remainingTables).toHaveLength(0);
 
     const remainingFn = await db('pg_proc').where({ proname: 'cinema_core_set_updated_at' });
