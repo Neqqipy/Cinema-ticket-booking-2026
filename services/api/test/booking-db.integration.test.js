@@ -51,7 +51,7 @@ describe.skipIf(!DB_URL)('Booking DB migrations & constraints (PostgreSQL 17)', 
         user_id: null,
         expires_at: expiresAt,
       }),
-    ).rejects.toThrow();
+    ).rejects.toThrow(/uq_seat_holds_showtime_seat/);
 
     // Cùng ghế nhưng khác suất chiếu vẫn giữ được bình thường
     await expect(
@@ -113,7 +113,18 @@ describe.skipIf(!DB_URL)('Booking DB migrations & constraints (PostgreSQL 17)', 
         price_vnd: 95000,
         is_active: true,
       }),
-    ).rejects.toThrow();
+    ).rejects.toThrow(/uq_booking_seats_active_showtime_seat/);
+
+    // Chèn booking_seats có showtime_id lệch với đơn cha phải bị chặn bởi FK kép
+    await expect(
+      db('booking_seats').insert({
+        booking_id: booking2.id,
+        showtime_id: randomUUID(),
+        seat_id: seat.id,
+        price_vnd: 95000,
+        is_active: true,
+      }),
+    ).rejects.toThrow(/fk_booking_seats_booking_showtime/);
 
     // Hủy đơn 1 -> đặt is_active = false để nhả ghế mà vẫn giữ lịch sử đơn cũ
     await db('bookings').where({ id: booking1.id }).update({ status: 'cancelled' });
@@ -137,7 +148,7 @@ describe.skipIf(!DB_URL)('Booking DB migrations & constraints (PostgreSQL 17)', 
 
   it('kiểm tra trigger updated_at trên bookings, ràng buộc booking_concessions và processed_webhook_events', async () => {
     const showtimeId = randomUUID();
-    const concession = await db('concessions').first('id');
+    const [concession1, concession2] = await db('concessions').orderBy('code').limit(2).select('id');
     const baseline = new Date('2020-01-01T00:00:00Z');
 
     const [booking] = await db('bookings')
@@ -158,25 +169,27 @@ describe.skipIf(!DB_URL)('Booking DB migrations & constraints (PostgreSQL 17)', 
     const updatedBooking = await db('bookings').where({ id: booking.id }).first('updated_at');
     expect(new Date(updatedBooking.updated_at).getTime()).toBeGreaterThan(baseline.getTime());
 
-    // booking_concessions hợp lệ và chặn quantity <= 0
+    // booking_concessions hợp lệ và chặn quantity <= 0 (dùng concession khác để kiểm tra đúng CHECK)
     await db('booking_concessions').insert({
       booking_id: booking.id,
-      concession_id: concession.id,
+      concession_id: concession1.id,
       quantity: 2,
       unit_price_vnd: 89000,
     });
     await expect(
       db('booking_concessions').insert({
         booking_id: booking.id,
-        concession_id: concession.id,
+        concession_id: concession2.id,
         quantity: 0,
         unit_price_vnd: 89000,
       }),
-    ).rejects.toThrow();
+    ).rejects.toThrow(/ck_booking_concessions_quantity/);
 
     // processed_webhook_events chặn event_id trùng lặp (idempotent)
     await db('processed_webhook_events').insert({ event_id: 'evt_pay_001' });
-    await expect(db('processed_webhook_events').insert({ event_id: 'evt_pay_001' })).rejects.toThrow();
+    await expect(db('processed_webhook_events').insert({ event_id: 'evt_pay_001' })).rejects.toThrow(
+      /pk_processed_webhook_events/,
+    );
   });
 
   it('rollback sạch các bảng đặt vé rồi migrate:latest lại thành công', async () => {

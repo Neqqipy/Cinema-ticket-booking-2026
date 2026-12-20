@@ -115,6 +115,23 @@ describe.skipIf(!DB_URL)('Payment DB migrations & constraints (PostgreSQL 17)', 
     expect(Number(count)).toBe(0);
   });
 
+  it('cho phép nhiều lần thử failed cho cùng booking_code nhưng chỉ tối đa 1 giao dịch succeeded', async () => {
+    await db('payment_transactions').insert([
+      { booking_code: 'CVN-2026-2001', amount_vnd: 120000, status: 'failed' },
+      { booking_code: 'CVN-2026-2001', amount_vnd: 120000, status: 'failed' },
+      { booking_code: 'CVN-2026-2001', amount_vnd: 120000, status: 'succeeded', paid_at: new Date() },
+    ]);
+
+    await expect(
+      db('payment_transactions').insert({
+        booking_code: 'CVN-2026-2001',
+        amount_vnd: 120000,
+        status: 'succeeded',
+        paid_at: new Date(),
+      }),
+    ).rejects.toThrow(/uq_payment_transactions_succeeded_booking/);
+  });
+
   it('rollback toàn bộ migration xóa sạch bảng lẫn trigger function rồi migrate:latest lại thành công', async () => {
     await db.migrate.rollback(undefined, true);
 

@@ -26,6 +26,7 @@ export async function up(knex) {
     t.timestamp('created_at', { useTz: true }).notNullable().defaultTo(knex.fn.now());
     t.timestamp('updated_at', { useTz: true }).notNullable().defaultTo(knex.fn.now());
 
+    t.unique(['id', 'showtime_id'], { indexName: 'uq_bookings_id_showtime' });
     t.check("booking_code ~ '^[A-Z0-9-]+$'", [], 'ck_bookings_booking_code_format');
     t.check("status IN ('pending_payment', 'confirmed', 'cancelled', 'expired')", [], 'ck_bookings_status');
     t.check('total_amount_vnd >= 0', [], 'ck_bookings_total_amount_vnd');

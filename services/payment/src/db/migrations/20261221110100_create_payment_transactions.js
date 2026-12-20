@@ -24,6 +24,13 @@ export async function up(knex) {
     t.index(['status', 'created_at'], 'idx_payment_transactions_status_created');
   });
 
+  // Một booking_code có thể thử thanh toán lại khi thất bại, nhưng chỉ có tối đa 1 giao dịch succeeded.
+  await knex.raw(`
+    CREATE UNIQUE INDEX uq_payment_transactions_succeeded_booking
+    ON payment_transactions (booking_code)
+    WHERE status = 'succeeded';
+  `);
+
   await knex.raw(`
     CREATE TRIGGER trg_payment_transactions_set_updated_at
     BEFORE UPDATE ON payment_transactions
