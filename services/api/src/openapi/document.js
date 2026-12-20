@@ -1,0 +1,37 @@
+import { OpenApiGeneratorV31 } from '@cinema/shared-schemas';
+import { openApiRegistry } from './registry.js';
+
+/**
+ * Sinh đặc tả OpenAPI 3.1.0 tự động từ các schema Zod đã đăng ký trong `openApiRegistry`.
+ * Chạy hoàn toàn trong bộ nhớ (không cần file YAML viết tay tách rời mã nguồn).
+ */
+export function generateOpenApiDocument() {
+  const generator = new OpenApiGeneratorV31(openApiRegistry.definitions);
+
+  return generator.generateDocument({
+    openapi: '3.1.0',
+    info: {
+      title: 'Cinema Ticket Booking — Core API',
+      version: '0.1.0',
+      description:
+        'Đặc tả OpenAPI 3.1 cho dịch vụ Core API (`services/api`) được sinh tự động từ schema Zod 4. Các endpoint nghiệp vụ dùng tiền tố `/api/v1/<tài-nguyên-số-nhiều>`.',
+      license: {
+        name: 'MIT',
+        identifier: 'MIT',
+      },
+    },
+    servers: [
+      {
+        url: '/',
+        description: 'Máy chủ hiện tại (same-origin)',
+      },
+    ],
+    security: [{ bearerAuth: [] }],
+    tags: [
+      {
+        name: 'System',
+        description: 'Kiểm tra tình trạng và vận hành dịch vụ',
+      },
+    ],
+  });
+}

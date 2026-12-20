@@ -1,8 +1,10 @@
 import express from 'express';
+import swaggerUi from 'swagger-ui-express';
 import { createLogger, requestLogger } from '@cinema/observability';
 import { SERVICE_NAME } from './config/env.js';
 import { errorHandler, notFoundHandler } from './http/errors.js';
 import { createAuthRouter } from './modules/auth/auth.routes.js';
+import { generateOpenApiDocument } from './openapi/document.js';
 
 /**
  * Tạo Express app (tách khỏi server.js để Supertest gọi trực tiếp không cần mở cổng).
@@ -15,6 +17,8 @@ import { createAuthRouter } from './modules/auth/auth.routes.js';
  */
 export function createApp({ logger = createLogger({ service: SERVICE_NAME }), authService } = {}) {
   const app = express();
+  const openApiDocument = generateOpenApiDocument();
+
   app.disable('x-powered-by');
   app.use(requestLogger({ logger }));
   app.use(express.json({ limit: '100kb' }));
@@ -22,6 +26,14 @@ export function createApp({ logger = createLogger({ service: SERVICE_NAME }), au
   app.get('/health', (_req, res) => {
     res.json({ status: 'ok', service: SERVICE_NAME });
   });
+
+  app.use(
+    '/api-docs',
+    swaggerUi.serve,
+    swaggerUi.setup(openApiDocument, {
+      customSiteTitle: 'Cinema Core API — Swagger UI',
+    }),
+  );
 
   if (authService) {
     app.use('/api/v1/auth', createAuthRouter({ authService }));
