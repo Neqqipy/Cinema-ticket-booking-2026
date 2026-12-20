@@ -1,6 +1,9 @@
 import { fetchWithRequestId } from '@cinema/observability';
 
-/** Đường dẫn nội bộ của Notification Service gửi email xác thực (hiện thực ở issue #9). */
+/**
+ * Đường dẫn nội bộ của Notification Service gửi email xác thực. Body theo `emailVerificationBodySchema`
+ * (`@cinema/shared-schemas/notification`); thành công trả 202, SMTP lỗi trả 502.
+ */
 export const EMAIL_VERIFICATION_PATH = '/api/v1/notifications/email-verification';
 
 /**
