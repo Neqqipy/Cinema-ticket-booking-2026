@@ -1,4 +1,5 @@
 import { ErrorResponseSchema, HealthResponseSchema, OpenAPIRegistry } from '@cinema/shared-schemas';
+import { registerShowtimeOpenApi } from '../modules/showtimes/showtimes.openapi.js';
 
 /**
  * Registry OpenAPI 3.1 dùng chung cho toàn bộ route của `services/api`.
@@ -43,3 +44,5 @@ openApiRegistry.registerPath({
     },
   },
 });
+
+registerShowtimeOpenApi(openApiRegistry);

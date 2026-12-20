@@ -4,6 +4,7 @@ import { createLogger, requestLogger } from '@cinema/observability';
 import { SERVICE_NAME } from './config/env.js';
 import { errorHandler, notFoundHandler } from './http/errors.js';
 import { createAuthRouter } from './modules/auth/auth.routes.js';
+import { createShowtimesRouter } from './modules/showtimes/showtimes.routes.js';
 import { generateOpenApiDocument } from './openapi/document.js';
 
 /**
@@ -14,8 +15,9 @@ import { generateOpenApiDocument } from './openapi/document.js';
  * @param {object} [options]
  * @param {import('pino').Logger} [options.logger]
  * @param {ReturnType<import('./modules/auth/auth.service.js').createAuthService>} [options.authService]
+ * @param {ReturnType<import('./modules/showtimes/showtime.service.js').createShowtimeService>} [options.showtimeService]
  */
-export function createApp({ logger = createLogger({ service: SERVICE_NAME }), authService } = {}) {
+export function createApp({ logger = createLogger({ service: SERVICE_NAME }), authService, showtimeService } = {}) {
   const app = express();
   const openApiDocument = generateOpenApiDocument();
 
@@ -37,6 +39,10 @@ export function createApp({ logger = createLogger({ service: SERVICE_NAME }), au
 
   if (authService) {
     app.use('/api/v1/auth', createAuthRouter({ authService }));
+  }
+
+  if (showtimeService) {
+    app.use('/api/v1/showtimes', createShowtimesRouter({ showtimeService }));
   }
 
   app.use(notFoundHandler);

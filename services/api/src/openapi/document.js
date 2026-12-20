@@ -32,6 +32,10 @@ export function generateOpenApiDocument() {
         name: 'System',
         description: 'Kiểm tra tình trạng và vận hành dịch vụ',
       },
+      {
+        name: 'Showtimes',
+        description: 'Quản lý lịch suất chiếu và kiểm tra trùng giờ phòng chiếu',
+      },
     ],
   });
 }

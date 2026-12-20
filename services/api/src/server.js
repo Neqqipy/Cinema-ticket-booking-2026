@@ -5,6 +5,7 @@ import { createNotificationClient } from './clients/notification-client.js';
 import { SERVICE_NAME, loadEnv } from './config/env.js';
 import { createDb } from './db/knex.js';
 import { createAuthService } from './modules/auth/auth.service.js';
+import { createShowtimeService } from './modules/showtimes/showtime.service.js';
 
 let env;
 try {
@@ -28,7 +29,12 @@ const authService = createAuthService({
   logger,
 });
 
-const server = createApp({ logger, authService }).listen(env.API_PORT, (err) => {
+const showtimeService = createShowtimeService({
+  db,
+  cleaningMinutes: env.SHOWTIME_CLEANING_MINUTES,
+});
+
+const server = createApp({ logger, authService, showtimeService }).listen(env.API_PORT, (err) => {
   if (err) throw err;
   logger.info({ port: env.API_PORT, nodeEnv: env.NODE_ENV }, `đang chạy tại http://localhost:${env.API_PORT}`);
 });
