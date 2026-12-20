@@ -21,13 +21,20 @@ export const envSchema = z.object({
   NOTIFICATION_SERVICE_URL: envFields.url(),
   /** Origin công khai của SPA, dùng dựng liên kết trong email (ví dụ /verify-email?token=...) */
   WEB_APP_URL: envFields.url(),
-  /** Chi phí bcrypt (4–15); mặc định 12 */
+  /** Chi phí bcrypt (4-15); mặc định 12 */
   BCRYPT_ROUNDS: z.coerce
     .number({ error: 'Phải là số nguyên' })
     .int('Phải là số nguyên')
     .min(4, 'BCRYPT_ROUNDS phải từ 4 đến 15')
     .max(15, 'BCRYPT_ROUNDS phải từ 4 đến 15')
     .default(12),
+  /** Thời gian dọn phòng mặc định giữa 2 suất chiếu liên tiếp (phút, 0-120); mặc định 15 */
+  SHOWTIME_CLEANING_MINUTES: z.coerce
+    .number({ error: 'Phải là số nguyên' })
+    .int('Phải là số nguyên')
+    .min(0, 'SHOWTIME_CLEANING_MINUTES phải từ 0 đến 120')
+    .max(120, 'SHOWTIME_CLEANING_MINUTES phải từ 0 đến 120')
+    .default(15),
 });
 
 /** Đọc và kiểm chứng env; ném `EnvValidationError` liệt kê mọi biến thiếu/sai. */
