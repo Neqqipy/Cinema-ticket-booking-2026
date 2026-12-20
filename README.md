@@ -80,12 +80,12 @@ Quy trình nhánh, commit, Pull Request và review xem tại [CONTRIBUTING.md](.
 
 ## Phân công nhóm (4 thành viên)
 
-| Thành viên                   | Vai trò chính                                                                                     |
-| :--------------------------- | :------------------------------------------------------------------------------------------------ |
-| **TV1 — Ngọc** (`@Acrylite`) | Tech Lead, Auth, Notification/QR, Monorepo, Docker/CI/Deploy, Security                            |
-| **TV2 — Tiến** (`@Tienshatescodesing`)  | Catalog, Cinema/Auditorium/Seat Setup, Pricing, SSR Share, OpenAPI, DB/FE Perf                    |
-| **TV3 — Túc** (`@Tac-sudo`)  | Booking Engine, SeatMap, Guest Checkout, Payment Service + HMAC                                   |
-| **TV4 — Hưng** (`@Neqqipy`)  | UI Foundation (`shadcn/ui` + `Intl`), Data Router, Showtime Ops, Staff Check-in, Recharts, E2E/QA |
+| Thành viên                             | Vai trò chính                                                                                     |
+| :------------------------------------- | :------------------------------------------------------------------------------------------------ |
+| **TV1 — Ngọc** (`@Acrylite`)           | Tech Lead, Auth, Notification/QR, Monorepo, Docker/CI/Deploy, Security                            |
+| **TV2 — Tiến** (`@Tienshatescodesing`) | Catalog, Cinema/Auditorium/Seat Setup, Pricing, SSR Share, OpenAPI, DB/FE Perf                    |
+| **TV3 — Túc** (`@Tac-sudo`)            | Booking Engine, SeatMap, Guest Checkout, Payment Service + HMAC                                   |
+| **TV4 — Hưng** (`@Neqqipy`)            | UI Foundation (`shadcn/ui` + `Intl`), Data Router, Showtime Ops, Staff Check-in, Recharts, E2E/QA |
 
 ## Tài liệu kế hoạch
 
