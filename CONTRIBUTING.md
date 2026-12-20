@@ -72,7 +72,7 @@ Tiếng Anh không dấu, chữ thường, nối bằng `-`:
 
 - **1 Task = 1 người làm + 1 người review (khác người làm).** Cặp review chéo:
   - **TV1 Ngọc (`@Acrylite`) ↔ TV3 Túc (`@Tac-sudo`)**: Auth, Notification, S2S, Booking, Payment, Security.
-  - **TV2 Tiến (`@vyntien`) ↔ TV4 Hưng (`@Neqqipy`)**: Catalog/DB, OpenAPI, Showtimes, Check-in, UI/E2E.
+  - **TV2 Tiến (`@Tienshatescodesing`) ↔ TV4 Hưng (`@Neqqipy`)**: Catalog/DB, OpenAPI, Showtimes, Check-in, UI/E2E.
   - Người review bận đột xuất → 1 trong 2 bạn còn lại review thay để không tắc chuỗi task.
 - **Không push thẳng lên `main`.** Nhánh `main` được bảo vệ, chỉ merge khi:
   1. CI xanh toàn bộ (`Lint`, `npm audit`, `Test`);
