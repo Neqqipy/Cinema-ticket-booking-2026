@@ -4,11 +4,13 @@ import { createApp } from './app.js';
 import { createNotificationClient } from './clients/notification-client.js';
 import { SERVICE_NAME, loadEnv } from './config/env.js';
 import { createDb } from './db/knex.js';
+import { createRoleGuard } from './http/auth-guard.js';
 import { authenticate } from './http/authenticate.js';
-import { createAdminGuard } from './modules/auditoriums/auditorium.http.js';
+import { createAdminUsersService } from './modules/admin-users/admin-users.service.js';
 import { createAuditoriumsService } from './modules/auditoriums/auditoriums.service.js';
 import { createAuthService } from './modules/auth/auth.service.js';
 import { createAccessTokenService } from './modules/auth/tokens.js';
+import { createCinemasService } from './modules/cinemas/cinemas.service.js';
 import { createConcessionsService } from './modules/pricing/concessions.service.js';
 import { createPricingRulesService } from './modules/pricing/pricing-rules.service.js';
 
@@ -40,17 +42,20 @@ const authService = createAuthService({
   bcryptRounds: env.BCRYPT_ROUNDS,
   logger,
 });
-
 const auditoriumsService = createAuditoriumsService({ db });
+const cinemasService = createCinemasService({ db });
+const adminUsersService = createAdminUsersService({ db });
 const pricingRulesService = createPricingRulesService({ db });
 const concessionsService = createConcessionsService({ db });
-const requireAdmin = [authenticate(accessTokens), createAdminGuard()];
+const requireAdmin = [authenticate(accessTokens), createRoleGuard(['admin'])];
 
 const server = createApp({
   logger,
   authService,
   refreshCookieSecure: env.REFRESH_COOKIE_SECURE,
   auditoriumsService,
+  cinemasService,
+  adminUsersService,
   pricingRulesService,
   concessionsService,
   requireAdmin,
