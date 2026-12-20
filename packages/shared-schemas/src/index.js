@@ -10,3 +10,11 @@ export {
   registerBodySchema,
   verifyEmailBodySchema,
 } from './auth.js';
+export { OpenAPIRegistry, OpenApiGeneratorV31 } from './openapi.js';
+export {
+  ErrorDetailSchema,
+  ErrorResponseSchema,
+  HealthResponseSchema,
+  PaginationMetaSchema,
+  PaginationQuerySchema,
+} from './common.js';
