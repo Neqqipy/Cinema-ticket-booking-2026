@@ -1,0 +1,45 @@
+import { ErrorResponseSchema, HealthResponseSchema, OpenAPIRegistry } from '@cinema/shared-schemas';
+
+/**
+ * Registry OpenAPI 3.1 dùng chung cho toàn bộ route của `services/api`.
+ * Các module API ở những task sau chỉ cần import `openApiRegistry` và đăng ký route bằng `registerPath(...)`.
+ */
+export const openApiRegistry = new OpenAPIRegistry();
+
+openApiRegistry.registerComponent('securitySchemes', 'bearerAuth', {
+  type: 'http',
+  scheme: 'bearer',
+  bearerFormat: 'JWT',
+  description: 'Access Token JWT (hạn 15 phút) cấp sau khi đăng nhập',
+});
+
+openApiRegistry.register('HealthResponse', HealthResponseSchema);
+openApiRegistry.register('ErrorResponse', ErrorResponseSchema);
+
+openApiRegistry.registerPath({
+  method: 'get',
+  path: '/health',
+  operationId: 'getHealth',
+  tags: ['System'],
+  security: [],
+  summary: 'Kiểm tra trạng thái dịch vụ Core API',
+  description: 'Endpoint công khai trả về trạng thái hoạt động của dịch vụ, dùng cho Docker Compose và giám sát.',
+  responses: {
+    200: {
+      description: 'Dịch vụ đang hoạt động bình thường',
+      content: {
+        'application/json': {
+          schema: HealthResponseSchema,
+        },
+      },
+    },
+    500: {
+      description: 'Lỗi nội bộ hệ thống',
+      content: {
+        'application/json': {
+          schema: ErrorResponseSchema,
+        },
+      },
+    },
+  },
+});
