@@ -7,8 +7,9 @@ Tài liệu này mô tả sơ đồ thực thể quan hệ (ERD) tổng thể th
 - **`cinema_core`** (sở hữu bởi `services/api`): 15 bảng.
   - **Đã triển khai ở Issue #8 (TV1):** `users`, `refresh_tokens`, `email_verifications`.
   - **Triển khai ở Issue #6 (TV2):** `cinemas`, `auditoriums`, `seats`, `genres`, `movies`, `movie_genres`, `pricing_rules`, `concessions` + khóa ngoại `fk_users_cinema_id` và hàm trigger `cinema_core_set_updated_at()`.
-  - **Tham chiếu cho các Issue tiếp theo:** `showtimes` (Issue #17 — TV4); `seat_holds`, `bookings`, `booking_seats`, `booking_concessions`, `processed_webhook_events` (Issue #11 — TV3).
-- **`cinema_payment`** (sở hữu bởi `services/payment`, Issue #11 — TV3): 2 bảng (`payment_transactions`, `webhook_deliveries`), liên kết logic qua `booking_code` (không tạo FK xuyên CSDL).
+  - **Đã triển khai ở Issue #11 (TV3):** `seat_holds`, `bookings`, `booking_seats`, `booking_concessions`, `processed_webhook_events`.
+  - **Tham chiếu cho Issue tiếp theo:** `showtimes` (Issue #17 - TV4, đồng thời bổ sung 3 khóa ngoại `fk_seat_holds_showtime_id`, `fk_bookings_showtime_id`, `fk_booking_seats_showtime_id`).
+- **`cinema_payment`** (sở hữu bởi `services/payment`, **đã triển khai ở Issue #11 - TV3**): 2 bảng (`payment_transactions`, `webhook_deliveries`) + hàm trigger `cinema_payment_set_updated_at()`, liên kết logic qua `booking_code` (không tạo FK xuyên CSDL).
 
 ## 2. Sơ đồ ERD tổng thể (17 bảng)
 
@@ -174,6 +175,7 @@ erDiagram
         uuid showtime_id FK
         uuid seat_id FK
         int price_vnd
+        boolean is_active
     }
     booking_concessions {
         uuid id PK
@@ -199,10 +201,13 @@ erDiagram
     }
     webhook_deliveries {
         uuid id PK
-        varchar event_id
+        varchar event_id UK
         uuid transaction_id FK
+        varchar event_type
         int http_status
         int attempts
+        timestamptz last_attempt_at
+        timestamptz delivered_at
     }
 
     %% ===== Relationships =====
@@ -225,7 +230,8 @@ erDiagram
     users |o--o{ seat_holds : "user_id (#11)"
 
     users |o--o{ bookings : "user_id (#11)"
-    showtimes ||--o{ bookings : "showtime_id (#11)"
+    users |o--o{ bookings : "checked_in_by (SET NULL, #11)"
+    showtimes ||--o{ bookings : "showtime_id (#11, FK in #17)"
     bookings ||--o{ booking_seats : "booking_id (#11)"
     showtimes ||--o{ booking_seats : "showtime_id (#11)"
     seats ||--o{ booking_seats : "seat_id (#11)"
@@ -260,7 +266,30 @@ erDiagram
 | `pricing_rules` | `pk_pricing_rules (id)`                                                                  | `uq_pricing_rules_slot (format, seat_type, day_type, time_slot)`, `ck_pricing_rules_time_slot_format`, `ck_pricing_rules_time_range (start_time < end_time)`, `ck_pricing_rules_price_vnd (>= 0)` | `idx_pricing_rules_lookup (is_active, format, seat_type, day_type)`                                                                                                |
 | `concessions`   | `pk_concessions (id)`                                                                    | `uq_concessions_code`, `ck_concessions_code_format`, `ck_concessions_price_vnd (>= 0)`                                                                                                            | `idx_concessions_available (is_available)`                                                                                                                         |
 
-## 4. Dữ liệu mẫu đề xuất (Seeds)
+## 4. Từ điển dữ liệu các bảng Đặt vé & Thanh toán (Issue #11)
+
+### Quy ước dùng chung cho các Issue phụ thuộc (`#17`, `#18`, `#21`, `#30`, `#32`, `#43`)
+
+- **Khóa ngoại `showtime_id` chờ Issue `#17` (TV4):** Ba cột `seat_holds.showtime_id`, `bookings.showtime_id`, `booking_seats.showtime_id` đã tạo `uuid NOT NULL` kèm chỉ mục; khi tạo bảng `showtimes`, Issue `#17` bổ sung 3 khóa ngoại `fk_seat_holds_showtime_id`, `fk_bookings_showtime_id`, `fk_booking_seats_showtime_id`.
+- **Chống đặt trùng ghế & nhả ghế khi hủy vé (`booking_seats.is_active`):** Partial Unique Index `uq_booking_seats_active_showtime_seat` trên `(showtime_id, seat_id) WHERE is_active = true` chặn đặt trùng ở tầng CSDL. Khi hủy/hết hạn đơn đặt vé (Issue `#43`), đặt `is_active = false` thay vì xóa dòng để nhả ghế mà vẫn giữ nguyên lịch sử vé.
+- **Trạng thái chuẩn & liên kết SOA:**
+  - `bookings.status`: `pending_payment` | `confirmed` | `cancelled` | `expired`.
+  - `payment_transactions.status`: `pending` | `succeeded` | `failed` | `refunded`.
+  - Liên kết giữa `cinema_core` và `cinema_payment` dùng chung `booking_code` (không tạo FK xuyên CSDL).
+
+### Tóm tắt 7 bảng đặt vé & thanh toán
+
+| CSDL             | Bảng                       | Khóa chính / Khóa ngoại                                                                                                                             | Ràng buộc UNIQUE & CHECK chính                                                                                                                                                                                                                                      | Chỉ mục (Indexes)                                                                                                                               |
+| ---------------- | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `cinema_core`    | `seat_holds`               | `pk_seat_holds (id)` · `fk_seat_holds_seat_id (CASCADE)` · `fk_seat_holds_user_id (SET NULL)`                                                       | `uq_seat_holds_showtime_seat (showtime_id, seat_id)`, `ck_seat_holds_hold_token`                                                                                                                                                                                    | `idx_seat_holds_showtime_expires (showtime_id, expires_at)`, `idx_seat_holds_expires_at`, `idx_seat_holds_hold_token`, `idx_seat_holds_user_id` |
+| `cinema_core`    | `bookings`                 | `pk_bookings (id)` · `fk_bookings_user_id (SET NULL)` · `fk_bookings_checked_in_by (SET NULL)`                                                      | `uq_bookings_booking_code`, `uq_bookings_id_showtime (id, showtime_id)`, `ck_bookings_booking_code_format`, `ck_bookings_status`, `ck_bookings_total_amount_vnd (>= 0)`                                                                                             | `idx_bookings_user_id`, `idx_bookings_showtime_status (showtime_id, status)`, `idx_bookings_status`                                             |
+| `cinema_core`    | `booking_seats`            | `pk_booking_seats (id)` · `fk_booking_seats_booking_showtime (booking_id, showtime_id -> bookings CASCADE)` · `fk_booking_seats_seat_id (RESTRICT)` | Partial `uq_booking_seats_active_showtime_seat (showtime_id, seat_id) WHERE is_active = true`, `uq_booking_seats_booking_seat`, `ck_booking_seats_price_vnd (>= 0)`                                                                                                 | `idx_booking_seats_booking_id`, `idx_booking_seats_showtime_id`                                                                                 |
+| `cinema_core`    | `booking_concessions`      | `pk_booking_concessions (id)` · `fk_booking_concessions_booking_id (CASCADE)` · `fk_booking_concessions_concession_id (RESTRICT)`                   | `uq_booking_concessions_booking_item (booking_id, concession_id)`, `ck_booking_concessions_quantity (> 0)`, `ck_booking_concessions_unit_price_vnd (>= 0)`                                                                                                          | `idx_booking_concessions_booking_id`                                                                                                            |
+| `cinema_core`    | `processed_webhook_events` | `pk_processed_webhook_events (event_id)`                                                                                                            | `ck_processed_webhook_events_event_id`                                                                                                                                                                                                                              | Primary key index trên `event_id`                                                                                                               |
+| `cinema_payment` | `payment_transactions`     | `pk_payment_transactions (id)`                                                                                                                      | `uq_payment_transactions_provider_ref`, Partial `uq_payment_transactions_succeeded_booking (booking_code) WHERE status = 'succeeded'`, `ck_payment_transactions_booking_code_format`, `ck_payment_transactions_amount_vnd (>= 0)`, `ck_payment_transactions_status` | `idx_payment_transactions_booking_code`, `idx_payment_transactions_status_created (status, created_at)`                                         |
+| `cinema_payment` | `webhook_deliveries`       | `pk_webhook_deliveries (id)` · `fk_webhook_deliveries_transaction_id (CASCADE)`                                                                     | `uq_webhook_deliveries_event_id`, `ck_webhook_deliveries_event_id`, `ck_webhook_deliveries_attempts (>= 0)`, `ck_webhook_deliveries_http_status (100..599)`                                                                                                         | `idx_webhook_deliveries_transaction_id`                                                                                                         |
+
+## 5. Dữ liệu mẫu đề xuất (Seeds)
 
 Các con số dưới đây là dữ liệu mẫu đề xuất phục vụ demo đủ 5 luồng nghiệp vụ (không phải giới hạn cứng của schema):
 

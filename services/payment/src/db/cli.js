@@ -1,0 +1,50 @@
+/**
+ * Lệnh quản lý CSDL `cinema_payment` (chỉ cần biến `PAYMENT_DATABASE_URL`):
+ *   node src/db/cli.js migrate    chạy mọi migration chưa áp dụng
+ *   node src/db/cli.js rollback   hoàn tác nhóm migration gần nhất
+ */
+import { z } from 'zod';
+import { EnvValidationError, envFields, parseEnv } from '@cinema/shared-schemas/env';
+import { createDb } from './knex.js';
+
+const COMMANDS = {
+  async migrate(db) {
+    const [batch, files] = await db.migrate.latest();
+    console.log(
+      files.length ? `[db] Đã chạy ${files.length} migration (batch ${batch})` : '[db] CSDL đã ở bản mới nhất',
+    );
+    files.forEach((file) => console.log(`  - ${file}`));
+  },
+  async rollback(db) {
+    const [batch, files] = await db.migrate.rollback();
+    console.log(files.length ? `[db] Đã hoàn tác batch ${batch}` : '[db] Không còn migration để hoàn tác');
+    files.forEach((file) => console.log(`  - ${file}`));
+  },
+};
+
+const command = process.argv[2];
+if (!COMMANDS[command]) {
+  console.error(`Lệnh không hợp lệ: ${command ?? '(trống)'}. Dùng một trong: ${Object.keys(COMMANDS).join(', ')}`);
+  process.exit(1);
+}
+
+let env;
+try {
+  env = parseEnv('payment:db', z.object({ PAYMENT_DATABASE_URL: envFields.databaseUrl() }));
+} catch (err) {
+  if (err instanceof EnvValidationError) {
+    console.error(err.message);
+    process.exit(1);
+  }
+  throw err;
+}
+
+const db = createDb(env.PAYMENT_DATABASE_URL, { pool: { max: 1 } });
+try {
+  await COMMANDS[command](db);
+} catch (err) {
+  console.error(`[db] ${command} thất bại: ${err.message}`);
+  process.exitCode = 1;
+} finally {
+  await db.destroy();
+}

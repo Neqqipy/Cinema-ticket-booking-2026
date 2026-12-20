@@ -77,6 +77,7 @@ jobs:
           --health-retries 10
     env:
       TEST_CORE_DATABASE_URL: postgresql://postgres:postgres_test_only@localhost:5432/cinema_core_test
+      TEST_PAYMENT_DATABASE_URL: postgresql://postgres:postgres_test_only@localhost:5432/cinema_payment_test
       TEST_MAILPIT_URL: http://localhost:8025
       TEST_SMTP_HOST: localhost
       TEST_SMTP_PORT: 1025
@@ -87,6 +88,15 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
+      - name: Tạo CSDL cinema_payment_test cho kiểm thử tích hợp Payment
+        run: >-
+          node -e "import('pg').then(async ({ default: pg }) => {
+          const client = new pg.Client({ connectionString: process.env.TEST_CORE_DATABASE_URL });
+          await client.connect();
+          const { rowCount } = await client.query(\"SELECT 1 FROM pg_database WHERE datname = 'cinema_payment_test'\");
+          if (rowCount === 0) await client.query('CREATE DATABASE cinema_payment_test');
+          await client.end();
+          })"
       - name: Vitest (mọi workspace)
         run: npm test
 
@@ -112,6 +122,9 @@ jobs:
           demo_users=$(docker compose exec -T postgres psql -U postgres -d cinema_core -tAc "SELECT count(*) FROM users WHERE email LIKE '%@cinemavn.demo'")
           echo "Tài khoản demo đã seed: $demo_users"
           test "$demo_users" = "5"
+          payment_tables=$(docker compose exec -T postgres psql -U postgres -d cinema_payment -tAc "SELECT string_agg(tablename, ',' ORDER BY tablename) FROM pg_tables WHERE schemaname = 'public' AND tablename IN ('payment_transactions', 'webhook_deliveries')")
+          echo "Payment tables: $payment_tables"
+          test "$payment_tables" = "payment_transactions,webhook_deliveries"
       - name: Đăng ký tài khoản và nhận email xác thực trong Mailpit
         run: |
           set -euo pipefail

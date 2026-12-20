@@ -15,11 +15,17 @@
 ## 3. Biến môi trường & CSDL
 
 - Biến bắt buộc: `PAYMENT_PORT`, `PAYMENT_DATABASE_URL` (xem `.env.example` ở gốc repo); `NODE_ENV` tùy chọn, mặc định `development`; `LOG_LEVEL` tùy chọn, mặc định `info`.
-- CSDL sở hữu: `cinema_payment`.
+- CSDL sở hữu: `cinema_payment`. Migration (Knex 3, ES Module) nằm trong `src/db/migrations`.
+
+| Bảng                   | Ý nghĩa                                                                                                      |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `payment_transactions` | Phiên thanh toán giả lập và hoàn tiền, liên kết logic với `cinema_core.bookings` qua `booking_code`          |
+| `webhook_deliveries`   | Nhật ký gửi Webhook ký HMAC-SHA256 sang `services/api` (`event_id`, `event_type`, `http_status`, `attempts`) |
 
 _(Lưu ý SOA: dịch vụ này chỉ đọc và ghi trên CSDL của chính nó, không truy cập trực tiếp bảng của dịch vụ khác.)_
 
 ## 4. Chạy & kiểm thử
 
 - Chạy local (đọc `.env` ở gốc repo nếu có): `npm --workspace=@cinema/payment run dev` → `http://localhost:3001/health`
-- Chạy kiểm thử: `npm --workspace=@cinema/payment run test`
+- CSDL: `npm --workspace=@cinema/payment run db:migrate` · `db:rollback`. Docker Compose tự chạy `db:migrate` khi container khởi động.
+- Chạy kiểm thử: `npm --workspace=@cinema/payment run test`. Kiểm thử tích hợp (`test/*.integration.test.js`) chỉ chạy khi có `TEST_PAYMENT_DATABASE_URL` trỏ tới **CSDL trống dành riêng cho test**; CI tự cấp PostgreSQL 17 cho biến này.
