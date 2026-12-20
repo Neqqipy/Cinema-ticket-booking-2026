@@ -1,0 +1,150 @@
+import {
+  ErrorResponseSchema,
+  USER_ROLES,
+  loginBodySchema,
+  registerBodySchema,
+  verifyEmailBodySchema,
+} from '@cinema/shared-schemas';
+import { z } from '@cinema/shared-schemas/openapi';
+import { openApiRegistry } from '../../openapi/registry.js';
+import { REFRESH_COOKIE_NAME, REFRESH_COOKIE_PATH } from './auth.routes.js';
+
+/** DTO người dùng trả về client (khớp `toUserDto`). */
+export const UserSchema = z
+  .object({
+    id: z.uuid(),
+    email: z.email().openapi({ example: 'customer01@cinemavn.demo' }),
+    fullName: z.string().openapi({ example: 'Nguyễn Văn An' }),
+    phone: z.string().nullable().openapi({ example: '0901000004' }),
+    role: z.enum(USER_ROLES),
+    cinemaId: z.uuid().nullable(),
+    emailVerified: z.boolean(),
+    emailVerifiedAt: z.iso.datetime().nullable(),
+    createdAt: z.iso.datetime(),
+  })
+  .openapi('User');
+
+export const UserResponseSchema = z.object({ data: UserSchema }).openapi('UserResponse');
+
+/** Phiên đăng nhập: Access Token trong body, refresh token chỉ nằm trong cookie HttpOnly. */
+export const AuthSessionResponseSchema = z
+  .object({
+    data: z.object({
+      accessToken: z.string().openapi({ description: 'JWT HS256, giữ trong bộ nhớ (không lưu localStorage)' }),
+      tokenType: z.literal('Bearer'),
+      expiresIn: z.number().int().openapi({ example: 900, description: 'Số giây còn hiệu lực (15 phút)' }),
+      user: UserSchema,
+    }),
+  })
+  .openapi('AuthSessionResponse');
+
+const json = (schema) => ({ 'application/json': { schema } });
+const error = (description) => ({ description, content: json(ErrorResponseSchema) });
+
+const setRefreshCookie = {
+  'Set-Cookie': {
+    description: `\`${REFRESH_COOKIE_NAME}=<token>; Path=${REFRESH_COOKIE_PATH}; HttpOnly; Secure; SameSite=Strict\` (hạn 7 ngày)`,
+    schema: { type: 'string' },
+  },
+};
+const refreshCookieParam = {
+  cookies: z.object({
+    [REFRESH_COOKIE_NAME]: z.string().optional().openapi({ description: 'Refresh token do server đặt khi đăng nhập' }),
+  }),
+};
+
+openApiRegistry.register('User', UserSchema);
+openApiRegistry.register('AuthSessionResponse', AuthSessionResponseSchema);
+
+openApiRegistry.registerPath({
+  method: 'post',
+  path: '/api/v1/auth/register',
+  operationId: 'register',
+  tags: ['Auth'],
+  security: [],
+  summary: 'Đăng ký tài khoản khách hàng',
+  description: 'Tạo tài khoản `customer` chưa xác thực và gửi liên kết xác thực email (hạn 24 giờ).',
+  request: { body: { required: true, content: json(registerBodySchema) } },
+  responses: {
+    201: { description: 'Đã tạo tài khoản', content: json(UserResponseSchema) },
+    409: error('Email đã được đăng ký'),
+    422: error('Dữ liệu không hợp lệ'),
+  },
+});
+
+openApiRegistry.registerPath({
+  method: 'post',
+  path: '/api/v1/auth/verify-email',
+  operationId: 'verifyEmail',
+  tags: ['Auth'],
+  security: [],
+  summary: 'Xác thực email',
+  request: { body: { required: true, content: json(verifyEmailBodySchema) } },
+  responses: {
+    200: { description: 'Email đã được xác thực', content: json(UserResponseSchema) },
+    400: error('Mã xác thực sai, đã dùng hoặc đã hết hạn'),
+    422: error('Thiếu mã xác thực'),
+  },
+});
+
+openApiRegistry.registerPath({
+  method: 'post',
+  path: '/api/v1/auth/login',
+  operationId: 'login',
+  tags: ['Auth'],
+  security: [],
+  summary: 'Đăng nhập',
+  description: 'Trả Access Token (15 phút) trong body và đặt refresh token mới (một họ token mới) vào cookie HttpOnly.',
+  request: { body: { required: true, content: json(loginBodySchema) } },
+  responses: {
+    200: { description: 'Đăng nhập thành công', headers: setRefreshCookie, content: json(AuthSessionResponseSchema) },
+    401: error('Email hoặc mật khẩu không đúng (`INVALID_CREDENTIALS`)'),
+    403: error('Tài khoản chưa xác thực email (`EMAIL_NOT_VERIFIED`)'),
+    422: error('Dữ liệu không hợp lệ'),
+  },
+});
+
+openApiRegistry.registerPath({
+  method: 'post',
+  path: '/api/v1/auth/refresh',
+  operationId: 'refreshSession',
+  tags: ['Auth'],
+  security: [],
+  summary: 'Làm mới phiên (xoay vòng refresh token)',
+  description:
+    'Thu hồi refresh token hiện tại và cấp cặp token mới. Gửi lại refresh token đã thu hồi sẽ bị coi là bị đánh cắp: cả họ token bị thu hồi (`REFRESH_TOKEN_REUSED`).',
+  request: refreshCookieParam,
+  responses: {
+    200: { description: 'Cặp token mới', headers: setRefreshCookie, content: json(AuthSessionResponseSchema) },
+    401: error('Thiếu, sai, hết hạn (`REFRESH_TOKEN_INVALID`) hoặc bị dùng lại (`REFRESH_TOKEN_REUSED`)'),
+  },
+});
+
+openApiRegistry.registerPath({
+  method: 'post',
+  path: '/api/v1/auth/logout',
+  operationId: 'logout',
+  tags: ['Auth'],
+  security: [],
+  summary: 'Đăng xuất',
+  description: 'Thu hồi cả họ token của phiên hiện tại và xóa cookie. Luôn trả 204, kể cả khi không có cookie.',
+  request: refreshCookieParam,
+  responses: {
+    204: { description: 'Đã đăng xuất' },
+    400: error('Body gửi kèm không phải JSON hợp lệ (`INVALID_JSON`)'),
+  },
+});
+
+openApiRegistry.registerPath({
+  method: 'get',
+  path: '/api/v1/auth/me',
+  operationId: 'getCurrentUser',
+  tags: ['Auth'],
+  summary: 'Hồ sơ người dùng đang đăng nhập',
+  responses: {
+    200: { description: 'Thông tin tài khoản', content: json(UserResponseSchema) },
+    401: error(
+      'Thiếu (`AUTH_REQUIRED`), sai (`ACCESS_TOKEN_INVALID`) hoặc hết hạn (`ACCESS_TOKEN_EXPIRED`) Access Token',
+    ),
+  },
+});

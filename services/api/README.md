@@ -4,22 +4,34 @@
 
 - Auth, Catalog, Cinemas, Showtimes, Booking, Check-in, Reports, SSR Share.
 - Đăng ký tài khoản (`bcrypt`, kiểm chứng Zod) và xác thực email: mã xác thực chỉ lưu bản băm SHA-256, hạn 24 giờ, dùng một lần; liên kết xác thực được gửi qua `services/notification`.
+- Đăng nhập JWT (BR-08): Access Token HS256 ký bằng `jose`, hạn 15 phút, kiểm tra `iss`, `aud`, `exp` và chỉ chấp nhận thuật toán `HS256` (chặn `alg: none`). Refresh token ngẫu nhiên 256 bit chỉ lưu bản băm SHA-256 trong `refresh_tokens`, gửi qua cookie `refresh_token` (`HttpOnly`, `Secure`, `SameSite=Strict`, `Path=/api/v1/auth`), hạn 7 ngày.
+- Mỗi lần `/auth/refresh` thu hồi token cũ và cấp token mới cùng họ (`family_id`). Gửi lại token đã thu hồi bị coi là token bị đánh cắp: thu hồi cả họ, kể cả phiên mới nhất, và ghi log cảnh báo.
 - Khi khởi động, kiểm chứng biến môi trường bằng Zod (`src/config/env.js`); thiếu/sai biến sẽ in danh sách lỗi và thoát với mã 1.
 - Ghi log JSON bằng `pino` (`@cinema/observability`): mọi phản hồi có header `x-request-id`, log của cùng một request có chung `requestId`, token/mật khẩu bị che.
 - Lỗi trả về dạng chuẩn `{ "error": { "code", "message", "details?", "requestId" } }`, không lộ stack trace hay lỗi thô của PostgreSQL. Response người dùng chỉ gồm các trường trong whitelist (`src/modules/auth/user.dto.js`), không bao giờ có `password_hash`.
 
 ## 2. Danh sách Endpoint chính
 
-| Phương thức | Đường dẫn                   | Quyền truy cập | Mô tả                                                             |
-| ----------- | --------------------------- | -------------- | ----------------------------------------------------------------- |
-| `GET`       | `/health`                   | Công khai      | Kiểm tra dịch vụ đang chạy                                        |
-| `GET`       | `/api-docs/`                | Công khai      | Giao diện tài liệu API tương tác Swagger UI (sinh từ OpenAPI 3.1) |
-| `POST`      | `/api/v1/auth/register`     | Công khai      | Đăng ký `customer`: 201, 409 trùng email, 422 dữ liệu sai         |
-| `POST`      | `/api/v1/auth/verify-email` | Công khai      | Xác thực email bằng `{ token }`: 200, 400 mã sai/đã dùng/hết hạn  |
+| Phương thức | Đường dẫn                   | Quyền truy cập | Mô tả                                                                                               |
+| ----------- | --------------------------- | -------------- | --------------------------------------------------------------------------------------------------- |
+| `GET`       | `/health`                   | Công khai      | Kiểm tra dịch vụ đang chạy                                                                          |
+| `GET`       | `/api-docs/`                | Công khai      | Giao diện tài liệu API tương tác Swagger UI (sinh từ OpenAPI 3.1)                                   |
+| `POST`      | `/api/v1/auth/register`     | Công khai      | Đăng ký `customer`: 201, 409 trùng email, 422 dữ liệu sai                                           |
+| `POST`      | `/api/v1/auth/verify-email` | Công khai      | Xác thực email bằng `{ token }`: 200, 400 mã sai/đã dùng/hết hạn                                    |
+| `POST`      | `/api/v1/auth/login`        | Công khai      | Đăng nhập: 200 kèm Access Token và cookie refresh token, 401 sai thông tin, 403 chưa xác thực email |
+| `POST`      | `/api/v1/auth/refresh`      | Cookie         | Xoay vòng refresh token: 200 cặp token mới, 401 sai/hết hạn/bị dùng lại                             |
+| `POST`      | `/api/v1/auth/logout`       | Cookie         | Thu hồi cả họ token của phiên và xóa cookie: luôn 204                                               |
+| `GET`       | `/api/v1/auth/me`           | Bearer token   | Hồ sơ người dùng đang đăng nhập: 200, 401 thiếu/sai/hết hạn token                                   |
+
+### Lưu ý cho SPA (`apps/web`, Task #31)
+
+- Giữ Access Token trong bộ nhớ (không lưu `localStorage`), gửi qua header `Authorization: Bearer <token>`.
+- Gọi `/auth/login`, `/auth/refresh`, `/auth/logout` với `credentials: 'include'` để trình duyệt nhận và gửi cookie.
+- Chỉ cho chạy một request `/auth/refresh` tại một thời điểm (dùng chung một Promise): hai request song song cùng cookie sẽ bị coi là dùng lại token và cả phiên bị thu hồi.
 
 ## 3. Biến môi trường & CSDL
 
-- Biến bắt buộc: `API_PORT`, `CORE_DATABASE_URL`, `CORS_ORIGIN`, `NOTIFICATION_SERVICE_URL`, `WEB_APP_URL` (xem `.env.example` ở gốc repo). Tùy chọn: `NODE_ENV` (mặc định `development`), `LOG_LEVEL` (mặc định `info`), `BCRYPT_ROUNDS` (mặc định `12`).
+- Biến bắt buộc: `API_PORT`, `CORE_DATABASE_URL`, `CORS_ORIGIN`, `NOTIFICATION_SERVICE_URL`, `WEB_APP_URL` (xem `.env.example` ở gốc repo), `JWT_ACCESS_SECRET` (tối thiểu 32 byte), `JWT_ISSUER`, `JWT_AUDIENCE`. Tùy chọn: `NODE_ENV` (mặc định `development`), `LOG_LEVEL` (mặc định `info`), `BCRYPT_ROUNDS` (mặc định `12`), `REFRESH_COOKIE_SECURE` (mặc định `true`; `.env.example` đặt `false` để chạy local qua http).
 - CSDL sở hữu: `cinema_core`. Migration và seed (Knex 3, ES Module) nằm trong `src/db/migrations` và `src/db/seeds`.
 
 | Bảng                  | Ý nghĩa                                                                                                                  |
