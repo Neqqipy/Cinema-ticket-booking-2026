@@ -15,7 +15,6 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@asteasolutions/zod-to-openapi": "^9.3.0",
     "@cinema/observability": "0.1.0",
     "@cinema/shared-schemas": "0.1.0",
     "bcrypt": "^6.0.0",

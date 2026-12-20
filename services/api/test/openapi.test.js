@@ -1,5 +1,6 @@
 import request from 'supertest';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { ErrorResponseSchema, HealthResponseSchema } from '@cinema/shared-schemas';
 import { createApp } from '../src/app.js';
 import { generateOpenApiDocument } from '../src/openapi/document.js';
 
@@ -13,6 +14,7 @@ describe('OpenAPI 3.1 & Swagger UI (api)', () => {
     expect(doc.info.title).toBe('Cinema Ticket Booking — Core API');
     expect(doc.paths?.['/health']?.get?.operationId).toBe('getHealth');
     expect(doc.paths?.['/health']?.get?.security).toEqual([]);
+    expect(doc.paths?.['/health']?.get?.responses).not.toHaveProperty('429');
     expect(doc.components?.schemas).toHaveProperty('HealthResponse');
     expect(doc.components?.schemas).toHaveProperty('ErrorResponse');
     expect(doc.components?.securitySchemes).toHaveProperty('bearerAuth');
@@ -41,5 +43,77 @@ describe('OpenAPI 3.1 & Swagger UI (api)', () => {
     expect(res.status).toBe(404);
     expect(res.headers['content-type']).toMatch(/application\/json/);
     expect(res.body.error.code).toBe('NOT_FOUND');
+  });
+
+  describe('Contract test: response runtime khớp với OpenAPI Zod schemas', () => {
+    function buildAppWithMockAuth(overrides = {}) {
+      return createApp({
+        authService: {
+          register: vi.fn(async () => ({ id: 'u-1' })),
+          verifyEmail: vi.fn(async () => ({ id: 'u-1' })),
+          ...overrides,
+        },
+      });
+    }
+
+    it('GET /health (200) khớp HealthResponseSchema', async () => {
+      const res = await request(app).get('/health');
+
+      expect(res.status).toBe(200);
+      expect(HealthResponseSchema.parse(res.body)).toEqual({ status: 'ok', service: 'api' });
+    });
+
+    it('404 NOT_FOUND khớp ErrorResponseSchema (không có details, requestId khớp header)', async () => {
+      const res = await request(app).get('/khong-ton-tai').set('x-request-id', 'trace-openapi-404');
+
+      expect(res.status).toBe(404);
+      const parsed = ErrorResponseSchema.parse(res.body);
+      expect(parsed.error.code).toBe('NOT_FOUND');
+      expect(parsed.error.details).toBeUndefined();
+      expect(parsed.error.requestId).toBe('trace-openapi-404');
+    });
+
+    it('400 INVALID_JSON khớp ErrorResponseSchema khi body JSON sai cú pháp', async () => {
+      const mockApp = buildAppWithMockAuth();
+      const res = await request(mockApp)
+        .post('/api/v1/auth/register')
+        .set('content-type', 'application/json')
+        .send('{"email":');
+
+      expect(res.status).toBe(400);
+      const parsed = ErrorResponseSchema.parse(res.body);
+      expect(parsed.error.code).toBe('INVALID_JSON');
+      expect(parsed.error.requestId).toBe(res.headers['x-request-id']);
+    });
+
+    it('422 VALIDATION_ERROR khớp ErrorResponseSchema kèm mảng details { field, message }', async () => {
+      const mockApp = buildAppWithMockAuth();
+      const res = await request(mockApp)
+        .post('/api/v1/auth/register')
+        .send({ email: 'sai-dinh-dang', password: '123', fullName: 'A' });
+
+      expect(res.status).toBe(422);
+      const parsed = ErrorResponseSchema.parse(res.body);
+      expect(parsed.error.code).toBe('VALIDATION_ERROR');
+      expect(parsed.error.details?.length).toBeGreaterThan(0);
+      expect(parsed.error.requestId).toBe(res.headers['x-request-id']);
+    });
+
+    it('500 INTERNAL_ERROR khớp ErrorResponseSchema và không lộ stack trace hay lỗi SQL', async () => {
+      const mockApp = buildAppWithMockAuth({
+        register: vi
+          .fn()
+          .mockRejectedValue(new Error('duplicate key value violates unique constraint "uq_users_email"')),
+      });
+      const res = await request(mockApp)
+        .post('/api/v1/auth/register')
+        .send({ email: 'an@example.com', password: 'MatKhau123', fullName: 'Nguyễn An' });
+
+      expect(res.status).toBe(500);
+      const parsed = ErrorResponseSchema.parse(res.body);
+      expect(parsed.error.code).toBe('INTERNAL_ERROR');
+      expect(parsed.error.details).toBeUndefined();
+      expect(JSON.stringify(res.body)).not.toMatch(/duplicate|constraint|at\s/);
+    });
   });
 });

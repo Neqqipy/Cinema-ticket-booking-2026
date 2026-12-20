@@ -33,14 +33,6 @@ openApiRegistry.registerPath({
         },
       },
     },
-    429: {
-      description: 'Quá giới hạn số lượng yêu cầu',
-      content: {
-        'application/json': {
-          schema: ErrorResponseSchema,
-        },
-      },
-    },
     500: {
       description: 'Lỗi nội bộ hệ thống',
       content: {

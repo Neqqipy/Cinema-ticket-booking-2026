@@ -52,6 +52,28 @@ describe('@cinema/shared-schemas OpenAPI & common schemas', () => {
     expect(() => PaginationQuerySchema.parse({ page: 0 })).toThrow();
   });
 
+  it('PaginationMetaSchema chấp nhận các giá trị biên hợp lệ và từ chối dữ liệu sai', () => {
+    expect(PaginationMetaSchema.parse({ page: 1, pageSize: 20, total: 0, totalPages: 0 })).toEqual({
+      page: 1,
+      pageSize: 20,
+      total: 0,
+      totalPages: 0,
+    });
+    expect(PaginationMetaSchema.parse({ page: 5, pageSize: 100, total: 500, totalPages: 5 })).toEqual({
+      page: 5,
+      pageSize: 100,
+      total: 500,
+      totalPages: 5,
+    });
+
+    expect(() => PaginationMetaSchema.parse({ page: 0, pageSize: 20, total: 0, totalPages: 0 })).toThrow();
+    expect(() => PaginationMetaSchema.parse({ page: 1, pageSize: 0, total: 0, totalPages: 0 })).toThrow();
+    expect(() => PaginationMetaSchema.parse({ page: 1, pageSize: 101, total: 0, totalPages: 0 })).toThrow();
+    expect(() => PaginationMetaSchema.parse({ page: 1, pageSize: 20, total: -1, totalPages: 0 })).toThrow();
+    expect(() => PaginationMetaSchema.parse({ page: 1, pageSize: 20, total: 0, totalPages: -1 })).toThrow();
+    expect(() => PaginationMetaSchema.parse({ page: 1.5, pageSize: 20, total: 10, totalPages: 1 })).toThrow();
+  });
+
   it('sinh được đặc tả OpenAPI 3.1.0 hợp lệ từ Zod 4 schemas', () => {
     const registry = new OpenAPIRegistry();
     registry.register('ErrorDetail', ErrorDetailSchema);
