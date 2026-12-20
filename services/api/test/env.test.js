@@ -26,7 +26,9 @@ describe('loadEnv (api)', () => {
     }
   });
 
-  it('ép kiểu cổng sang số', () => {
-    expect(loadEnv(exampleEnv).API_PORT).toBeTypeOf('number');
+  it('ép kiểu cổng và thời gian dọn phòng sang số', () => {
+    const parsed = loadEnv(exampleEnv);
+    expect(parsed.API_PORT).toBeTypeOf('number');
+    expect(parsed.SHOWTIME_CLEANING_MINUTES).toBe(15);
   });
 });
