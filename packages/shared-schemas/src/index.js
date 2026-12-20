@@ -10,3 +10,4 @@ export {
   registerBodySchema,
   verifyEmailBodySchema,
 } from './auth.js';
+export { URL_MAX_LENGTH, emailVerificationBodySchema, httpUrlSchema } from './notification.js';
