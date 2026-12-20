@@ -17,6 +17,12 @@ describe('OpenAPI 3.1 & Swagger UI (api)', () => {
     expect(doc.paths?.['/health']?.get?.responses).not.toHaveProperty('429');
     expect(doc.components?.schemas).toHaveProperty('HealthResponse');
     expect(doc.components?.schemas).toHaveProperty('ErrorResponse');
+    expect(doc.components?.schemas).toHaveProperty('Showtime');
+    expect(doc.components?.schemas).toHaveProperty('ShowtimeListResponse');
+    expect(doc.paths?.['/api/v1/showtimes']?.get?.operationId).toBe('listShowtimes');
+    expect(doc.paths?.['/api/v1/showtimes']?.post?.operationId).toBe('createShowtime');
+    expect(doc.paths?.['/api/v1/showtimes/{id}']?.patch?.operationId).toBe('updateShowtime');
+    expect(doc.paths?.['/api/v1/showtimes/{id}']?.delete?.operationId).toBe('deleteShowtime');
     expect(doc.components?.securitySchemes).toHaveProperty('bearerAuth');
     expect(doc.security).toEqual([{ bearerAuth: [] }]);
   });
