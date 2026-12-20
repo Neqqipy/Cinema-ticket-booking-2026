@@ -10,11 +10,12 @@
 
 ## 2. Danh sách Endpoint chính
 
-| Phương thức | Đường dẫn                   | Quyền truy cập | Mô tả                                                            |
-| ----------- | --------------------------- | -------------- | ---------------------------------------------------------------- |
-| `GET`       | `/health`                   | Công khai      | Kiểm tra dịch vụ đang chạy                                       |
-| `POST`      | `/api/v1/auth/register`     | Công khai      | Đăng ký `customer`: 201, 409 trùng email, 422 dữ liệu sai        |
-| `POST`      | `/api/v1/auth/verify-email` | Công khai      | Xác thực email bằng `{ token }`: 200, 400 mã sai/đã dùng/hết hạn |
+| Phương thức | Đường dẫn                   | Quyền truy cập | Mô tả                                                             |
+| ----------- | --------------------------- | -------------- | ----------------------------------------------------------------- |
+| `GET`       | `/health`                   | Công khai      | Kiểm tra dịch vụ đang chạy                                        |
+| `GET`       | `/api-docs/`                | Công khai      | Giao diện tài liệu API tương tác Swagger UI (sinh từ OpenAPI 3.1) |
+| `POST`      | `/api/v1/auth/register`     | Công khai      | Đăng ký `customer`: 201, 409 trùng email, 422 dữ liệu sai         |
+| `POST`      | `/api/v1/auth/verify-email` | Công khai      | Xác thực email bằng `{ token }`: 200, 400 mã sai/đã dùng/hết hạn  |
 
 ## 3. Biến môi trường & CSDL
 
@@ -31,6 +32,7 @@ _(Lưu ý SOA: dịch vụ này chỉ đọc và ghi trên CSDL của chính nó
 
 ## 4. Chạy & kiểm thử
 
-- Chạy local (đọc `.env` ở gốc repo nếu có): `npm --workspace=@cinema/api run dev` → `http://localhost:3000/health`
+- Chạy local (đọc `.env` ở gốc repo nếu có): `npm --workspace=@cinema/api run dev` → `http://localhost:3000/health` và Swagger UI tại `http://localhost:3000/api-docs/`
+- Kiểm tra đặc tả OpenAPI 3.1 (Redocly): `npm run openapi:lint` (hoặc `npm --workspace=@cinema/api run openapi:lint`)
 - CSDL: `npm --workspace=@cinema/api run db:migrate` · `db:rollback` · `db:seed` (seed chạy lại nhiều lần không tạo trùng). Docker Compose tự chạy `db:migrate` và `db:seed` khi container khởi động.
 - Chạy kiểm thử: `npm --workspace=@cinema/api run test`. Kiểm thử tích hợp (`test/*.integration.test.js`) chỉ chạy khi có `TEST_CORE_DATABASE_URL` trỏ tới **CSDL trống dành riêng cho test** (mọi bảng bị xóa và tạo lại); CI tự cấp PostgreSQL 17 cho biến này.

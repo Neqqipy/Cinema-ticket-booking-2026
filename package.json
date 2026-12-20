@@ -17,11 +17,13 @@
     "lint:fix": "eslint . --fix",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
+    "openapi:lint": "npm run openapi:lint --workspace=@cinema/api",
     "test": "npm run test --workspaces --if-present",
     "audit:ci": "npm audit --audit-level=high"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@redocly/cli": "^2.94.0",
     "eslint": "^10.17.0",
     "eslint-config-prettier": "^10.2.0",
     "eslint-plugin-react-hooks": "^7.0.1",

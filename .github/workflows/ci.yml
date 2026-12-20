@@ -30,6 +30,8 @@ jobs:
         run: npm run lint
       - name: Prettier
         run: npm run format:check
+      - name: OpenAPI Lint (Redocly)
+        run: npm run openapi:lint
 
   audit:
     name: npm audit
@@ -159,7 +161,7 @@ jobs:
             const MARKER = '<!-- bot:ci-report -->';
             const ICON = { success: '✅', failure: '❌', cancelled: '⚪', skipped: '⏭️' };
             const rows = [
-              ['Lint (ESLint + Prettier)', process.env.LINT_RESULT],
+              ['Lint (ESLint + Prettier + OpenAPI)', process.env.LINT_RESULT],
               ['npm audit (high)', process.env.AUDIT_RESULT],
               ['Test (Vitest)', process.env.TEST_RESULT],
               ['Docker Compose (healthy)', process.env.COMPOSE_RESULT],

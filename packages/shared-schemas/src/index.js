@@ -11,3 +11,11 @@ export {
   verifyEmailBodySchema,
 } from './auth.js';
 export { URL_MAX_LENGTH, emailVerificationBodySchema, httpUrlSchema } from './notification.js';
+export { OpenAPIRegistry, OpenApiGeneratorV31 } from './openapi.js';
+export {
+  ErrorDetailSchema,
+  ErrorResponseSchema,
+  HealthResponseSchema,
+  PaginationMetaSchema,
+  PaginationQuerySchema,
+} from './common.js';
