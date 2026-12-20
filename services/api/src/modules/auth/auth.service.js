@@ -1,10 +1,14 @@
+import { randomUUID } from 'node:crypto';
 import { getLogger } from '@cinema/observability';
 import { HttpError } from '../../http/errors.js';
-import { DEFAULT_BCRYPT_ROUNDS, generateToken, hashPassword, hashToken } from './crypto.js';
+import { DEFAULT_BCRYPT_ROUNDS, generateToken, hashPassword, hashToken, verifyPassword } from './crypto.js';
 import { toUserDto } from './user.dto.js';
 
 /** Hạn dùng của liên kết xác thực email. */
 export const EMAIL_VERIFICATION_TTL_MS = 24 * 60 * 60 * 1000;
+
+/** Hạn của mỗi refresh token: 7 ngày, tính lại sau mỗi lần xoay vòng. */
+export const REFRESH_TOKEN_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 /** Cột trả về từ bảng `users` (không bao giờ đọc `password_hash` ra tầng HTTP). */
 const USER_COLUMNS = ['id', 'email', 'full_name', 'phone', 'role', 'cinema_id', 'email_verified_at', 'created_at'];
@@ -14,15 +18,28 @@ const PG_UNIQUE_VIOLATION = '23505';
 const emailTaken = () => new HttpError(409, 'EMAIL_ALREADY_EXISTS', 'Email này đã được đăng ký');
 const invalidVerification = () =>
   new HttpError(400, 'EMAIL_VERIFICATION_INVALID', 'Liên kết xác thực không hợp lệ, đã dùng hoặc đã hết hạn');
+// Sai email hay sai mật khẩu đều trả cùng một lỗi để không lộ email nào đã đăng ký.
+const invalidCredentials = () => new HttpError(401, 'INVALID_CREDENTIALS', 'Email hoặc mật khẩu không đúng');
+const emailNotVerified = () => new HttpError(403, 'EMAIL_NOT_VERIFIED', 'Vui lòng xác thực email trước khi đăng nhập');
+const invalidRefreshToken = () =>
+  new HttpError(401, 'REFRESH_TOKEN_INVALID', 'Phiên đăng nhập không hợp lệ hoặc đã hết hạn, vui lòng đăng nhập lại');
+const refreshTokenReused = () =>
+  new HttpError(
+    401,
+    'REFRESH_TOKEN_REUSED',
+    'Phiên đăng nhập đã bị thu hồi do phát hiện bất thường, vui lòng đăng nhập lại',
+  );
 
 /**
- * Nghiệp vụ Đăng ký và Xác thực email.
+ * Nghiệp vụ Đăng ký, Xác thực email, Đăng nhập, Làm mới phiên và Đăng xuất.
  *
  * @param {object} deps
  * @param {import('knex').Knex} deps.db
  * @param {{ sendEmailVerification: Function }} deps.notificationClient
  * @param {string} deps.webAppUrl Origin của SPA, dùng dựng liên kết `/verify-email?token=...`
+ * @param {ReturnType<import('./tokens.js').createAccessTokenService>} [deps.accessTokens] Bắt buộc cho đăng nhập
  * @param {number} [deps.bcryptRounds]
+ * @param {number} [deps.refreshTokenTtlMs]
  * @param {import('pino').Logger} [deps.logger] Logger dự phòng khi gọi ngoài request
  * @param {() => Date} [deps.now] Đồng hồ (thay thế trong test)
  */
@@ -30,10 +47,41 @@ export function createAuthService({
   db,
   notificationClient,
   webAppUrl,
+  accessTokens,
   bcryptRounds = DEFAULT_BCRYPT_ROUNDS,
+  refreshTokenTtlMs = REFRESH_TOKEN_TTL_MS,
   logger,
   now = () => new Date(),
 }) {
+  // Băm giả để email không tồn tại vẫn tốn thời gian bcrypt như email có thật (chống dò email qua thời gian phản hồi).
+  let dummyPasswordHash;
+  const getDummyPasswordHash = () => (dummyPasswordHash ??= hashPassword(generateToken(), bcryptRounds));
+
+  /** Lưu bản băm của một refresh token mới trong họ `familyId`; trả token gốc để gửi qua cookie. */
+  async function insertRefreshToken(trx, userId, familyId, issuedAt) {
+    const token = generateToken();
+    const expiresAt = new Date(issuedAt.getTime() + refreshTokenTtlMs);
+    const [row] = await trx('refresh_tokens')
+      .insert({ user_id: userId, token_hash: hashToken(token), family_id: familyId, expires_at: expiresAt })
+      .returning(['id']);
+    return { id: row.id, token, expiresAt };
+  }
+
+  /** Thu hồi mọi token còn hiệu lực trong cùng họ (một phiên đăng nhập). */
+  function revokeFamily(trx, familyId, at) {
+    return trx('refresh_tokens').where({ family_id: familyId }).whereNull('revoked_at').update({ revoked_at: at });
+  }
+
+  /** Kết quả trả về cho tầng HTTP sau khi đăng nhập hoặc làm mới phiên. */
+  async function buildSession(user, refresh) {
+    return {
+      user: toUserDto(user),
+      accessToken: await accessTokens.sign(user),
+      expiresIn: accessTokens.ttlSeconds,
+      refreshToken: refresh.token,
+      refreshTokenExpiresAt: refresh.expiresAt,
+    };
+  }
   async function sendVerificationEmail(user, token) {
     const verifyUrl = new URL('/verify-email', webAppUrl);
     verifyUrl.searchParams.set('token', token);
@@ -104,6 +152,80 @@ export function createAuthService({
           .returning(USER_COLUMNS);
         return toUserDto(user);
       });
+    },
+
+    /**
+     * Đăng nhập bằng email và mật khẩu. Mỗi lần đăng nhập mở một họ token mới (`family_id`).
+     * Chỉ báo "chưa xác thực email" khi mật khẩu đã đúng, nên không ai dò được trạng thái tài khoản.
+     */
+    async login({ email, password }) {
+      const user = await db('users')
+        .where({ email })
+        .first([...USER_COLUMNS, 'password_hash']);
+      const passwordMatches = await verifyPassword(password, user?.password_hash ?? (await getDummyPasswordHash()));
+      if (!user || !passwordMatches) throw invalidCredentials();
+      if (!user.email_verified_at) throw emailNotVerified();
+
+      const refresh = await insertRefreshToken(db, user.id, randomUUID(), now());
+      return buildSession(user, refresh);
+    },
+
+    /**
+     * Xoay vòng refresh token (BR-08): token cũ bị thu hồi và trỏ `replaced_by_id` tới token mới.
+     * Token đã thu hồi mà bị gửi lại là dấu hiệu bị đánh cắp, nên thu hồi cả họ token,
+     * kể cả token mới nhất mà người dùng thật đang giữ.
+     */
+    async refresh(rawToken) {
+      const current = now();
+      const outcome = await db.transaction(async (trx) => {
+        // FOR UPDATE: hai request cùng token chạy song song thì request sau thấy token đã thu hồi.
+        const token = await trx('refresh_tokens')
+          .where({ token_hash: hashToken(rawToken) })
+          .forUpdate()
+          .first('id', 'user_id', 'family_id', 'expires_at', 'revoked_at');
+        if (!token) return { error: 'invalid' };
+        if (token.revoked_at) {
+          // Ghi nhận thu hồi rồi mới báo lỗi ngoài transaction, để lệnh UPDATE không bị rollback.
+          await revokeFamily(trx, token.family_id, current);
+          return { error: 'reused', userId: token.user_id, familyId: token.family_id };
+        }
+        if (token.expires_at <= current) return { error: 'invalid' };
+
+        const user = await trx('users').where({ id: token.user_id }).first(USER_COLUMNS);
+        const refresh = await insertRefreshToken(trx, token.user_id, token.family_id, current);
+        await trx('refresh_tokens').where({ id: token.id }).update({ revoked_at: current, replaced_by_id: refresh.id });
+        return { user, refresh };
+      });
+
+      if (outcome.error === 'reused') {
+        getLogger(logger)?.warn(
+          { userId: outcome.userId, familyId: outcome.familyId },
+          'Phát hiện refresh token bị dùng lại, đã thu hồi cả họ token',
+        );
+        throw refreshTokenReused();
+      }
+      if (outcome.error) throw invalidRefreshToken();
+      return buildSession(outcome.user, outcome.refresh);
+    },
+
+    /** Đăng xuất: thu hồi cả họ token của phiên hiện tại. Gọi lại nhiều lần vẫn an toàn. */
+    async logout(rawToken) {
+      const token = await db('refresh_tokens')
+        .where({ token_hash: hashToken(rawToken) })
+        .first('family_id');
+      if (token) await revokeFamily(db, token.family_id, now());
+    },
+
+    /** Kiểm chứng Access Token (dùng cho middleware `authenticate`). */
+    verifyAccessToken(token) {
+      return accessTokens.verify(token);
+    },
+
+    /** Hồ sơ của người dùng đang đăng nhập; tài khoản đã bị xóa thì coi như phiên không còn hiệu lực. */
+    async getCurrentUser(userId) {
+      const user = await db('users').where({ id: userId }).first(USER_COLUMNS);
+      if (!user) throw new HttpError(401, 'ACCESS_TOKEN_INVALID', 'Access token không hợp lệ');
+      return toUserDto(user);
     },
   };
 }

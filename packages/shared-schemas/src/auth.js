@@ -51,6 +51,21 @@ export const registerBodySchema = z.object({
   ),
 });
 
+/**
+ * Body của `POST /api/v1/auth/login`. Mật khẩu chỉ kiểm tra có nhập và không vượt giới hạn byte
+ * của bcrypt; không áp quy tắc độ mạnh ở đây để không tiết lộ chính sách mật khẩu khi đăng nhập sai.
+ */
+export const loginBodySchema = z.object({
+  email: emailSchema,
+  password: z
+    .string({ error: 'Mật khẩu là bắt buộc' })
+    .min(1, 'Mật khẩu là bắt buộc')
+    .refine((value) => byteLength(value) <= PASSWORD_MAX_BYTES, `Mật khẩu tối đa ${PASSWORD_MAX_BYTES} byte`),
+});
+
+/** Refresh token gốc trong cookie: 32 byte ngẫu nhiên mã hóa base64url (đúng 43 ký tự). */
+export const refreshTokenSchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/, 'Refresh token không hợp lệ');
+
 /** Body của `POST /api/v1/auth/verify-email`: token gốc nhận được trong email. */
 export const verifyEmailBodySchema = z.object({
   token: z
