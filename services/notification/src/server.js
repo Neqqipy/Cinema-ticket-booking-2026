@@ -2,6 +2,7 @@ import { createLogger } from '@cinema/observability';
 import { EnvValidationError } from '@cinema/shared-schemas/env';
 import { createApp } from './app.js';
 import { SERVICE_NAME, loadEnv } from './config/env.js';
+import { createMailer } from './mail/mailer.js';
 
 let env;
 try {
@@ -15,8 +16,9 @@ try {
 }
 
 const logger = createLogger({ service: SERVICE_NAME, level: env.LOG_LEVEL });
+const mailer = createMailer({ host: env.SMTP_HOST, port: env.SMTP_PORT, from: env.MAIL_FROM });
 
-createApp({ logger }).listen(env.NOTIFICATION_PORT, (err) => {
+createApp({ logger, mailer }).listen(env.NOTIFICATION_PORT, (err) => {
   if (err) throw err;
   logger.info(
     { port: env.NOTIFICATION_PORT, nodeEnv: env.NODE_ENV },

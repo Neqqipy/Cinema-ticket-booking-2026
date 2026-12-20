@@ -64,8 +64,22 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
+      # Hộp thư giả lập cho kiểm thử gửi mail thật (services/notification/test/mailpit.integration.test.js)
+      mailpit:
+        image: axllent/mailpit:v1.35
+        ports:
+          - 1025:1025
+          - 8025:8025
+        options: >-
+          --health-cmd "/mailpit readyz"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     env:
       TEST_CORE_DATABASE_URL: postgresql://postgres:postgres_test_only@localhost:5432/cinema_core_test
+      TEST_MAILPIT_URL: http://localhost:8025
+      TEST_SMTP_HOST: localhost
+      TEST_SMTP_PORT: 1025
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -98,6 +112,20 @@ jobs:
           demo_users=$(docker compose exec -T postgres psql -U postgres -d cinema_core -tAc "SELECT count(*) FROM users WHERE email LIKE '%@cinemavn.demo'")
           echo "Tài khoản demo đã seed: $demo_users"
           test "$demo_users" = "5"
+      - name: Đăng ký tài khoản và nhận email xác thực trong Mailpit
+        run: |
+          set -euo pipefail
+          email="ci.$(date +%s)@example.com"
+          curl -fsS -X POST http://localhost:3000/api/v1/auth/register \
+            -H 'content-type: application/json' -H 'x-request-id: ci-register-email' \
+            -d "{\"email\":\"$email\",\"password\":\"MatKhau123\",\"fullName\":\"Nguyễn Kiểm Thử\"}" && echo
+          for attempt in $(seq 1 20); do
+            count=$(curl -fsS "http://localhost:8025/api/v1/search?query=to:%22$email%22" | jq '.messages_count')
+            [ "$count" = "1" ] && break
+            sleep 0.5
+          done
+          echo "Email xác thực trong Mailpit: $count"
+          test "$count" = "1"
       - name: Trạng thái và log container
         if: always()
         run: |
