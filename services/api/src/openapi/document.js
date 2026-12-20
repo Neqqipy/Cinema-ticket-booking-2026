@@ -42,6 +42,14 @@ export function generateOpenApiDocument() {
         description: 'Quản lý phòng chiếu và cấu hình ma trận sơ đồ ghế',
       },
       {
+        name: 'Cinemas',
+        description: 'Quản lý danh mục cụm rạp chiếu phim',
+      },
+      {
+        name: 'Admin Users',
+        description: 'Quản lý tài khoản người dùng dành cho quản trị viên',
+      },
+      {
         name: 'Pricing Rules',
         description: 'Quản lý bảng giá vé theo định dạng phòng chiếu, loại ghế, loại ngày và khung giờ',
       },
