@@ -29,7 +29,7 @@ export function resolveSort(sort, columnMap, fallback) {
   if (!sort) return fallback;
   const desc = sort.startsWith('-');
   const key = desc ? sort.slice(1) : sort;
-  const column = columnMap[key];
+  const column = Object.hasOwn(columnMap, key) ? columnMap[key] : undefined;
   if (!column) {
     throw new HttpError(422, 'VALIDATION_ERROR', 'Trường sắp xếp không hợp lệ', [
       { field: 'sort', message: `Không hỗ trợ sắp xếp theo "${sort}"` },

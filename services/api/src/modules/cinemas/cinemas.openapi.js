@@ -100,6 +100,7 @@ export function registerCinemasAndAdminUsersOpenApi(registry) {
       403: { description: 'Không có quyền quản trị', content: jsonContent(ErrorResponseSchema) },
       404: { description: 'Không tìm thấy cụm rạp', content: jsonContent(ErrorResponseSchema) },
       409: { description: 'Cụm rạp đang có phòng chiếu liên kết', content: jsonContent(ErrorResponseSchema) },
+      422: { description: 'UUID không hợp lệ', content: jsonContent(ErrorResponseSchema) },
     },
   });
 

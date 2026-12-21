@@ -87,6 +87,10 @@ export function createCinemasService({ db }) {
       if (payload.city !== undefined) updates.city = payload.city;
       if (payload.isActive !== undefined) updates.is_active = payload.isActive;
 
+      if (Object.keys(updates).length === 0) {
+        throw new HttpError(422, 'VALIDATION_ERROR', 'Cần cung cấp ít nhất một trường để cập nhật');
+      }
+
       try {
         const [updated] = await db('cinemas').where({ id }).update(updates).returning('*');
         if (!updated) {

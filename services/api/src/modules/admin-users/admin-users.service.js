@@ -12,7 +12,6 @@ const USER_SAFE_COLUMNS = Object.freeze([
   'cinema_id',
   'email_verified_at',
   'created_at',
-  'updated_at',
 ]);
 
 const ADMIN_USER_SORT_COLUMNS = Object.freeze({
@@ -104,6 +103,9 @@ export function createAdminUsersService({ db }) {
 
       try {
         const [updated] = await db('users').where({ id }).update(updates).returning(USER_SAFE_COLUMNS);
+        if (!updated) {
+          throw new HttpError(404, 'USER_NOT_FOUND', 'Không tìm thấy người dùng');
+        }
         return toUserDto(updated);
       } catch (err) {
         if (isPgError(err, PG_ERROR_CODES.FOREIGN_KEY_VIOLATION)) {
