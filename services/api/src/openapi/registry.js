@@ -1,5 +1,6 @@
 import { ErrorResponseSchema, HealthResponseSchema, OpenAPIRegistry } from '@cinema/shared-schemas';
 import { registerAuditoriumsOpenApi } from '../modules/auditoriums/auditoriums.openapi.js';
+import { registerPricingOpenApi } from '../modules/pricing/pricing.openapi.js';
 
 /**
  * Registry OpenAPI 3.1 dùng chung cho toàn bộ route của `services/api`.
@@ -46,3 +47,4 @@ openApiRegistry.registerPath({
 });
 
 registerAuditoriumsOpenApi(openApiRegistry);
+registerPricingOpenApi(openApiRegistry);
