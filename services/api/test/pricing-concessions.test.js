@@ -8,7 +8,10 @@ import {
   PricingRuleSingleResponseSchema,
 } from '@cinema/shared-schemas';
 import { createApp } from '../src/app.js';
+import { authenticate } from '../src/http/authenticate.js';
 import { HttpError } from '../src/http/errors.js';
+import { createAccessTokenService } from '../src/modules/auth/tokens.js';
+import { createAdminGuard } from '../src/modules/pricing/pricing.http.js';
 
 const RULE_ID = '66666666-6666-4666-8666-666666666601';
 const CONCESSION_ID = '77777777-7777-4777-8777-777777777701';
@@ -260,5 +263,104 @@ describe('HTTP /api/v1/pricing-rules & /api/v1/concessions (Supertest)', () => {
 
     const resDeleteRule = await request(app).delete(`/api/v1/pricing-rules/${RULE_ID}`);
     expect(resDeleteRule.status).toBe(204);
+  });
+
+  it('SEC-04: chặn imageUrl độc hại (javascript:/data://) với 422 và chuyển chuỗi rỗng "" thành null', async () => {
+    const services = makeStubServices();
+    const app = createApp({ ...services, requireAdmin: makeAdminPassMiddleware() });
+
+    for (const badUrl of ['javascript:alert(1)', 'data:text/html,<script>alert(1)</script>', '//evil.com/x.jpg']) {
+      const resCreate = await request(app).post('/api/v1/concessions').send({
+        code: 'COMBO_XSS',
+        name: 'Combo XSS',
+        priceVnd: 50000,
+        imageUrl: badUrl,
+      });
+      expect(resCreate.status).toBe(422);
+
+      const resPatch = await request(app).patch(`/api/v1/concessions/${CONCESSION_ID}`).send({
+        imageUrl: badUrl,
+      });
+      expect(resPatch.status).toBe(422);
+    }
+
+    const resEmptyImg = await request(app).post('/api/v1/concessions').send({
+      code: 'COMBO_EMPTY_IMG',
+      name: 'Combo Không Ảnh',
+      priceVnd: 50000,
+      imageUrl: '   ',
+    });
+    expect(resEmptyImg.status).toBe(201);
+    expect(services.concessionsService.create).toHaveBeenLastCalledWith(expect.objectContaining({ imageUrl: null }));
+
+    const resValidHttp = await request(app).patch(`/api/v1/concessions/${CONCESSION_ID}`).send({
+      imageUrl: 'https://cdn.cinemavn.vn/combos/solo.jpg',
+    });
+    expect(resValidHttp.status).toBe(200);
+  });
+
+  it('xác thực JWT thật qua authenticate(accessTokens) + createAdminGuard() cho 6 endpoint Admin (401/403/201/200/204)', async () => {
+    const accessTokens = createAccessTokenService({
+      secret: 'test-jwt-secret-key-for-pricing-pr76-min-32-bytes',
+      issuer: 'cinema-api-test',
+      audience: 'cinema-web-test',
+    });
+    const services = makeStubServices();
+    const app = createApp({
+      ...services,
+      requireAdmin: [authenticate(accessTokens), createAdminGuard()],
+    });
+
+    const customerToken = await accessTokens.sign({
+      id: '88888888-8888-4888-8888-888888888801',
+      role: 'customer',
+      cinema_id: null,
+    });
+    const adminToken = await accessTokens.sign({
+      id: '88888888-8888-4888-8888-888888888802',
+      role: 'admin',
+      cinema_id: null,
+    });
+
+    const pubRules = await request(app).get('/api/v1/pricing-rules');
+    expect(pubRules.status).toBe(200);
+
+    const noToken = await request(app).post('/api/v1/concessions').send({
+      code: 'COMBO_JWT',
+      name: 'Combo JWT',
+      priceVnd: 60000,
+    });
+    expect(noToken.status).toBe(401);
+    expect(noToken.body.error.code).toBe('AUTH_REQUIRED');
+    expect(noToken.headers['www-authenticate']).toContain('Bearer');
+
+    const forbidden = await request(app)
+      .post('/api/v1/concessions')
+      .set('Authorization', `Bearer ${customerToken}`)
+      .send({
+        code: 'COMBO_JWT',
+        name: 'Combo JWT',
+        priceVnd: 60000,
+      });
+    expect(forbidden.status).toBe(403);
+    expect(forbidden.body.error.code).toBe('FORBIDDEN');
+
+    const okCreate = await request(app).post('/api/v1/concessions').set('Authorization', `Bearer ${adminToken}`).send({
+      code: 'COMBO_JWT',
+      name: 'Combo JWT',
+      priceVnd: 60000,
+    });
+    expect(okCreate.status).toBe(201);
+
+    const okPatch = await request(app)
+      .patch(`/api/v1/pricing-rules/${RULE_ID}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ priceVnd: 110000 });
+    expect(okPatch.status).toBe(200);
+
+    const okDelete = await request(app)
+      .delete(`/api/v1/concessions/${CONCESSION_ID}`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(okDelete.status).toBe(204);
   });
 });

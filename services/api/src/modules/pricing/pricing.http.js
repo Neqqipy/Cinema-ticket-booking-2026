@@ -72,7 +72,7 @@ export function resolveSort(sort, whitelist, defaultSort) {
   if (!sort) return defaultSort;
   const desc = sort.startsWith('-');
   const key = desc ? sort.slice(1) : sort;
-  const column = whitelist[key];
+  const column = Object.hasOwn(whitelist, key) ? whitelist[key] : undefined;
   if (!column) {
     throw new HttpError(422, 'VALIDATION_ERROR', 'Trường sắp xếp không hợp lệ', [
       { field: 'sort', message: `Không hỗ trợ sắp xếp theo "${sort}"` },

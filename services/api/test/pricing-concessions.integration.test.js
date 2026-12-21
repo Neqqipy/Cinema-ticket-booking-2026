@@ -1,8 +1,8 @@
 import crypto from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import request from 'supertest';
-import knex from 'knex';
 import { createApp } from '../src/app.js';
+import { createDb } from '../src/db/knex.js';
 import { createConcessionsService } from '../src/modules/pricing/concessions.service.js';
 import { createPricingRulesService } from '../src/modules/pricing/pricing-rules.service.js';
 
@@ -24,11 +24,9 @@ describe.skipIf(!DB_URL)('PostgreSQL 17 integration: Pricing Rules & Concessions
   };
 
   beforeAll(async () => {
-    db = knex({
-      client: 'pg',
-      connection: DB_URL,
-      pool: { min: 1, max: 4 },
-    });
+    db = createDb(DB_URL, { pool: { min: 1, max: 4 } });
+    // Đảm bảo schema luôn tồn tại kể cả khi chạy độc lập trên CSDL trống của CI
+    await db.migrate.latest();
 
     // Tạm tắt is_active trên 3 chiều test riêng để cô lập với dữ liệu seed 24h (00:00:00–24:00:00); sẽ khôi phục trong afterAll
     const paused = await db('pricing_rules')
@@ -563,7 +561,7 @@ describe.skipIf(!DB_URL)('PostgreSQL 17 integration: Pricing Rules & Concessions
     createdRuleIds.push(blockerC.body.data.id);
 
     // Kết nối độc lập thứ 2 giữ advisory lock của chiều A (3D:couple:weekday) để chặn Request 2 sau khi đọc pre=A
-    const conn1 = knex({ client: 'pg', connection: DB_URL, pool: { min: 1, max: 1 } });
+    const conn1 = createDb(DB_URL, { pool: { min: 1, max: 1 } });
     try {
       const trx1 = await conn1.transaction();
       try {

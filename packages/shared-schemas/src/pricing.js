@@ -223,6 +223,27 @@ export const ConcessionSchema = z
   })
   .openapi('Concession');
 
+const safeConcessionImageUrlSchema = z.preprocess(
+  (val) => (typeof val === 'string' && val.trim() === '' ? null : val),
+  z
+    .string()
+    .trim()
+    .max(1000, 'Đường dẫn ảnh tối đa 1000 ký tự')
+    .refine(
+      (val) => {
+        if (val.startsWith('/')) return !val.startsWith('//') && val.length > 1;
+        try {
+          const parsed = new URL(val);
+          return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+        } catch {
+          return false;
+        }
+      },
+      { message: 'imageUrl chỉ chấp nhận đường dẫn nội bộ bắt đầu bằng / hoặc URL http(s):// hợp lệ' },
+    )
+    .nullable(),
+);
+
 export const CreateConcessionBodySchema = z
   .object({
     code: z
@@ -236,7 +257,7 @@ export const CreateConcessionBodySchema = z
     name: z.string().trim().min(2, 'Tên combo tối thiểu 2 ký tự').max(150, 'Tên combo tối đa 150 ký tự'),
     description: z.string().trim().max(2000).default(''),
     priceVnd: z.number().int('Giá combo phải là số nguyên VND').min(0, 'Giá combo không được âm'),
-    imageUrl: z.string().trim().max(1000).nullable().optional(),
+    imageUrl: safeConcessionImageUrlSchema.optional(),
     isAvailable: z.boolean().default(true),
   })
   .openapi('CreateConcessionBody');
@@ -247,7 +268,7 @@ export const UpdateConcessionBodySchema = z
     name: z.string().trim().min(2).max(150).optional(),
     description: z.string().trim().max(2000).optional(),
     priceVnd: z.number().int('Giá combo phải là số nguyên VND').min(0, 'Giá combo không được âm').optional(),
-    imageUrl: z.string().trim().max(1000).nullable().optional(),
+    imageUrl: safeConcessionImageUrlSchema.optional(),
     isAvailable: z.boolean().optional(),
   })
   .refine((data) => Object.keys(data).length > 0, {
