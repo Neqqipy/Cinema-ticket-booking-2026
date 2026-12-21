@@ -1,0 +1,323 @@
+import express from 'express';
+import request from 'supertest';
+import { describe, expect, it, vi } from 'vitest';
+import { createLogger, requestLogger } from '@cinema/observability';
+import { ErrorResponseSchema, ShowtimeDetailResponseSchema, ShowtimeListResponseSchema } from '@cinema/shared-schemas';
+import { createApp } from '../src/app.js';
+import { HttpError, errorHandler, notFoundHandler } from '../src/http/errors.js';
+import { createShowtimesRouter } from '../src/modules/showtimes/showtimes.routes.js';
+
+const MOVIE_ID = '550e8400-e29b-41d4-a716-446655440001';
+const AUDITORIUM_ID = '550e8400-e29b-41d4-a716-446655440002';
+const CINEMA_ID = '550e8400-e29b-41d4-a716-446655440003';
+const SHOWTIME_ID = '550e8400-e29b-41d4-a716-446655440004';
+
+const sampleShowtime = {
+  id: SHOWTIME_ID,
+  movieId: MOVIE_ID,
+  auditoriumId: AUDITORIUM_ID,
+  cinemaId: CINEMA_ID,
+  startsAt: '2026-12-22T12:00:00.000Z',
+  endsAt: '2026-12-22T14:05:00.000Z',
+  format: '2D',
+  status: 'draft',
+  createdAt: '2026-12-20T10:00:00.000Z',
+  updatedAt: '2026-12-20T10:00:00.000Z',
+};
+
+const allowWriteGuard = (_req, _res, next) => next();
+
+function buildApp(overrides = {}, options = {}) {
+  const showtimeService = {
+    list: vi.fn(async () => ({
+      data: [sampleShowtime],
+      meta: { page: 1, pageSize: 20, total: 1, totalPages: 1 },
+    })),
+    getById: vi.fn(async () => sampleShowtime),
+    create: vi.fn(async () => sampleShowtime),
+    update: vi.fn(async () => sampleShowtime),
+    remove: vi.fn(async () => undefined),
+    ...overrides,
+  };
+  const showtimeWriteGuard = 'writeGuard' in options ? options.writeGuard : allowWriteGuard;
+  return { app: createApp({ showtimeService, showtimeWriteGuard }), showtimeService };
+}
+
+describe('Showtimes routes (tầng HTTP)', () => {
+  describe('Authorization guard fail-closed cho write routes', () => {
+    it('không truyền writeGuard: GET công khai (200), còn POST/PATCH/DELETE chưa xác thực bị chặn 401', async () => {
+      const { app, showtimeService } = buildApp({}, { writeGuard: undefined });
+
+      await request(app).get('/api/v1/showtimes').expect(200);
+      await request(app).get(`/api/v1/showtimes/${SHOWTIME_ID}`).expect(200);
+
+      const postRes = await request(app).post('/api/v1/showtimes').send({
+        movieId: MOVIE_ID,
+        auditoriumId: AUDITORIUM_ID,
+        startsAt: '2026-12-22T12:00:00.000Z',
+      });
+      expect(postRes.status).toBe(401);
+      expect(postRes.headers['www-authenticate']).toBe('Bearer');
+      expect(ErrorResponseSchema.parse(postRes.body).error.code).toBe('AUTH_REQUIRED');
+
+      const patchRes = await request(app)
+        .patch(`/api/v1/showtimes/${SHOWTIME_ID}`)
+        .send({ startsAt: '2026-12-22T15:00:00.000Z' });
+      expect(patchRes.status).toBe(401);
+
+      const delRes = await request(app).delete(`/api/v1/showtimes/${SHOWTIME_ID}`);
+      expect(delRes.status).toBe(401);
+
+      expect(showtimeService.create).not.toHaveBeenCalled();
+      expect(showtimeService.update).not.toHaveBeenCalled();
+      expect(showtimeService.remove).not.toHaveBeenCalled();
+    });
+
+    it('không truyền writeGuard nhưng request đã có req.auth: trả 403 FORBIDDEN (fail-closed)', async () => {
+      const showtimeService = {
+        list: vi.fn(async () => ({ data: [], meta: { page: 1, pageSize: 20, total: 0, totalPages: 0 } })),
+        getById: vi.fn(async () => sampleShowtime),
+        create: vi.fn(async () => sampleShowtime),
+        update: vi.fn(async () => sampleShowtime),
+        remove: vi.fn(async () => undefined),
+      };
+
+      const authedApp = express();
+      authedApp.use(requestLogger({ logger: createLogger({ service: 'api', level: 'silent' }) }));
+      authedApp.use(express.json());
+      authedApp.use((req, _res, next) => {
+        req.auth = { userId: 'u-1', role: 'customer', cinemaId: null };
+        next();
+      });
+      authedApp.use('/api/v1/showtimes', createShowtimesRouter({ showtimeService }));
+      authedApp.use(notFoundHandler);
+      authedApp.use(errorHandler);
+
+      const postRes = await request(authedApp).post('/api/v1/showtimes').send({
+        movieId: MOVIE_ID,
+        auditoriumId: AUDITORIUM_ID,
+        startsAt: '2026-12-22T12:00:00.000Z',
+      });
+      expect(postRes.status).toBe(403);
+      expect(ErrorResponseSchema.parse(postRes.body).error.code).toBe('FORBIDDEN');
+
+      await request(authedApp)
+        .patch(`/api/v1/showtimes/${SHOWTIME_ID}`)
+        .send({ startsAt: '2026-12-22T15:00:00.000Z' })
+        .expect(403);
+      await request(authedApp).delete(`/api/v1/showtimes/${SHOWTIME_ID}`).expect(403);
+
+      expect(showtimeService.create).not.toHaveBeenCalled();
+      expect(showtimeService.update).not.toHaveBeenCalled();
+      expect(showtimeService.remove).not.toHaveBeenCalled();
+    });
+
+    it('writeGuard được tiêm từ ngoài có thể chặn 403 khi không đủ quyền', async () => {
+      const denyGuard = (_req, _res, next) =>
+        next(new HttpError(403, 'FORBIDDEN', 'Bạn không có quyền thực hiện thao tác này'));
+      const { app, showtimeService } = buildApp({}, { writeGuard: denyGuard });
+
+      const res = await request(app).post('/api/v1/showtimes').send({
+        movieId: MOVIE_ID,
+        auditoriumId: AUDITORIUM_ID,
+        startsAt: '2026-12-22T12:00:00.000Z',
+      });
+
+      expect(res.status).toBe(403);
+      expect(showtimeService.create).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('POST /api/v1/showtimes', () => {
+    it('201: tạo suất chiếu hợp lệ, loại trường lạ và khớp ShowtimeDetailResponseSchema', async () => {
+      const { app, showtimeService } = buildApp();
+
+      const res = await request(app).post('/api/v1/showtimes').send({
+        movieId: MOVIE_ID,
+        auditoriumId: AUDITORIUM_ID,
+        startsAt: '2026-12-22T12:00:00.000Z',
+        status: 'on_sale',
+        endsAt: '2026-12-22T13:00:00.000Z',
+      });
+
+      expect(res.status).toBe(201);
+      expect(ShowtimeDetailResponseSchema.parse(res.body).data.id).toBe(SHOWTIME_ID);
+      expect(showtimeService.create).toHaveBeenCalledWith(
+        {
+          movieId: MOVIE_ID,
+          auditoriumId: AUDITORIUM_ID,
+          startsAt: '2026-12-22T12:00:00.000Z',
+        },
+        {},
+      );
+    });
+
+    it('409: trả đúng SHOWTIME_CONFLICT khi trùng khung giờ phòng chiếu', async () => {
+      const { app } = buildApp({
+        create: vi
+          .fn()
+          .mockRejectedValue(
+            new HttpError(
+              409,
+              'SHOWTIME_CONFLICT',
+              'Khung giờ chiếu bị trùng với một suất chiếu khác trong cùng phòng chiếu',
+            ),
+          ),
+      });
+
+      const res = await request(app).post('/api/v1/showtimes').set('x-request-id', 'trace-conflict-409').send({
+        movieId: MOVIE_ID,
+        auditoriumId: AUDITORIUM_ID,
+        startsAt: '2026-12-22T12:30:00.000Z',
+      });
+
+      expect(res.status).toBe(409);
+      const parsed = ErrorResponseSchema.parse(res.body);
+      expect(parsed.error.code).toBe('SHOWTIME_CONFLICT');
+      expect(parsed.error.requestId).toBe('trace-conflict-409');
+    });
+
+    it('422: chặn đầu vào sai trước khi gọi service', async () => {
+      const { app, showtimeService } = buildApp();
+
+      const res = await request(app).post('/api/v1/showtimes').send({
+        movieId: 'not-a-uuid',
+        auditoriumId: AUDITORIUM_ID,
+        startsAt: '2026-12-22T19:00:00',
+      });
+
+      expect(res.status).toBe(422);
+      const parsed = ErrorResponseSchema.parse(res.body);
+      expect(parsed.error.code).toBe('VALIDATION_ERROR');
+      expect(parsed.error.details.map((d) => d.field)).toEqual(expect.arrayContaining(['movieId', 'startsAt']));
+      expect(showtimeService.create).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('GET /api/v1/showtimes', () => {
+    it('200: trả danh sách phân trang chuẩn và chuyển đủ bộ lọc cho service', async () => {
+      const { app, showtimeService } = buildApp();
+
+      const res = await request(app).get('/api/v1/showtimes').query({
+        cinemaId: CINEMA_ID,
+        movieId: MOVIE_ID,
+        status: 'on_sale',
+        format: '2D',
+        page: '2',
+        pageSize: '25',
+        sortBy: 'endsAt',
+        sortDir: 'desc',
+      });
+
+      expect(res.status).toBe(200);
+      expect(ShowtimeListResponseSchema.parse(res.body).data).toHaveLength(1);
+      expect(showtimeService.list).toHaveBeenCalledWith(
+        {
+          cinemaId: CINEMA_ID,
+          movieId: MOVIE_ID,
+          status: 'on_sale',
+          format: '2D',
+          page: 2,
+          pageSize: 25,
+          sortBy: 'endsAt',
+          sortDir: 'desc',
+        },
+        {},
+      );
+    });
+
+    it('422: chặn pageSize > 100, cột sort ngoài whitelist và from > to', async () => {
+      const { app, showtimeService } = buildApp();
+
+      const res = await request(app).get('/api/v1/showtimes').query({
+        pageSize: '101',
+        sortBy: 'password_hash',
+        from: '2026-12-23T00:00:00Z',
+        to: '2026-12-22T00:00:00Z',
+      });
+
+      expect(res.status).toBe(422);
+      expect(ErrorResponseSchema.parse(res.body).error.code).toBe('VALIDATION_ERROR');
+      expect(showtimeService.list).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('GET / PATCH / DELETE /api/v1/showtimes/:id', () => {
+    it('GET /:id trả 200 khi hợp lệ và 422 khi UUID sai', async () => {
+      const { app, showtimeService } = buildApp();
+
+      const okRes = await request(app).get(`/api/v1/showtimes/${SHOWTIME_ID}`);
+      expect(okRes.status).toBe(200);
+      expect(ShowtimeDetailResponseSchema.parse(okRes.body).data.id).toBe(SHOWTIME_ID);
+
+      const badRes = await request(app).get('/api/v1/showtimes/khong-hop-le');
+      expect(badRes.status).toBe(422);
+      expect(showtimeService.getById).toHaveBeenCalledTimes(1);
+    });
+
+    it('PATCH /:id trả 200 khi cập nhật hợp lệ và 422 khi body rỗng', async () => {
+      const { app, showtimeService } = buildApp();
+
+      const emptyRes = await request(app).patch(`/api/v1/showtimes/${SHOWTIME_ID}`).send({});
+      expect(emptyRes.status).toBe(422);
+      expect(showtimeService.update).not.toHaveBeenCalled();
+
+      const okRes = await request(app)
+        .patch(`/api/v1/showtimes/${SHOWTIME_ID}`)
+        .send({ startsAt: '2026-12-22T15:00:00.000Z' });
+      expect(okRes.status).toBe(200);
+      expect(showtimeService.update).toHaveBeenCalledWith(SHOWTIME_ID, { startsAt: '2026-12-22T15:00:00.000Z' }, {});
+    });
+
+    it('DELETE /:id trả 204 không có nội dung body', async () => {
+      const { app, showtimeService } = buildApp();
+
+      const res = await request(app).delete(`/api/v1/showtimes/${SHOWTIME_ID}`);
+      expect(res.status).toBe(204);
+      expect(res.text).toBe('');
+      expect(showtimeService.remove).toHaveBeenCalledWith(SHOWTIME_ID, {});
+    });
+  });
+
+  describe('Tương thích middleware scopeToCinema (#25)', () => {
+    it('truyền req.scopedCinemaId xuống toàn bộ thao tác của showtimeService', async () => {
+      const showtimeService = {
+        list: vi.fn(async () => ({ data: [], meta: { page: 1, pageSize: 20, total: 0, totalPages: 0 } })),
+        getById: vi.fn(async () => sampleShowtime),
+        create: vi.fn(async () => sampleShowtime),
+        update: vi.fn(async () => sampleShowtime),
+        remove: vi.fn(async () => undefined),
+      };
+
+      const scopedApp = express();
+      scopedApp.use(express.json());
+      scopedApp.use((req, _res, next) => {
+        req.scopedCinemaId = CINEMA_ID;
+        next();
+      });
+      scopedApp.use('/api/v1/showtimes', createShowtimesRouter({ showtimeService, writeGuard: allowWriteGuard }));
+      scopedApp.use(notFoundHandler);
+      scopedApp.use(errorHandler);
+
+      await request(scopedApp).get('/api/v1/showtimes').expect(200);
+      await request(scopedApp).get(`/api/v1/showtimes/${SHOWTIME_ID}`).expect(200);
+      await request(scopedApp)
+        .post('/api/v1/showtimes')
+        .send({ movieId: MOVIE_ID, auditoriumId: AUDITORIUM_ID, startsAt: '2026-12-22T12:00:00Z' })
+        .expect(201);
+      await request(scopedApp)
+        .patch(`/api/v1/showtimes/${SHOWTIME_ID}`)
+        .send({ startsAt: '2026-12-22T15:00:00Z' })
+        .expect(200);
+      await request(scopedApp).delete(`/api/v1/showtimes/${SHOWTIME_ID}`).expect(204);
+
+      expect(showtimeService.list).toHaveBeenCalledWith(expect.any(Object), { scopedCinemaId: CINEMA_ID });
+      expect(showtimeService.getById).toHaveBeenCalledWith(SHOWTIME_ID, { scopedCinemaId: CINEMA_ID });
+      expect(showtimeService.create).toHaveBeenCalledWith(expect.any(Object), { scopedCinemaId: CINEMA_ID });
+      expect(showtimeService.update).toHaveBeenCalledWith(SHOWTIME_ID, expect.any(Object), {
+        scopedCinemaId: CINEMA_ID,
+      });
+      expect(showtimeService.remove).toHaveBeenCalledWith(SHOWTIME_ID, { scopedCinemaId: CINEMA_ID });
+    });
+  });
+});

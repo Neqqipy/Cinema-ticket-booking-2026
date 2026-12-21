@@ -1,0 +1,118 @@
+import { HttpError } from '../../http/errors.js';
+import { buildPaginationMeta, escapeLikePattern, resolveSort } from '../../http/pagination.js';
+import { PG_ERROR_CODES, isPgError } from '../../http/pg-errors.js';
+import { toUserDto } from '../auth/user.dto.js';
+
+const USER_SAFE_COLUMNS = Object.freeze([
+  'id',
+  'email',
+  'full_name',
+  'phone',
+  'role',
+  'cinema_id',
+  'email_verified_at',
+  'created_at',
+]);
+
+const ADMIN_USER_SORT_COLUMNS = Object.freeze({
+  email: 'email',
+  fullName: 'full_name',
+  role: 'role',
+  createdAt: 'created_at',
+});
+
+const DEFAULT_SORT = Object.freeze({ column: 'created_at', direction: 'desc' });
+
+/**
+ * Dịch vụ quản lý người dùng dành cho Admin (`/api/v1/admin/users`).
+ * Luôn truy vấn và trả về theo whitelist cột an toàn, tuyệt đối không lộ `password_hash`.
+ *
+ * @param {{ db: import('knex').Knex }} deps
+ */
+export function createAdminUsersService({ db }) {
+  return {
+    async list({ page = 1, pageSize = 20, role, cinemaId, emailVerified, q, sort } = {}) {
+      const { column, direction } = resolveSort(sort, ADMIN_USER_SORT_COLUMNS, DEFAULT_SORT);
+
+      const baseQuery = db('users');
+      if (role) {
+        baseQuery.where('role', role);
+      }
+      if (cinemaId) {
+        baseQuery.where('cinema_id', cinemaId);
+      }
+      if (typeof emailVerified === 'boolean') {
+        if (emailVerified) {
+          baseQuery.whereNotNull('email_verified_at');
+        } else {
+          baseQuery.whereNull('email_verified_at');
+        }
+      }
+      if (q) {
+        const pattern = `%${escapeLikePattern(q)}%`;
+        baseQuery.where((qb) => {
+          qb.whereILike('email', pattern).orWhereILike('full_name', pattern);
+        });
+      }
+
+      const [{ count }] = await baseQuery.clone().count({ count: '*' });
+      const rows = await baseQuery
+        .clone()
+        .select(USER_SAFE_COLUMNS)
+        .orderBy(column, direction)
+        .orderBy('id', 'asc')
+        .limit(pageSize)
+        .offset((page - 1) * pageSize);
+
+      return {
+        data: rows.map(toUserDto),
+        meta: buildPaginationMeta(page, pageSize, Number(count)),
+      };
+    },
+
+    async getById(id) {
+      const row = await db('users').select(USER_SAFE_COLUMNS).where({ id }).first();
+      if (!row) {
+        throw new HttpError(404, 'USER_NOT_FOUND', 'Không tìm thấy người dùng');
+      }
+      return toUserDto(row);
+    },
+
+    async update(id, payload, { actorId } = {}) {
+      const existing = await db('users').select(USER_SAFE_COLUMNS).where({ id }).first();
+      if (!existing) {
+        throw new HttpError(404, 'USER_NOT_FOUND', 'Không tìm thấy người dùng');
+      }
+
+      if (actorId && actorId === id && payload.role !== undefined && payload.role !== 'admin') {
+        throw new HttpError(400, 'SELF_ROLE_CHANGE_FORBIDDEN', 'Quản trị viên không thể tự hạ quyền của chính mình');
+      }
+
+      if (payload.cinemaId) {
+        const cinema = await db('cinemas').select('id').where({ id: payload.cinemaId }).first();
+        if (!cinema) {
+          throw new HttpError(404, 'CINEMA_NOT_FOUND', 'Cụm rạp được gán không tồn tại');
+        }
+      }
+
+      const updates = { updated_at: db.fn.now() };
+      if (payload.fullName !== undefined) updates.full_name = payload.fullName;
+      if (payload.phone !== undefined) updates.phone = payload.phone;
+      if (payload.role !== undefined) updates.role = payload.role;
+      if (payload.cinemaId !== undefined) updates.cinema_id = payload.cinemaId;
+
+      try {
+        const [updated] = await db('users').where({ id }).update(updates).returning(USER_SAFE_COLUMNS);
+        if (!updated) {
+          throw new HttpError(404, 'USER_NOT_FOUND', 'Không tìm thấy người dùng');
+        }
+        return toUserDto(updated);
+      } catch (err) {
+        if (isPgError(err, PG_ERROR_CODES.FOREIGN_KEY_VIOLATION)) {
+          throw new HttpError(404, 'CINEMA_NOT_FOUND', 'Cụm rạp được gán không tồn tại');
+        }
+        throw err;
+      }
+    },
+  };
+}

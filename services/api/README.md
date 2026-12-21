@@ -22,6 +22,11 @@
 | `POST`      | `/api/v1/auth/refresh`      | Cookie         | Xoay vòng refresh token: 200 cặp token mới, 401 sai/hết hạn/bị dùng lại                             |
 | `POST`      | `/api/v1/auth/logout`       | Cookie         | Thu hồi cả họ token của phiên và xóa cookie: luôn 204                                               |
 | `GET`       | `/api/v1/auth/me`           | Bearer token   | Hồ sơ người dùng đang đăng nhập: 200, 401 thiếu/sai/hết hạn token                                   |
+| `GET`       | `/api/v1/showtimes`         | Công khai      | Danh sách suất chiếu có phân trang, sắp xếp whitelist, lọc `cinemaId`                               |
+| `GET`       | `/api/v1/showtimes/:id`     | Công khai      | Chi tiết một suất chiếu theo UUID (`200`, `404`)                                                    |
+| `POST`      | `/api/v1/showtimes`         | Bảo vệ (guard) | Tạo suất chiếu, tự tính `endsAt`, chặn trùng giờ cùng phòng (`409`); fail-closed `401`/`403`        |
+| `PATCH`     | `/api/v1/showtimes/:id`     | Bảo vệ (guard) | Cập nhật suất chiếu ở trạng thái `draft`, kiểm tra trùng giờ (`409`); fail-closed `401`/`403`       |
+| `DELETE`    | `/api/v1/showtimes/:id`     | Bảo vệ (guard) | Xóa suất chiếu ở trạng thái `draft` (`204`, `409` nếu đã mở bán); fail-closed `401`/`403`           |
 
 ### Lưu ý cho SPA (`apps/web`, Task #31)
 
@@ -31,14 +36,15 @@
 
 ## 3. Biến môi trường & CSDL
 
-- Biến bắt buộc: `API_PORT`, `CORE_DATABASE_URL`, `CORS_ORIGIN`, `NOTIFICATION_SERVICE_URL`, `WEB_APP_URL` (xem `.env.example` ở gốc repo), `JWT_ACCESS_SECRET` (tối thiểu 32 byte), `JWT_ISSUER`, `JWT_AUDIENCE`. Tùy chọn: `NODE_ENV` (mặc định `development`), `LOG_LEVEL` (mặc định `info`), `BCRYPT_ROUNDS` (mặc định `12`), `REFRESH_COOKIE_SECURE` (mặc định `true`; `.env.example` đặt `false` để chạy local qua http).
+- Biến bắt buộc: `API_PORT`, `CORE_DATABASE_URL`, `CORS_ORIGIN`, `NOTIFICATION_SERVICE_URL`, `WEB_APP_URL` (xem `.env.example` ở gốc repo), `JWT_ACCESS_SECRET` (tối thiểu 32 byte), `JWT_ISSUER`, `JWT_AUDIENCE`. Tùy chọn: `NODE_ENV` (mặc định `development`), `LOG_LEVEL` (mặc định `info`), `BCRYPT_ROUNDS` (mặc định `12`), `SHOWTIME_CLEANING_MINUTES` (mặc định `15`), `REFRESH_COOKIE_SECURE` (mặc định `true`; `.env.example` đặt `false` để chạy local qua http).
 - CSDL sở hữu: `cinema_core`. Migration và seed (Knex 3, ES Module) nằm trong `src/db/migrations` và `src/db/seeds`.
 
-| Bảng                  | Ý nghĩa                                                                                                                  |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `users`               | Tài khoản: `email` (UNIQUE, chữ thường), `password_hash`, `full_name`, `phone`, `role`, `cinema_id`, `email_verified_at` |
-| `refresh_tokens`      | Bản băm refresh token theo họ `family_id`, phục vụ xoay vòng và phát hiện dùng lại (issue #14)                           |
-| `email_verifications` | Bản băm mã xác thực email, `expires_at`, `used_at`                                                                       |
+| Bảng                  | Ý nghĩa                                                                                                                                                          |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `users`               | Tài khoản: `email` (UNIQUE, chữ thường), `password_hash`, `full_name`, `phone`, `role`, `cinema_id`, `email_verified_at`                                         |
+| `refresh_tokens`      | Bản băm refresh token theo họ `family_id`, phục vụ xoay vòng và phát hiện dùng lại (issue #14)                                                                   |
+| `email_verifications` | Bản băm mã xác thực email, `expires_at`, `used_at`                                                                                                               |
+| `showtimes`           | Lịch suất chiếu (`movie_id`, `auditorium_id`, `cinema_id`, `starts_at`, `ends_at`, `format`, `status`) kèm exclusion constraint chống trùng giờ cùng phòng chiếu |
 
 _(Lưu ý SOA: dịch vụ này chỉ đọc và ghi trên CSDL của chính nó, không truy cập trực tiếp bảng của dịch vụ khác.)_
 
