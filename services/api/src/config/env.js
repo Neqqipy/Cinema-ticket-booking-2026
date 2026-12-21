@@ -28,6 +28,19 @@ export const envSchema = z.object({
     .min(4, 'BCRYPT_ROUNDS phải từ 4 đến 15')
     .max(15, 'BCRYPT_ROUNDS phải từ 4 đến 15')
     .default(12),
+  /** Khóa ký HS256 của Access Token: tối thiểu 32 byte (256 bit) theo yêu cầu bảo mật 3.1 */
+  JWT_ACCESS_SECRET: envFields
+    .string()
+    .refine((value) => Buffer.byteLength(value, 'utf8') >= 32, 'JWT_ACCESS_SECRET phải dài tối thiểu 32 byte'),
+  /** Claim `iss` của Access Token */
+  JWT_ISSUER: envFields.string(),
+  /** Claim `aud` của Access Token */
+  JWT_AUDIENCE: envFields.string(),
+  /** Gắn cờ `Secure` cho cookie refresh token; chỉ tắt khi chạy local qua http. Mặc định true */
+  REFRESH_COOKIE_SECURE: z
+    .enum(['true', 'false'], { error: 'Chỉ nhận true hoặc false' })
+    .default('true')
+    .transform((value) => value === 'true'),
 });
 
 /** Đọc và kiểm chứng env; ném `EnvValidationError` liệt kê mọi biến thiếu/sai. */

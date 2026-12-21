@@ -19,6 +19,7 @@
     "@cinema/shared-schemas": "0.1.0",
     "bcrypt": "^6.0.0",
     "express": "^5.3.0",
+    "jose": "^6.3.1",
     "knex": "^3.3.0",
     "pg": "^8.23.1",
     "swagger-ui-express": "^5.0.1",

@@ -2,6 +2,7 @@ import request from 'supertest';
 import { describe, expect, it, vi } from 'vitest';
 import { ErrorResponseSchema, HealthResponseSchema } from '@cinema/shared-schemas';
 import { createApp } from '../src/app.js';
+import { AuthSessionResponseSchema } from '../src/modules/auth/auth.openapi.js';
 import { generateOpenApiDocument } from '../src/openapi/document.js';
 
 describe('OpenAPI 3.1 & Swagger UI (api)', () => {
@@ -55,6 +56,42 @@ describe('OpenAPI 3.1 & Swagger UI (api)', () => {
         },
       });
     }
+
+    it('POST /api/v1/auth/login (200) khớp AuthSessionResponseSchema', async () => {
+      const mockApp = buildAppWithMockAuth({
+        login: vi.fn(async () => ({
+          user: {
+            id: '6f1c2a4e-1d2b-4c3d-9e8f-001122334455',
+            email: 'an@example.com',
+            fullName: 'Nguyễn An',
+            phone: null,
+            role: 'customer',
+            cinemaId: null,
+            emailVerified: true,
+            emailVerifiedAt: new Date('2026-12-20T00:00:00Z'),
+            createdAt: new Date('2026-12-19T00:00:00Z'),
+          },
+          accessToken: 'header.payload.signature',
+          expiresIn: 900,
+          refreshToken: 'a'.repeat(43),
+          refreshTokenExpiresAt: new Date('2026-12-28T00:00:00Z'),
+        })),
+      });
+
+      const res = await request(mockApp).post('/api/v1/auth/login').send({ email: 'an@example.com', password: 'x' });
+
+      expect(res.status).toBe(200);
+      expect(() => AuthSessionResponseSchema.parse(res.body)).not.toThrow();
+    });
+
+    it('đặc tả có đủ 6 route nhóm Auth, /me yêu cầu bearerAuth', () => {
+      const doc = generateOpenApiDocument();
+      for (const path of ['register', 'verify-email', 'login', 'refresh', 'logout']) {
+        expect(doc.paths?.[`/api/v1/auth/${path}`]?.post?.tags).toEqual(['Auth']);
+      }
+      expect(doc.paths?.['/api/v1/auth/me']?.get?.security).toBeUndefined();
+      expect(doc.paths?.['/api/v1/auth/login']?.post?.security).toEqual([]);
+    });
 
     it('GET /health (200) khớp HealthResponseSchema', async () => {
       const res = await request(app).get('/health');

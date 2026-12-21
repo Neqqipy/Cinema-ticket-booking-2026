@@ -14,8 +14,13 @@ import { generateOpenApiDocument } from './openapi/document.js';
  * @param {object} [options]
  * @param {import('pino').Logger} [options.logger]
  * @param {ReturnType<import('./modules/auth/auth.service.js').createAuthService>} [options.authService]
+ * @param {boolean} [options.refreshCookieSecure] Cờ `Secure` của cookie refresh token (mặc định true)
  */
-export function createApp({ logger = createLogger({ service: SERVICE_NAME }), authService } = {}) {
+export function createApp({
+  logger = createLogger({ service: SERVICE_NAME }),
+  authService,
+  refreshCookieSecure = true,
+} = {}) {
   const app = express();
   const openApiDocument = generateOpenApiDocument();
 
@@ -36,7 +41,7 @@ export function createApp({ logger = createLogger({ service: SERVICE_NAME }), au
   );
 
   if (authService) {
-    app.use('/api/v1/auth', createAuthRouter({ authService }));
+    app.use('/api/v1/auth', createAuthRouter({ authService, refreshCookieSecure }));
   }
 
   app.use(notFoundHandler);

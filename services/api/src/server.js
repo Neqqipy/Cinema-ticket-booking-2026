@@ -5,6 +5,7 @@ import { createNotificationClient } from './clients/notification-client.js';
 import { SERVICE_NAME, loadEnv } from './config/env.js';
 import { createDb } from './db/knex.js';
 import { createAuthService } from './modules/auth/auth.service.js';
+import { createAccessTokenService } from './modules/auth/tokens.js';
 
 let env;
 try {
@@ -24,14 +25,22 @@ const authService = createAuthService({
   db,
   notificationClient: createNotificationClient({ baseUrl: env.NOTIFICATION_SERVICE_URL }),
   webAppUrl: env.WEB_APP_URL,
+  accessTokens: createAccessTokenService({
+    secret: env.JWT_ACCESS_SECRET,
+    issuer: env.JWT_ISSUER,
+    audience: env.JWT_AUDIENCE,
+  }),
   bcryptRounds: env.BCRYPT_ROUNDS,
   logger,
 });
 
-const server = createApp({ logger, authService }).listen(env.API_PORT, (err) => {
-  if (err) throw err;
-  logger.info({ port: env.API_PORT, nodeEnv: env.NODE_ENV }, `đang chạy tại http://localhost:${env.API_PORT}`);
-});
+const server = createApp({ logger, authService, refreshCookieSecure: env.REFRESH_COOKIE_SECURE }).listen(
+  env.API_PORT,
+  (err) => {
+    if (err) throw err;
+    logger.info({ port: env.API_PORT, nodeEnv: env.NODE_ENV }, `đang chạy tại http://localhost:${env.API_PORT}`);
+  },
+);
 
 /** Dừng nhận request mới rồi đóng pool CSDL khi `docker compose stop` gửi SIGTERM. */
 function shutdown(signal) {

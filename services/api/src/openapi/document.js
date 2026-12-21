@@ -1,5 +1,6 @@
 import { OpenApiGeneratorV31 } from '@cinema/shared-schemas';
 import { openApiRegistry } from './registry.js';
+import '../modules/auth/auth.openapi.js';
 
 /**
  * Sinh đặc tả OpenAPI 3.1.0 tự động từ các schema Zod đã đăng ký trong `openApiRegistry`.
@@ -31,6 +32,10 @@ export function generateOpenApiDocument() {
       {
         name: 'System',
         description: 'Kiểm tra tình trạng và vận hành dịch vụ',
+      },
+      {
+        name: 'Auth',
+        description: 'Đăng ký, xác thực email, đăng nhập JWT và xoay vòng refresh token',
       },
     ],
   });

@@ -139,6 +139,20 @@ jobs:
           done
           echo "Email xác thực trong Mailpit: $count"
           test "$count" = "1"
+      - name: Đăng nhập tài khoản demo, gọi /auth/me và xoay vòng refresh token
+        run: |
+          set -euo pipefail
+          jar=$(mktemp)
+          login=$(curl -fsS -c "$jar" -X POST http://localhost:3000/api/v1/auth/login \
+            -H 'content-type: application/json' -H 'x-request-id: ci-login' \
+            -d '{"email":"customer01@cinemavn.demo","password":"CinemaVN@2026"}')
+          access=$(echo "$login" | jq -r '.data.accessToken')
+          curl -fsS http://localhost:3000/api/v1/auth/me -H "authorization: Bearer $access" | jq -e '.data.role == "customer"'
+          old_cookie=$(grep refresh_token "$jar" | awk '{print $7}')
+          curl -fsS -b "$jar" -c "$jar" -X POST http://localhost:3000/api/v1/auth/refresh | jq -e '.data.tokenType == "Bearer"'
+          status=$(curl -s -o /dev/null -w '%{http_code}' -X POST http://localhost:3000/api/v1/auth/refresh -H "cookie: refresh_token=$old_cookie")
+          echo "Gửi lại refresh token cũ: HTTP $status"
+          test "$status" = "401"
       - name: Trạng thái và log container
         if: always()
         run: |
