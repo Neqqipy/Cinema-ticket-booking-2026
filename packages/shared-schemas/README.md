@@ -4,6 +4,7 @@
 
 - Schema Zod 4 dùng chung giữa FE và BE (Booking, SeatHold, Payment… bổ sung ở các task sau) và hằng số domain.
 - Schema Auth (`@cinema/shared-schemas/auth`): `registerBodySchema`, `verifyEmailBodySchema`, `USER_ROLES` và quy tắc mật khẩu (tối thiểu 8 ký tự, tối đa 72 byte, có chữ cái và chữ số). Dùng chung cho API và form Đăng ký trên SPA.
+- Quy tắc chọn ghế BR-01 (`@cinema/shared-schemas/seat-rules`): hàm thuần khiết `validateSeatSelection` và `expandCoupleSeatSelection` (chặn để trống 1 ghế lẻ giữa hàng/đầu hàng, bắt buộc chọn đủ cặp ghế đôi `couple`, mặc định tối đa `8` ghế/lần đặt). Module thuần JS không phụ thuộc Zod/OpenAPI - trên SPA (`apps/web`) import trực tiếp từ `@cinema/shared-schemas/seat-rules` để giữ bundle nhẹ.
 - Tích hợp OpenAPI 3.1 (`@cinema/shared-schemas/openapi`, `@cinema/shared-schemas/common`): mở rộng Zod 4 với `@asteasolutions/zod-to-openapi` và cung cấp các schema dùng chung (`ErrorDetailSchema`, `ErrorResponseSchema`, `HealthResponseSchema`, `PaginationQuerySchema`, `PaginationMetaSchema`).
 - Tiện ích kiểm chứng biến môi trường `parseEnv` + bộ trường dựng sẵn `envFields` (`port`, `databaseUrl`, `url`, `string`, `nodeEnv`, `logLevel`).
 
