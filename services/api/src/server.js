@@ -9,6 +9,8 @@ import { createAdminGuard } from './modules/auditoriums/auditorium.http.js';
 import { createAuditoriumsService } from './modules/auditoriums/auditoriums.service.js';
 import { createAuthService } from './modules/auth/auth.service.js';
 import { createAccessTokenService } from './modules/auth/tokens.js';
+import { createConcessionsService } from './modules/pricing/concessions.service.js';
+import { createPricingRulesService } from './modules/pricing/pricing-rules.service.js';
 
 let env;
 try {
@@ -40,6 +42,8 @@ const authService = createAuthService({
 });
 
 const auditoriumsService = createAuditoriumsService({ db });
+const pricingRulesService = createPricingRulesService({ db });
+const concessionsService = createConcessionsService({ db });
 const requireAdmin = [authenticate(accessTokens), createAdminGuard()];
 
 const server = createApp({
@@ -47,6 +51,8 @@ const server = createApp({
   authService,
   refreshCookieSecure: env.REFRESH_COOKIE_SECURE,
   auditoriumsService,
+  pricingRulesService,
+  concessionsService,
   requireAdmin,
 }).listen(env.API_PORT, (err) => {
   if (err) throw err;

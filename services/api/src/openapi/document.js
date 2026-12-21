@@ -41,6 +41,14 @@ export function generateOpenApiDocument() {
         name: 'Auditoriums & Seats',
         description: 'Quản lý phòng chiếu và cấu hình ma trận sơ đồ ghế',
       },
+      {
+        name: 'Pricing Rules',
+        description: 'Quản lý bảng giá vé theo định dạng phòng chiếu, loại ghế, loại ngày và khung giờ',
+      },
+      {
+        name: 'Concessions',
+        description: 'Quản lý danh mục combo bắp nước',
+      },
     ],
   });
 }
