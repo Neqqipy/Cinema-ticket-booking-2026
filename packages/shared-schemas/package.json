@@ -10,7 +10,8 @@
     "./auth": "./src/auth.js",
     "./notification": "./src/notification.js",
     "./openapi": "./src/openapi.js",
-    "./common": "./src/common.js"
+    "./common": "./src/common.js",
+    "./auditorium": "./src/auditorium.js"
   },
   "scripts": {
     "test": "vitest run"

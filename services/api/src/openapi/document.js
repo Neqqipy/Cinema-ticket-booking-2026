@@ -37,6 +37,10 @@ export function generateOpenApiDocument() {
         name: 'Auth',
         description: 'Đăng ký, xác thực email, đăng nhập JWT và xoay vòng refresh token',
       },
+      {
+        name: 'Auditoriums & Seats',
+        description: 'Quản lý phòng chiếu và cấu hình ma trận sơ đồ ghế',
+      },
     ],
   });
 }

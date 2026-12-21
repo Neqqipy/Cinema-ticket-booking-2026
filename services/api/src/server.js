@@ -4,6 +4,7 @@ import { createApp } from './app.js';
 import { createNotificationClient } from './clients/notification-client.js';
 import { SERVICE_NAME, loadEnv } from './config/env.js';
 import { createDb } from './db/knex.js';
+import { createAuditoriumsService } from './modules/auditoriums/auditoriums.service.js';
 import { createAuthService } from './modules/auth/auth.service.js';
 import { createAccessTokenService } from './modules/auth/tokens.js';
 
@@ -34,13 +35,17 @@ const authService = createAuthService({
   logger,
 });
 
-const server = createApp({ logger, authService, refreshCookieSecure: env.REFRESH_COOKIE_SECURE }).listen(
-  env.API_PORT,
-  (err) => {
-    if (err) throw err;
-    logger.info({ port: env.API_PORT, nodeEnv: env.NODE_ENV }, `đang chạy tại http://localhost:${env.API_PORT}`);
-  },
-);
+const auditoriumsService = createAuditoriumsService({ db });
+
+const server = createApp({
+  logger,
+  authService,
+  refreshCookieSecure: env.REFRESH_COOKIE_SECURE,
+  auditoriumsService,
+}).listen(env.API_PORT, (err) => {
+  if (err) throw err;
+  logger.info({ port: env.API_PORT, nodeEnv: env.NODE_ENV }, `đang chạy tại http://localhost:${env.API_PORT}`);
+});
 
 /** Dừng nhận request mới rồi đóng pool CSDL khi `docker compose stop` gửi SIGTERM. */
 function shutdown(signal) {

@@ -3,6 +3,7 @@ import swaggerUi from 'swagger-ui-express';
 import { createLogger, requestLogger } from '@cinema/observability';
 import { SERVICE_NAME } from './config/env.js';
 import { errorHandler, notFoundHandler } from './http/errors.js';
+import { createAuditoriumsRouter } from './modules/auditoriums/auditoriums.routes.js';
 import { createAuthRouter } from './modules/auth/auth.routes.js';
 import { generateOpenApiDocument } from './openapi/document.js';
 
@@ -15,11 +16,15 @@ import { generateOpenApiDocument } from './openapi/document.js';
  * @param {import('pino').Logger} [options.logger]
  * @param {ReturnType<import('./modules/auth/auth.service.js').createAuthService>} [options.authService]
  * @param {boolean} [options.refreshCookieSecure] Cờ `Secure` của cookie refresh token (mặc định true)
+ * @param {ReturnType<import('./modules/auditoriums/auditoriums.service.js').createAuditoriumsService>} [options.auditoriumsService]
+ * @param {import('express').RequestHandler | import('express').RequestHandler[]} [options.requireAdmin]
  */
 export function createApp({
   logger = createLogger({ service: SERVICE_NAME }),
   authService,
   refreshCookieSecure = true,
+  auditoriumsService,
+  requireAdmin,
 } = {}) {
   const app = express();
   const openApiDocument = generateOpenApiDocument();
@@ -42,6 +47,9 @@ export function createApp({
 
   if (authService) {
     app.use('/api/v1/auth', createAuthRouter({ authService, refreshCookieSecure }));
+  }
+  if (auditoriumsService) {
+    app.use('/api/v1/auditoriums', createAuditoriumsRouter({ auditoriumsService, requireAdmin }));
   }
 
   app.use(notFoundHandler);
