@@ -15,7 +15,8 @@
     "./showtimes": "./src/showtimes.js",
     "./auditorium": "./src/auditorium.js",
     "./pricing": "./src/pricing.js",
-    "./cinema": "./src/cinema.js"
+    "./cinema": "./src/cinema.js",
+    "./catalog": "./src/catalog.js"
   },
   "scripts": {
     "test": "vitest run"
