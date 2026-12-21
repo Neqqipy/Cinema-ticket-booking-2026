@@ -309,6 +309,7 @@ describe.skipIf(!DB_URL)('Genres, Movies & Search API integration (PostgreSQL 17
 
     const mPrefix = await request(app)
       .post('/api/v1/movies')
+      .set('Authorization', 'Bearer admin-test-token')
       .send({
         title: `${token} Đầu Tiên`,
         slug: `zeta-prefix-${suffix}`,
@@ -321,6 +322,7 @@ describe.skipIf(!DB_URL)('Genres, Movies & Search API integration (PostgreSQL 17
 
     const mSub = await request(app)
       .post('/api/v1/movies')
+      .set('Authorization', 'Bearer admin-test-token')
       .send({
         title: `Siêu Phẩm ${token} Giữa Chuỗi`,
         slug: `zeta-sub-${suffix}`,
@@ -332,6 +334,7 @@ describe.skipIf(!DB_URL)('Genres, Movies & Search API integration (PostgreSQL 17
 
     const mNullDate = await request(app)
       .post('/api/v1/movies')
+      .set('Authorization', 'Bearer admin-test-token')
       .send({
         title: `Phim Chưa Có Ngày ${token}`,
         slug: `zeta-null-${suffix}`,
