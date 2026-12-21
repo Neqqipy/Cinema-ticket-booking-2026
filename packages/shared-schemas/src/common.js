@@ -1,5 +1,16 @@
 import { z } from './openapi.js';
 
+export const SLUG_REGEX = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+
+export const UuidParamSchema = z
+  .object({
+    id: z.uuid('ID không đúng định dạng UUID').openapi({
+      example: '550e8400-e29b-41d4-a716-446655440000',
+      description: 'Định danh UUID của tài nguyên',
+    }),
+  })
+  .openapi('UuidParam');
+
 export const ErrorDetailSchema = z
   .object({
     field: z.string().openapi({ example: 'email', description: 'Trường dữ liệu không hợp lệ' }),

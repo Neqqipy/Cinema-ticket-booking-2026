@@ -3,8 +3,10 @@ import swaggerUi from 'swagger-ui-express';
 import { createLogger, requestLogger } from '@cinema/observability';
 import { SERVICE_NAME } from './config/env.js';
 import { errorHandler, notFoundHandler } from './http/errors.js';
+import { createAdminUsersRouter } from './modules/admin-users/admin-users.routes.js';
 import { createAuditoriumsRouter } from './modules/auditoriums/auditoriums.routes.js';
 import { createAuthRouter } from './modules/auth/auth.routes.js';
+import { createCinemasRouter } from './modules/cinemas/cinemas.routes.js';
 import { createConcessionsRouter, createPricingRulesRouter } from './modules/pricing/pricing.routes.js';
 import { generateOpenApiDocument } from './openapi/document.js';
 
@@ -18,6 +20,8 @@ import { generateOpenApiDocument } from './openapi/document.js';
  * @param {ReturnType<import('./modules/auth/auth.service.js').createAuthService>} [options.authService]
  * @param {boolean} [options.refreshCookieSecure] Cờ `Secure` của cookie refresh token (mặc định true)
  * @param {ReturnType<import('./modules/auditoriums/auditoriums.service.js').createAuditoriumsService>} [options.auditoriumsService]
+ * @param {ReturnType<import('./modules/cinemas/cinemas.service.js').createCinemasService>} [options.cinemasService]
+ * @param {ReturnType<import('./modules/admin-users/admin-users.service.js').createAdminUsersService>} [options.adminUsersService]
  * @param {ReturnType<import('./modules/pricing/pricing-rules.service.js').createPricingRulesService>} [options.pricingRulesService]
  * @param {ReturnType<import('./modules/pricing/concessions.service.js').createConcessionsService>} [options.concessionsService]
  * @param {import('express').RequestHandler | import('express').RequestHandler[]} [options.requireAdmin]
@@ -27,6 +31,8 @@ export function createApp({
   authService,
   refreshCookieSecure = true,
   auditoriumsService,
+  cinemasService,
+  adminUsersService,
   pricingRulesService,
   concessionsService,
   requireAdmin,
@@ -56,11 +62,15 @@ export function createApp({
   if (auditoriumsService) {
     app.use('/api/v1/auditoriums', createAuditoriumsRouter({ auditoriumsService, requireAdmin }));
   }
-
+  if (cinemasService) {
+    app.use('/api/v1/cinemas', createCinemasRouter({ cinemasService, requireAdmin }));
+  }
+  if (adminUsersService) {
+    app.use('/api/v1/admin/users', createAdminUsersRouter({ adminUsersService, requireAdmin }));
+  }
   if (pricingRulesService) {
     app.use('/api/v1/pricing-rules', createPricingRulesRouter({ pricingRulesService, requireAdmin }));
   }
-
   if (concessionsService) {
     app.use('/api/v1/concessions', createConcessionsRouter({ concessionsService, requireAdmin }));
   }

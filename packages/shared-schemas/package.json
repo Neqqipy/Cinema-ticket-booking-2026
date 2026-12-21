@@ -13,7 +13,8 @@
     "./openapi": "./src/openapi.js",
     "./common": "./src/common.js",
     "./auditorium": "./src/auditorium.js",
-    "./pricing": "./src/pricing.js"
+    "./pricing": "./src/pricing.js",
+    "./cinema": "./src/cinema.js"
   },
   "scripts": {
     "test": "vitest run"
