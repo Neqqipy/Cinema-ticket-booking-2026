@@ -1,5 +1,5 @@
 import { z } from './openapi.js';
-import { USER_ROLES } from './auth.js';
+import { USER_ROLES, fullNameSchema, phoneSchema } from './auth.js';
 import { PaginationMetaSchema, PaginationQuerySchema, SLUG_REGEX } from './common.js';
 
 export const CINEMA_SORT_FIELDS = Object.freeze([
@@ -38,8 +38,8 @@ export const CinemaSchema = z
     address: z.string().min(1).openapi({ example: '720A Điện Biên Phủ, Bình Thạnh, TP. Hồ Chí Minh' }),
     city: z.string().min(1).max(100).openapi({ example: 'TP. Hồ Chí Minh' }),
     isActive: z.boolean().openapi({ example: true }),
-    createdAt: z.union([z.string(), z.date()]).openapi({ example: '2026-12-20T10:00:00.000Z' }),
-    updatedAt: z.union([z.string(), z.date()]).openapi({ example: '2026-12-20T10:00:00.000Z' }),
+    createdAt: z.iso.datetime().openapi({ example: '2026-12-20T10:00:00.000Z' }),
+    updatedAt: z.iso.datetime().openapi({ example: '2026-12-20T10:00:00.000Z' }),
   })
   .openapi('Cinema');
 
@@ -86,7 +86,7 @@ export const ListCinemasQuerySchema = PaginationQuerySchema.extend({
   }),
   q: z.string().trim().min(1).max(150).optional().openapi({
     example: 'Landmark',
-    description: 'Tìm kiếm theo tên hoặc địa chỉ cụm rạp',
+    description: 'Tìm kiếm theo tên, địa chỉ hoặc thành phố cụm rạp',
   }),
   sort: z
     .enum(CINEMA_SORT_FIELDS, {
@@ -118,8 +118,8 @@ export const AdminUserDtoSchema = z
     role: z.enum(USER_ROLES).openapi({ example: 'admin' }),
     cinemaId: z.uuid().nullable().openapi({ example: null }),
     emailVerified: z.boolean().openapi({ example: true }),
-    emailVerifiedAt: z.union([z.string(), z.date()]).nullable().openapi({ example: '2026-12-20T10:00:00.000Z' }),
-    createdAt: z.union([z.string(), z.date()]).openapi({ example: '2026-12-20T10:00:00.000Z' }),
+    emailVerifiedAt: z.iso.datetime().nullable().openapi({ example: '2026-12-20T10:00:00.000Z' }),
+    createdAt: z.iso.datetime().openapi({ example: '2026-12-20T10:00:00.000Z' }),
   })
   .openapi('AdminUserDto');
 
@@ -150,13 +150,8 @@ export const ListAdminUsersQuerySchema = PaginationQuerySchema.extend({
 
 export const UpdateAdminUserBodySchema = z
   .object({
-    fullName: z.string().trim().min(2, 'Họ tên tối thiểu 2 ký tự').max(100, 'Họ tên tối đa 100 ký tự').optional(),
-    phone: z
-      .string()
-      .trim()
-      .regex(/^[0-9+() -]{8,20}$/, 'Số điện thoại không hợp lệ')
-      .nullable()
-      .optional(),
+    fullName: fullNameSchema.optional(),
+    phone: phoneSchema.nullable().optional(),
     role: z.enum(USER_ROLES, { error: 'Vai trò không hợp lệ' }).optional(),
     cinemaId: z.uuid('cinemaId không đúng định dạng UUID').nullable().optional(),
   })
