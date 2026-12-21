@@ -2,6 +2,7 @@ import { ErrorResponseSchema, HealthResponseSchema, OpenAPIRegistry } from '@cin
 import { registerAuditoriumsOpenApi } from '../modules/auditoriums/auditoriums.openapi.js';
 import { registerCinemasAndAdminUsersOpenApi } from '../modules/cinemas/cinemas.openapi.js';
 import { registerPricingOpenApi } from '../modules/pricing/pricing.openapi.js';
+import { registerShowtimeOpenApi } from '../modules/showtimes/showtimes.openapi.js';
 
 /**
  * Registry OpenAPI 3.1 dùng chung cho toàn bộ route của `services/api`.
@@ -50,3 +51,4 @@ openApiRegistry.registerPath({
 registerAuditoriumsOpenApi(openApiRegistry);
 registerCinemasAndAdminUsersOpenApi(openApiRegistry);
 registerPricingOpenApi(openApiRegistry);
+registerShowtimeOpenApi(openApiRegistry);

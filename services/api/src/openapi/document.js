@@ -57,6 +57,10 @@ export function generateOpenApiDocument() {
         name: 'Concessions',
         description: 'Quản lý danh mục combo bắp nước',
       },
+      {
+        name: 'Showtimes',
+        description: 'Quản lý lịch suất chiếu và kiểm tra trùng giờ phòng chiếu',
+      },
     ],
   });
 }

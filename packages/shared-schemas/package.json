@@ -12,6 +12,7 @@
     "./payment": "./src/payment.js",
     "./openapi": "./src/openapi.js",
     "./common": "./src/common.js",
+    "./showtimes": "./src/showtimes.js",
     "./auditorium": "./src/auditorium.js",
     "./pricing": "./src/pricing.js",
     "./cinema": "./src/cinema.js"

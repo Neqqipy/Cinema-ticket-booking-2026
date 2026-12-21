@@ -13,6 +13,8 @@ import { createAccessTokenService } from './modules/auth/tokens.js';
 import { createCinemasService } from './modules/cinemas/cinemas.service.js';
 import { createConcessionsService } from './modules/pricing/concessions.service.js';
 import { createPricingRulesService } from './modules/pricing/pricing-rules.service.js';
+import { createShowtimeService } from './modules/showtimes/showtime.service.js';
+import { defaultFailClosedWriteGuard } from './modules/showtimes/showtimes.routes.js';
 
 let env;
 try {
@@ -47,7 +49,13 @@ const cinemasService = createCinemasService({ db });
 const adminUsersService = createAdminUsersService({ db });
 const pricingRulesService = createPricingRulesService({ db });
 const concessionsService = createConcessionsService({ db });
+const showtimeService = createShowtimeService({
+  db,
+  cleaningMinutes: env.SHOWTIME_CLEANING_MINUTES,
+});
 const requireAdmin = [authenticate(accessTokens), createRoleGuard(['admin'])];
+// Chờ middleware `authorize` và `scopeToCinema` từ Issue #25: giữ fail-closed sau xác thực JWT.
+const showtimeWriteGuard = [authenticate(accessTokens), defaultFailClosedWriteGuard];
 
 const server = createApp({
   logger,
@@ -59,6 +67,8 @@ const server = createApp({
   pricingRulesService,
   concessionsService,
   requireAdmin,
+  showtimeService,
+  showtimeWriteGuard,
 }).listen(env.API_PORT, (err) => {
   if (err) throw err;
   logger.info({ port: env.API_PORT, nodeEnv: env.NODE_ENV }, `đang chạy tại http://localhost:${env.API_PORT}`);
