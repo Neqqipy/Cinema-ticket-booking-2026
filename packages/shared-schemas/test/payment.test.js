@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  PAYMENT_MAX_AMOUNT_VND,
   PAYMENT_OUTCOMES,
   PAYMENT_STATUSES,
   confirmPaymentBodySchema,
@@ -36,13 +37,18 @@ describe('payment schemas (@cinema/shared-schemas/payment)', () => {
     ]);
   });
 
-  it('createPaymentSessionBodySchema từ chối amountVnd âm hoặc không phải số nguyên', () => {
+  it('createPaymentSessionBodySchema từ chối amountVnd âm, không phải số nguyên hoặc vượt giới hạn integer', () => {
     expect(fieldsOf(createPaymentSessionBodySchema.safeParse({ bookingCode: 'CVN-001', amountVnd: -1000 }))).toEqual([
       'amountVnd',
     ]);
     expect(fieldsOf(createPaymentSessionBodySchema.safeParse({ bookingCode: 'CVN-001', amountVnd: 95000.5 }))).toEqual([
       'amountVnd',
     ]);
+    expect(
+      fieldsOf(
+        createPaymentSessionBodySchema.safeParse({ bookingCode: 'CVN-001', amountVnd: PAYMENT_MAX_AMOUNT_VND + 1 }),
+      ),
+    ).toEqual(['amountVnd']);
   });
 
   it('confirmPaymentBodySchema chỉ nhận outcome succeeded/failed và trim providerRef', () => {

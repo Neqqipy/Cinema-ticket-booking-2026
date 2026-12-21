@@ -143,6 +143,7 @@ export function createPaymentService({ db, logger, now = () => new Date(), gener
 
     /**
      * Xử lý hoàn tiền cho giao dịch đã thanh toán thành công (`succeeded` -> `refunded`).
+     * Lưu ý: `reason` chỉ được ghi vào log JSON (`pino`) để truy vết, không lưu thành cột trong `payment_transactions`.
      */
     async refund(id, { reason } = {}) {
       const updated = await db.transaction(async (trx) => {

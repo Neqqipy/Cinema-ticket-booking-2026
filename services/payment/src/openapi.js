@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import {
+  PAYMENT_MAX_AMOUNT_VND,
   PAYMENT_STATUSES,
   confirmPaymentBodySchema,
   createPaymentSessionBodySchema,
@@ -93,7 +94,12 @@ export const openApiDocument = {
         summary: 'Lấy danh sách giao dịch thanh toán có phân trang',
         parameters: [
           requestIdParam,
-          { name: 'bookingCode', in: 'query', required: false, schema: { type: 'string' } },
+          {
+            name: 'bookingCode',
+            in: 'query',
+            required: false,
+            schema: { type: 'string', minLength: 3, maxLength: 32, pattern: '^[A-Z0-9-]+$' },
+          },
           { name: 'status', in: 'query', required: false, schema: { type: 'string', enum: [...PAYMENT_STATUSES] } },
           { name: 'page', in: 'query', required: false, schema: { type: 'integer', minimum: 1, default: 1 } },
           {
@@ -199,7 +205,7 @@ export const openApiDocument = {
         properties: {
           id: { type: 'string', format: 'uuid' },
           bookingCode: { type: 'string', example: 'CVN-2026-0001' },
-          amountVnd: { type: 'integer', minimum: 0, example: 190000 },
+          amountVnd: { type: 'integer', minimum: 0, maximum: PAYMENT_MAX_AMOUNT_VND, example: 190000 },
           status: { type: 'string', enum: [...PAYMENT_STATUSES] },
           providerRef: { type: ['string', 'null'], example: 'MOCK-A1B2C3D4E5F6' },
           checkoutUrl: { type: 'string', example: '/checkout/11111111-1111-4111-8111-111111111111' },

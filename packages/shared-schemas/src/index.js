@@ -15,6 +15,7 @@ export {
 export { URL_MAX_LENGTH, emailVerificationBodySchema, httpUrlSchema } from './notification.js';
 export {
   BOOKING_CODE_REGEX,
+  PAYMENT_MAX_AMOUNT_VND,
   PAYMENT_OUTCOMES,
   PAYMENT_STATUSES,
   bookingCodeSchema,

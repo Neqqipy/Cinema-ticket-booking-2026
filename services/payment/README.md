@@ -10,16 +10,16 @@
 
 ## 2. Danh sách Endpoint chính
 
-| Phương thức | Đường dẫn                      | Quyền truy cập   | Mô tả                                                                             |
-| ----------- | ------------------------------ | ---------------- | --------------------------------------------------------------------------------- |
-| `GET`       | `/health`                      | Công khai        | Kiểm tra dịch vụ đang chạy                                                        |
-| `GET`       | `/openapi.json`                | Công khai        | Đặc tả OpenAPI 3.1 sinh từ schema Zod                                             |
-| `POST`      | `/api/v1/payments/sessions`    | Nội bộ (S2S #26) | Tạo phiên thanh toán giả lập (`201`, `409` nếu đơn đã thanh toán)                 |
-| `GET`       | `/api/v1/payments`             | Nội bộ (S2S #26) | Danh sách giao dịch có phân trang (`pageSize <= 100`), lọc `bookingCode`/`status` |
-| `GET`       | `/api/v1/payments/:id`         | Nội bộ (S2S #26) | Xem chi tiết phiên thanh toán theo UUID (`200`, `404`)                            |
-| `POST`      | `/api/v1/payments/:id/confirm` | Demo / Giả lập   | Xác nhận `succeeded` hoặc `failed` (`200`, `409` sai trạng thái/trùng đơn)        |
-| `POST`      | `/api/v1/payments/:id/refund`  | Nội bộ (S2S #26) | Hoàn tiền giao dịch đã `succeeded` (`200`, `409` chưa thanh toán/đã hoàn)         |
-| `GET`       | `/checkout/:id`                | Demo / Giả lập   | Trang HTML giả lập thanh toán (escape XSS, nút xác nhận thành công/thất bại)      |
+| Phương thức | Đường dẫn                      | Quyền truy cập   | Mô tả                                                                                              |
+| ----------- | ------------------------------ | ---------------- | -------------------------------------------------------------------------------------------------- |
+| `GET`       | `/health`                      | Công khai        | Kiểm tra dịch vụ đang chạy                                                                         |
+| `GET`       | `/openapi.json`                | Công khai        | Đặc tả OpenAPI 3.1 sinh từ schema Zod                                                              |
+| `POST`      | `/api/v1/payments/sessions`    | Nội bộ (S2S #26) | Tạo phiên thanh toán giả lập (`201`, `409` nếu đơn đã thanh toán)                                  |
+| `GET`       | `/api/v1/payments`             | Nội bộ (S2S #26) | Danh sách giao dịch có phân trang (`pageSize <= 100`), lọc `bookingCode`/`status`                  |
+| `GET`       | `/api/v1/payments/:id`         | Nội bộ (S2S #26) | Xem chi tiết phiên thanh toán theo UUID (`200`, `404`)                                             |
+| `POST`      | `/api/v1/payments/:id/confirm` | Demo / Giả lập   | Xác nhận `succeeded` hoặc `failed` (`200`, `409` sai trạng thái/trùng đơn)                         |
+| `POST`      | `/api/v1/payments/:id/refund`  | Nội bộ (S2S #26) | Hoàn tiền giao dịch đã `succeeded` (`200`, `409`; `reason` chỉ ghi log `pino`, không lưu cột CSDL) |
+| `GET`       | `/checkout/:id`                | Demo / Giả lập   | Trang HTML giả lập thanh toán (escape XSS, nút xác nhận thành công/thất bại)                       |
 
 Vòng đời trạng thái giao dịch: `pending` -> `succeeded` | `failed`; `succeeded` -> `refunded`.
 

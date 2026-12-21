@@ -10,6 +10,9 @@ export const PAYMENT_OUTCOMES = Object.freeze(['succeeded', 'failed']);
 /** Mã đặt chỗ dạng chữ hoa, số và dấu gạch ngang (ví dụ `CVN-2026-0001`). */
 export const BOOKING_CODE_REGEX = /^[A-Z0-9-]+$/;
 
+/** Giới hạn trên của cột `amount_vnd` kiểu `integer` (32-bit có dấu) trong PostgreSQL. */
+export const PAYMENT_MAX_AMOUNT_VND = 2_147_483_647;
+
 export const bookingCodeSchema = z
   .string({ error: 'Mã đặt chỗ là bắt buộc' })
   .trim()
@@ -28,7 +31,8 @@ export const createPaymentSessionBodySchema = z.object({
   amountVnd: z
     .number({ error: 'Số tiền thanh toán phải là số nguyên VND' })
     .int('Số tiền thanh toán phải là số nguyên VND')
-    .min(0, 'Số tiền thanh toán không được âm'),
+    .min(0, 'Số tiền thanh toán không được âm')
+    .max(PAYMENT_MAX_AMOUNT_VND, 'Số tiền thanh toán vượt giới hạn cho phép'),
 });
 
 /** Body của `POST /api/v1/payments/:id/confirm`: xác nhận thanh toán thành công hoặc thất bại. */
