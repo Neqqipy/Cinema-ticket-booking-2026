@@ -245,5 +245,32 @@ describe.skipIf(!DB_URL)('Auth API: đăng nhập JWT và xoay vòng refresh tok
       expect(await db('refresh_tokens').whereNull('revoked_at')).toHaveLength(0);
       await refresh(second).expect(401);
     });
+
+    it('refresh và logout song song cùng một token: không còn token nào hiệu lực dù request nào chạy trước', async () => {
+      const token = refreshTokenOf(await login());
+
+      const [refreshed, loggedOut] = await Promise.all([
+        refresh(token),
+        request(app).post('/api/v1/auth/logout').set('Cookie', `refresh_token=${token}`),
+      ]);
+
+      expect(loggedOut.status).toBe(204);
+      expect([200, 401]).toContain(refreshed.status);
+      expect(await db('refresh_tokens').whereNull('revoked_at')).toHaveLength(0);
+    });
+
+    it('logout bằng token cũ đã xoay song song với refresh token mới nhất: cả họ vẫn bị thu hồi hết', async () => {
+      const first = refreshTokenOf(await login());
+      const second = refreshTokenOf(await refresh(first));
+
+      const [refreshed, loggedOut] = await Promise.all([
+        refresh(second),
+        request(app).post('/api/v1/auth/logout').set('Cookie', `refresh_token=${first}`),
+      ]);
+
+      expect(loggedOut.status).toBe(204);
+      expect([200, 401]).toContain(refreshed.status);
+      expect(await db('refresh_tokens').whereNull('revoked_at')).toHaveLength(0);
+    });
   });
 });

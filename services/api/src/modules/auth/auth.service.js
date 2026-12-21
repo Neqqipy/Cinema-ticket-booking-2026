@@ -15,6 +15,9 @@ const USER_COLUMNS = ['id', 'email', 'full_name', 'phone', 'role', 'cinema_id', 
 
 const PG_UNIQUE_VIOLATION = '23505';
 
+/** Không gian khóa advisory của họ refresh token (khóa 2 số: không gian, hashtext(family_id)). */
+const REFRESH_FAMILY_LOCK_SPACE = 14;
+
 const emailTaken = () => new HttpError(409, 'EMAIL_ALREADY_EXISTS', 'Email này đã được đăng ký');
 const invalidVerification = () =>
   new HttpError(400, 'EMAIL_VERIFICATION_INVALID', 'Liên kết xác thực không hợp lệ, đã dùng hoặc đã hết hạn');
@@ -54,8 +57,15 @@ export function createAuthService({
   now = () => new Date(),
 }) {
   // Băm giả để email không tồn tại vẫn tốn thời gian bcrypt như email có thật (chống dò email qua thời gian phản hồi).
+  // Khởi tạo sẵn ngay khi tạo service để request đăng nhập đầu tiên không tốn gấp đôi thời gian;
+  // nếu băm lỗi thì bỏ promise đã cache để lần sau băm lại.
   let dummyPasswordHash;
-  const getDummyPasswordHash = () => (dummyPasswordHash ??= hashPassword(generateToken(), bcryptRounds));
+  const getDummyPasswordHash = () =>
+    (dummyPasswordHash ??= hashPassword(generateToken(), bcryptRounds).catch((err) => {
+      dummyPasswordHash = undefined;
+      throw err;
+    }));
+  getDummyPasswordHash().catch((err) => getLogger(logger)?.warn({ err }, 'Không khởi tạo được hash mật khẩu giả'));
 
   /** Lưu bản băm của một refresh token mới trong họ `familyId`; trả token gốc để gửi qua cookie. */
   async function insertRefreshToken(trx, userId, familyId, issuedAt) {
@@ -65,6 +75,20 @@ export function createAuthService({
       .insert({ user_id: userId, token_hash: hashToken(token), family_id: familyId, expires_at: expiresAt })
       .returning(['id']);
     return { id: row.id, token, expiresAt };
+  }
+
+  /**
+   * Khóa cả họ của token (advisory lock theo transaction) để `refresh` và `logout` trên cùng họ chạy lần lượt,
+   * kể cả khi chúng dùng hai token khác nhau trong họ (ví dụ đăng xuất bằng token cũ trong lúc token mới đang được làm mới).
+   * Khóa họ trước rồi mới khóa dòng token, cùng một thứ tự ở mọi nơi nên không gây deadlock.
+   * Trả `family_id`, hoặc `undefined` nếu token không tồn tại.
+   */
+  async function lockFamilyOf(trx, tokenHash) {
+    // `family_id` không bao giờ đổi nên đọc không khóa là đủ.
+    const found = await trx('refresh_tokens').where({ token_hash: tokenHash }).first('family_id');
+    if (!found) return undefined;
+    await trx.raw('SELECT pg_advisory_xact_lock(?, hashtext(?))', [REFRESH_FAMILY_LOCK_SPACE, found.family_id]);
+    return found.family_id;
   }
 
   /** Thu hồi mọi token còn hiệu lực trong cùng họ (một phiên đăng nhập). */
@@ -177,10 +201,12 @@ export function createAuthService({
      */
     async refresh(rawToken) {
       const current = now();
+      const tokenHash = hashToken(rawToken);
       const outcome = await db.transaction(async (trx) => {
-        // FOR UPDATE: hai request cùng token chạy song song thì request sau thấy token đã thu hồi.
+        if (!(await lockFamilyOf(trx, tokenHash))) return { error: 'invalid' };
+        // Đọc lại sau khi đã khóa họ: request chạy trước (refresh/logout) đã commit nên thấy trạng thái mới nhất.
         const token = await trx('refresh_tokens')
-          .where({ token_hash: hashToken(rawToken) })
+          .where({ token_hash: tokenHash })
           .forUpdate()
           .first('id', 'user_id', 'family_id', 'expires_at', 'revoked_at');
         if (!token) return { error: 'invalid' };
@@ -192,6 +218,7 @@ export function createAuthService({
         if (token.expires_at <= current) return { error: 'invalid' };
 
         const user = await trx('users').where({ id: token.user_id }).first(USER_COLUMNS);
+        if (!user) return { error: 'invalid' };
         const refresh = await insertRefreshToken(trx, token.user_id, token.family_id, current);
         await trx('refresh_tokens').where({ id: token.id }).update({ revoked_at: current, replaced_by_id: refresh.id });
         return { user, refresh };
@@ -208,12 +235,17 @@ export function createAuthService({
       return buildSession(outcome.user, outcome.refresh);
     },
 
-    /** Đăng xuất: thu hồi cả họ token của phiên hiện tại. Gọi lại nhiều lần vẫn an toàn. */
+    /**
+     * Đăng xuất: thu hồi cả họ token của phiên hiện tại. Gọi lại nhiều lần vẫn an toàn.
+     * Khóa cả họ như `refresh()`: nếu một request làm mới trong họ đang chạy (dù bằng token khác)
+     * thì chờ nó commit, để lệnh thu hồi sau đó thấy cả token mới vừa được cấp và không bỏ sót.
+     */
     async logout(rawToken) {
-      const token = await db('refresh_tokens')
-        .where({ token_hash: hashToken(rawToken) })
-        .first('family_id');
-      if (token) await revokeFamily(db, token.family_id, now());
+      const tokenHash = hashToken(rawToken);
+      await db.transaction(async (trx) => {
+        const familyId = await lockFamilyOf(trx, tokenHash);
+        if (familyId) await revokeFamily(trx, familyId, now());
+      });
     },
 
     /** Kiểm chứng Access Token (dùng cho middleware `authenticate`). */
