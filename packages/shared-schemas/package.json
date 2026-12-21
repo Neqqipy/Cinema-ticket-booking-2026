@@ -13,6 +13,7 @@
     "./openapi": "./src/openapi.js",
     "./common": "./src/common.js",
     "./auditorium": "./src/auditorium.js",
+    "./pricing": "./src/pricing.js",
     "./seat-rules": "./src/seat-rules.js"
   },
   "scripts": {
