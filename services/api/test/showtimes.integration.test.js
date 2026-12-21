@@ -16,18 +16,26 @@ const CONCURRENCY_TEST_TIMEOUT_MS = 15_000;
 const allowWriteGuard = (_req, _res, next) => next();
 
 /**
- * Chờ cho đến khi có đúng `minBlocked` phiên khác bị chặn bởi `blockerPid` trên PostgreSQL
- * (chứng minh cạnh tranh khóa thật thay vì chỉ gọi `Promise.all`).
+ * Chờ cho đến khi có ít nhất `minBlocked` phiên khác bị chặn trực tiếp hoặc gián tiếp
+ * (qua hàng đợi tuple lock PostgreSQL) bởi `blockerPid`.
  */
 async function waitUntilBlockedBy(db, blockerPid, { minBlocked = 1, timeoutMs = 5_000 } = {}) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     const result = await db.raw(
       `
+      WITH RECURSIVE blocked(pid) AS (
+        SELECT pid
+        FROM pg_stat_activity
+        WHERE pid <> ?
+          AND ? = ANY(pg_blocking_pids(pid))
+        UNION
+        SELECT a.pid
+        FROM pg_stat_activity a
+        JOIN blocked b ON b.pid = ANY(pg_blocking_pids(a.pid))
+      )
       SELECT count(*)::int AS blocked_count
-      FROM pg_stat_activity
-      WHERE pid <> ?
-        AND ? = ANY(pg_blocking_pids(pid))
+      FROM blocked
       `,
       [blockerPid, blockerPid],
     );
@@ -472,6 +480,8 @@ describe.skipIf(!DB_URL)('Showtimes API & kiểm tra trùng giờ phòng chiếu
       async () => {
         const tempAudA = await createTempAuditorium('Phòng Concurrency 3A');
         const tempAudB = await createTempAuditorium('Phòng Concurrency 3B');
+        let swap1Promise;
+        let swap2Promise;
         try {
           // Đặt 2 khung giờ không chồng lấp nhau để sau khi hoán đổi cả 2 suất đều hợp lệ
           const s1 = await request(app)
@@ -484,8 +494,6 @@ describe.skipIf(!DB_URL)('Showtimes API & kiểm tra trùng giờ phòng chiếu
             .expect(201);
 
           const gateTrx = await auxDb.transaction();
-          let swap1Promise;
-          let swap2Promise;
           try {
             const gatePid = await getBackendPid(gateTrx);
             const [minId] = [tempAudA.id, tempAudB.id].sort();
@@ -512,6 +520,7 @@ describe.skipIf(!DB_URL)('Showtimes API & kiểm tra trùng giờ phòng chiếu
           expect(s1Final.auditorium_id).toBe(tempAudB.id);
           expect(s2Final.auditorium_id).toBe(tempAudA.id);
         } finally {
+          await Promise.allSettled([swap1Promise, swap2Promise].filter(Boolean));
           await db('showtimes').whereIn('auditorium_id', [tempAudA.id, tempAudB.id]).del();
           await db('auditoriums').whereIn('id', [tempAudA.id, tempAudB.id]).del();
         }
@@ -523,6 +532,8 @@ describe.skipIf(!DB_URL)('Showtimes API & kiểm tra trùng giờ phòng chiếu
       'TH4: DELETE showtime đồng thời với PATCH trên cùng suất chiếu không deadlock 40P01 và bảo toàn trạng thái DB',
       async () => {
         const tempAudA = await createTempAuditorium('Phòng Concurrency 4A');
+        let deletePromise;
+        let patchPromise;
         try {
           const created = await request(app)
             .post('/api/v1/showtimes')
@@ -530,8 +541,6 @@ describe.skipIf(!DB_URL)('Showtimes API & kiểm tra trùng giờ phòng chiếu
             .expect(201);
 
           const gateTrx = await auxDb.transaction();
-          let deletePromise;
-          let patchPromise;
           try {
             const gatePid = await getBackendPid(gateTrx);
             await gateTrx('auditoriums').where({ id: tempAudA.id }).forUpdate().first();
@@ -556,6 +565,7 @@ describe.skipIf(!DB_URL)('Showtimes API & kiểm tra trùng giờ phòng chiếu
           const finalRow = await db('showtimes').where({ id: created.body.data.id }).first();
           expect(finalRow).toBeUndefined();
         } finally {
+          await Promise.allSettled([deletePromise, patchPromise].filter(Boolean));
           await db('showtimes').where({ auditorium_id: tempAudA.id }).del();
           await db('auditoriums').where({ id: tempAudA.id }).del();
         }
