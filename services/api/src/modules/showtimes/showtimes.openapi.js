@@ -35,9 +35,10 @@ export function registerShowtimeOpenApi(registry) {
     path: '/api/v1/showtimes',
     operationId: 'listShowtimes',
     tags: ['Showtimes'],
+    security: [],
     summary: 'Lấy danh sách suất chiếu có phân trang và bộ lọc',
     description:
-      'Trả về danh sách suất chiếu hỗ trợ phân trang (`pageSize <= 100`), sắp xếp theo whitelist và lọc theo cụm rạp (`cinemaId`), phim, phòng chiếu, trạng thái, định dạng và khoảng thời gian.',
+      'Endpoint công khai trả về danh sách suất chiếu hỗ trợ phân trang (`pageSize <= 100`), sắp xếp theo whitelist và lọc theo cụm rạp (`cinemaId`), phim, phòng chiếu, trạng thái, định dạng và khoảng thời gian.',
     request: {
       query: listShowtimesQuerySchema,
     },
@@ -60,9 +61,10 @@ export function registerShowtimeOpenApi(registry) {
     path: '/api/v1/showtimes/{id}',
     operationId: 'getShowtime',
     tags: ['Showtimes'],
+    security: [],
     summary: 'Lấy thông tin chi tiết một suất chiếu',
     description:
-      'Trả về thông tin chi tiết suất chiếu theo UUID; tự động cô lập theo `cinemaId` khi gắn `scopeToCinema`.',
+      'Endpoint công khai trả về thông tin chi tiết suất chiếu theo UUID; tự động cô lập theo `cinemaId` khi gắn `scopeToCinema`.',
     request: {
       params: showtimeIdParamsSchema,
     },
@@ -88,7 +90,7 @@ export function registerShowtimeOpenApi(registry) {
     tags: ['Showtimes'],
     summary: 'Tạo suất chiếu mới và kiểm tra trùng giờ phòng chiếu',
     description:
-      'Tạo lịch chiếu mới, tự tính `endsAt` theo thời lượng phim cộng thời gian dọn phòng, đồng thời chặn trùng khung giờ trong cùng phòng chiếu (`409 Conflict`).',
+      'Tạo lịch chiếu mới, tự tính `endsAt` theo thời lượng phim cộng thời gian dọn phòng, đồng thời chặn trùng khung giờ trong cùng phòng chiếu (`409 Conflict`). Yêu cầu xác thực và phân quyền hợp lệ.',
     request: {
       body: {
         required: true,
@@ -109,6 +111,8 @@ export function registerShowtimeOpenApi(registry) {
         },
       },
       400: jsonError('JSON gửi lên sai cú pháp'),
+      401: jsonError('Chưa xác thực hoặc Access Token không hợp lệ'),
+      403: jsonError('Không đủ quyền thực hiện thao tác này'),
       404: jsonError('Không tìm thấy phim hoặc phòng chiếu'),
       409: jsonError('Trùng khung giờ chiếu trong cùng phòng chiếu'),
       422: jsonError('Dữ liệu đầu vào không hợp lệ'),
@@ -123,7 +127,7 @@ export function registerShowtimeOpenApi(registry) {
     tags: ['Showtimes'],
     summary: 'Cập nhật lịch suất chiếu ở trạng thái nháp',
     description:
-      'Cập nhật phim, phòng chiếu hoặc giờ bắt đầu cho suất chiếu đang ở trạng thái `draft`, tự tính lại `endsAt` và kiểm tra trùng giờ phòng chiếu.',
+      'Cập nhật phim, phòng chiếu hoặc giờ bắt đầu cho suất chiếu đang ở trạng thái `draft`, tự tính lại `endsAt`, kiểm tra trùng giờ phòng chiếu và xử lý cập nhật đồng thời (`409 CONCURRENT_MODIFICATION`). Yêu cầu xác thực và phân quyền hợp lệ.',
     request: {
       params: showtimeIdParamsSchema,
       body: {
@@ -145,8 +149,10 @@ export function registerShowtimeOpenApi(registry) {
         },
       },
       400: jsonError('JSON gửi lên sai cú pháp'),
+      401: jsonError('Chưa xác thực hoặc Access Token không hợp lệ'),
+      403: jsonError('Không đủ quyền thực hiện thao tác này'),
       404: jsonError('Không tìm thấy suất chiếu, phim hoặc phòng chiếu'),
-      409: jsonError('Suất chiếu không ở trạng thái cho phép sửa hoặc trùng khung giờ phòng chiếu'),
+      409: jsonError('Suất chiếu không ở trạng thái cho phép sửa, trùng khung giờ hoặc xung đột cập nhật đồng thời'),
       422: jsonError('Dữ liệu cập nhật không hợp lệ'),
       500: jsonError('Lỗi nội bộ hệ thống'),
     },
@@ -159,7 +165,7 @@ export function registerShowtimeOpenApi(registry) {
     tags: ['Showtimes'],
     summary: 'Xóa suất chiếu ở trạng thái nháp',
     description:
-      'Xóa suất chiếu đang ở trạng thái `draft`; chặn xóa bằng `409 Conflict` nếu suất đã mở bán hoặc vận hành.',
+      'Xóa suất chiếu đang ở trạng thái `draft`; chặn xóa bằng `409 Conflict` nếu suất đã mở bán, đang có dữ liệu liên quan hoặc xung đột đồng thời. Yêu cầu xác thực và phân quyền hợp lệ.',
     request: {
       params: showtimeIdParamsSchema,
     },
@@ -167,8 +173,10 @@ export function registerShowtimeOpenApi(registry) {
       204: {
         description: 'Xóa suất chiếu thành công',
       },
+      401: jsonError('Chưa xác thực hoặc Access Token không hợp lệ'),
+      403: jsonError('Không đủ quyền thực hiện thao tác này'),
       404: jsonError('Không tìm thấy suất chiếu'),
-      409: jsonError('Không thể xóa suất chiếu không ở trạng thái nháp'),
+      409: jsonError('Không thể xóa suất chiếu không ở trạng thái nháp hoặc xung đột đồng thời'),
       422: jsonError('Mã suất chiếu không hợp lệ'),
       500: jsonError('Lỗi nội bộ hệ thống'),
     },

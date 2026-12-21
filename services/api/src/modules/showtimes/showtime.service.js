@@ -6,6 +6,9 @@ const PG_EXCLUSION_VIOLATION = '23P01';
 const PG_FOREIGN_KEY_VIOLATION = '23503';
 const SHOWTIME_OVERLAP_CONSTRAINT = 'ex_showtimes_auditorium_time_range';
 
+/** Số lần thử lại tối đa khi dữ liệu phòng chiếu đọc trước bị thay đổi đồng thời trước khi khóa. */
+export const MAX_CONCURRENT_RETRIES = 3;
+
 const SHOWTIME_COLUMNS = [
   'id',
   'movie_id',
@@ -18,6 +21,8 @@ const SHOWTIME_COLUMNS = [
   'created_at',
   'updated_at',
 ];
+
+const AUDITORIUM_LOCK_COLUMNS = ['id', 'cinema_id', 'format', 'is_active'];
 
 /** Bảng ánh xạ whitelist cột sắp xếp sang tên cột PostgreSQL (chống SQL Injection). */
 const SORT_COLUMN_MAP = {
@@ -33,6 +38,9 @@ const movieNotFound = () => new HttpError(404, 'MOVIE_NOT_FOUND', 'Không tìm t
 
 const showtimeConflict = () =>
   new HttpError(409, 'SHOWTIME_CONFLICT', 'Khung giờ chiếu bị trùng với một suất chiếu khác trong cùng phòng chiếu');
+
+const concurrentModification = () =>
+  new HttpError(409, 'CONCURRENT_MODIFICATION', 'Suất chiếu vừa được cập nhật đồng thời, vui lòng thử lại');
 
 const showtimeNotEditable = () =>
   new HttpError(409, 'SHOWTIME_NOT_EDITABLE', 'Chỉ có thể chỉnh sửa lịch chiếu khi suất chiếu đang ở trạng thái nháp');
@@ -57,6 +65,16 @@ function isShowtimeOverlapError(err) {
   return err?.code === PG_EXCLUSION_VIOLATION && err?.constraint === SHOWTIME_OVERLAP_CONSTRAINT;
 }
 
+function compareIdAsc(first, second) {
+  if (first < second) return -1;
+  if (first > second) return 1;
+  return 0;
+}
+
+function uniqueSortedIds(ids) {
+  return [...new Set(ids.filter(Boolean))].sort(compareIdAsc);
+}
+
 function resolveEffectiveCinemaId(requestedCinemaId, scopedCinemaId) {
   if (!scopedCinemaId) {
     return { empty: false, cinemaId: requestedCinemaId };
@@ -78,30 +96,42 @@ function applyListFilters(queryBuilder, filters, effectiveCinemaId) {
   return queryBuilder;
 }
 
+function validateAuditoriumRow(auditorium, { cinemaId, scopedCinemaId }) {
+  if (!auditorium) throw auditoriumNotFound();
+  if (scopedCinemaId && auditorium.cinema_id !== scopedCinemaId) throw auditoriumNotFound();
+  if (!auditorium.is_active) throw auditoriumInactive();
+  if (cinemaId && cinemaId !== auditorium.cinema_id) throw cinemaAuditoriumMismatch();
+  return auditorium;
+}
+
+/**
+ * Khóa danh sách phòng chiếu theo thứ tự `id ASC FOR UPDATE` để tránh deadlock
+ * với thao tác xóa/sửa phòng chiếu ở module `auditoriums`.
+ */
+async function lockAuditoriumsInOrder(trx, auditoriumIds) {
+  const sortedIds = uniqueSortedIds(auditoriumIds);
+  if (sortedIds.length === 0) return new Map();
+
+  const rows = await trx('auditoriums')
+    .whereIn('id', sortedIds)
+    .orderBy('id', 'asc')
+    .forUpdate()
+    .select(AUDITORIUM_LOCK_COLUMNS);
+
+  return new Map(rows.map((row) => [row.id, row]));
+}
+
 /**
  * Nghiệp vụ Quản lý Suất chiếu và kiểm tra trùng giờ phòng chiếu.
- * Hỗ trợ `scopedCinemaId` để sẵn sàng ghép middleware `scopeToCinema` (#25).
+ *
+ * Quy ước thứ tự khóa xuyên suốt: `auditoriums (id ASC) -> showtimes (id ASC)`.
+ * Không bao giờ khóa thêm phòng chiếu sau khi đã giữ khóa bản ghi suất chiếu.
  *
  * @param {object} deps
  * @param {import('knex').Knex} deps.db
  * @param {number} [deps.cleaningMinutes] Thời gian dọn phòng cộng vào `ends_at` (phút)
  */
 export function createShowtimeService({ db, cleaningMinutes = DEFAULT_CLEANING_MINUTES }) {
-  async function loadValidatedAuditorium(trx, { auditoriumId, cinemaId, scopedCinemaId }) {
-    // Khóa dòng phòng chiếu trong giao dịch để tuần tự hóa thao tác xếp lịch cùng phòng.
-    const auditorium = await trx('auditoriums')
-      .where({ id: auditoriumId })
-      .forUpdate()
-      .first('id', 'cinema_id', 'format', 'is_active');
-
-    if (!auditorium) throw auditoriumNotFound();
-    if (scopedCinemaId && auditorium.cinema_id !== scopedCinemaId) throw auditoriumNotFound();
-    if (!auditorium.is_active) throw auditoriumInactive();
-    if (cinemaId && cinemaId !== auditorium.cinema_id) throw cinemaAuditoriumMismatch();
-
-    return auditorium;
-  }
-
   async function loadValidatedMovie(trx, movieId) {
     const movie = await trx('movies').where({ id: movieId }).first('id', 'duration_minutes', 'status');
     if (!movie) throw movieNotFound();
@@ -124,6 +154,22 @@ export function createShowtimeService({ db, cleaningMinutes = DEFAULT_CLEANING_M
     if (conflicting) {
       throw showtimeConflict();
     }
+  }
+
+  async function preReadShowtimeAuditorium(trx, id, scopedCinemaId) {
+    const query = trx('showtimes').where({ id });
+    if (scopedCinemaId) {
+      query.andWhere({ cinema_id: scopedCinemaId });
+    }
+    return query.first('id', 'auditorium_id');
+  }
+
+  async function lockShowtimeRow(trx, id, scopedCinemaId, columns) {
+    const query = trx('showtimes').where({ id }).orderBy('id', 'asc').forUpdate();
+    if (scopedCinemaId) {
+      query.andWhere({ cinema_id: scopedCinemaId });
+    }
+    return query.first(columns);
   }
 
   return {
@@ -181,7 +227,11 @@ export function createShowtimeService({ db, cleaningMinutes = DEFAULT_CLEANING_M
     async create({ movieId, auditoriumId, cinemaId, startsAt, format }, { scopedCinemaId } = {}) {
       try {
         const created = await db.transaction(async (trx) => {
-          const auditorium = await loadValidatedAuditorium(trx, { auditoriumId, cinemaId, scopedCinemaId });
+          const lockedAuditoriums = await lockAuditoriumsInOrder(trx, [auditoriumId]);
+          const auditorium = validateAuditoriumRow(lockedAuditoriums.get(auditoriumId), {
+            cinemaId,
+            scopedCinemaId,
+          });
           const movie = await loadValidatedMovie(trx, movieId);
 
           const resolvedFormat = format ?? auditorium.format;
@@ -220,82 +270,114 @@ export function createShowtimeService({ db, cleaningMinutes = DEFAULT_CLEANING_M
       }
     },
 
-    /** Cập nhật lịch chiếu cho suất đang ở trạng thái `draft`, tự tính lại `ends_at` và kiểm tra trùng giờ. */
+    /**
+     * Cập nhật lịch chiếu cho suất đang ở trạng thái `draft`.
+     * Tuân thủ thứ tự khóa `auditoriums (id ASC) -> showtimes (id ASC)` và thử lại tối đa 3 lần
+     * nếu `auditorium_id` thay đổi đồng thời giữa bước đọc trước và bước khóa.
+     */
     async update(id, patch, { scopedCinemaId } = {}) {
       try {
-        const updated = await db.transaction(async (trx) => {
-          const existingQuery = trx('showtimes').where({ id }).forUpdate();
-          if (scopedCinemaId) {
-            existingQuery.andWhere({ cinema_id: scopedCinemaId });
-          }
+        for (let attempt = 1; attempt <= MAX_CONCURRENT_RETRIES; attempt += 1) {
+          const outcome = await db.transaction(async (trx) => {
+            const preRead = await preReadShowtimeAuditorium(trx, id, scopedCinemaId);
+            if (!preRead) throw showtimeNotFound();
 
-          const existing = await existingQuery.first(SHOWTIME_COLUMNS);
-          if (!existing) throw showtimeNotFound();
-          if (existing.status !== 'draft') throw showtimeNotEditable();
+            const auditoriumIdsToLock = uniqueSortedIds([preRead.auditorium_id, patch.auditoriumId]);
+            const lockedAuditoriums = await lockAuditoriumsInOrder(trx, auditoriumIdsToLock);
 
-          const targetAuditoriumId = patch.auditoriumId ?? existing.auditorium_id;
-          const targetMovieId = patch.movieId ?? existing.movie_id;
-          const targetStartsAt = patch.startsAt ?? existing.starts_at;
+            const existing = await lockShowtimeRow(trx, id, scopedCinemaId, SHOWTIME_COLUMNS);
+            if (!existing) throw showtimeNotFound();
 
-          const auditorium = await loadValidatedAuditorium(trx, {
-            auditoriumId: targetAuditoriumId,
-            cinemaId: patch.cinemaId,
-            scopedCinemaId,
+            // Dữ liệu đọc trước đã cũ (một transaction khác vừa chuyển phòng chiếu): kết thúc giao dịch để thử lại.
+            if (!lockedAuditoriums.has(existing.auditorium_id)) {
+              return { retry: true };
+            }
+
+            if (existing.status !== 'draft') throw showtimeNotEditable();
+
+            const targetAuditoriumId = patch.auditoriumId ?? existing.auditorium_id;
+            const targetMovieId = patch.movieId ?? existing.movie_id;
+            const targetStartsAt = patch.startsAt ?? existing.starts_at;
+
+            const auditorium = validateAuditoriumRow(lockedAuditoriums.get(targetAuditoriumId), {
+              cinemaId: patch.cinemaId,
+              scopedCinemaId,
+            });
+            const movie = await loadValidatedMovie(trx, targetMovieId);
+
+            const resolvedFormat = patch.format ?? (patch.auditoriumId ? auditorium.format : existing.format);
+            if (resolvedFormat !== auditorium.format) {
+              throw formatMismatch();
+            }
+
+            const startDate = new Date(targetStartsAt);
+            const endDate = computeShowtimeEndsAt(startDate, movie.duration_minutes, cleaningMinutes);
+
+            await assertNoScheduleOverlap(trx, {
+              auditoriumId: auditorium.id,
+              startsAt: startDate,
+              endsAt: endDate,
+              excludeShowtimeId: existing.id,
+            });
+
+            const [row] = await trx('showtimes')
+              .where({ id: existing.id })
+              .update({
+                movie_id: movie.id,
+                auditorium_id: auditorium.id,
+                cinema_id: auditorium.cinema_id,
+                starts_at: startDate,
+                ends_at: endDate,
+                format: resolvedFormat,
+              })
+              .returning(SHOWTIME_COLUMNS);
+
+            return { retry: false, row };
           });
-          const movie = await loadValidatedMovie(trx, targetMovieId);
 
-          const resolvedFormat = patch.format ?? (patch.auditoriumId ? auditorium.format : existing.format);
-          if (resolvedFormat !== auditorium.format) {
-            throw formatMismatch();
+          if (!outcome.retry) {
+            return toShowtimeDto(outcome.row);
           }
+        }
 
-          const startDate = new Date(targetStartsAt);
-          const endDate = computeShowtimeEndsAt(startDate, movie.duration_minutes, cleaningMinutes);
-
-          await assertNoScheduleOverlap(trx, {
-            auditoriumId: auditorium.id,
-            startsAt: startDate,
-            endsAt: endDate,
-            excludeShowtimeId: existing.id,
-          });
-
-          const [row] = await trx('showtimes')
-            .where({ id: existing.id })
-            .update({
-              movie_id: movie.id,
-              auditorium_id: auditorium.id,
-              cinema_id: auditorium.cinema_id,
-              starts_at: startDate,
-              ends_at: endDate,
-              format: resolvedFormat,
-            })
-            .returning(SHOWTIME_COLUMNS);
-
-          return row;
-        });
-
-        return toShowtimeDto(updated);
+        throw concurrentModification();
       } catch (err) {
         if (isShowtimeOverlapError(err)) throw showtimeConflict();
         throw err;
       }
     },
 
-    /** Xóa suất chiếu đang ở trạng thái `draft`. */
+    /**
+     * Xóa suất chiếu đang ở trạng thái `draft`.
+     * Tuân thủ thứ tự khóa `auditoriums (id ASC) -> showtimes (id ASC)` và thử lại tối đa 3 lần khi stale-read.
+     */
     async remove(id, { scopedCinemaId } = {}) {
       try {
-        await db.transaction(async (trx) => {
-          const existingQuery = trx('showtimes').where({ id }).forUpdate();
-          if (scopedCinemaId) {
-            existingQuery.andWhere({ cinema_id: scopedCinemaId });
+        for (let attempt = 1; attempt <= MAX_CONCURRENT_RETRIES; attempt += 1) {
+          const outcome = await db.transaction(async (trx) => {
+            const preRead = await preReadShowtimeAuditorium(trx, id, scopedCinemaId);
+            if (!preRead) throw showtimeNotFound();
+
+            const lockedAuditoriums = await lockAuditoriumsInOrder(trx, [preRead.auditorium_id]);
+            const existing = await lockShowtimeRow(trx, id, scopedCinemaId, ['id', 'auditorium_id', 'status']);
+            if (!existing) throw showtimeNotFound();
+
+            if (!lockedAuditoriums.has(existing.auditorium_id)) {
+              return { retry: true };
+            }
+
+            if (existing.status !== 'draft') throw showtimeNotDeletable();
+
+            await trx('showtimes').where({ id: existing.id }).del();
+            return { retry: false };
+          });
+
+          if (!outcome.retry) {
+            return;
           }
+        }
 
-          const existing = await existingQuery.first('id', 'status');
-          if (!existing) throw showtimeNotFound();
-          if (existing.status !== 'draft') throw showtimeNotDeletable();
-
-          await trx('showtimes').where({ id: existing.id }).del();
-        });
+        throw concurrentModification();
       } catch (err) {
         if (err?.code === PG_FOREIGN_KEY_VIOLATION) throw showtimeInUse();
         throw err;
