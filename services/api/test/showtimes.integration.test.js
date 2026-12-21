@@ -44,6 +44,19 @@ async function getBackendPid(trx) {
   return result.rows[0].pid;
 }
 
+/**
+ * Supertest chỉ thực sự gửi HTTP request khi `.end()` / `.then()` được gọi.
+ * Bọc thành Promise thật để request chạy ngay khi gọi, phục vụ kiểm thử cạnh tranh khóa.
+ */
+function startRequest(supertestReq) {
+  return new Promise((resolve, reject) => {
+    supertestReq.end((err, res) => {
+      if (err) reject(err);
+      else resolve(res);
+    });
+  });
+}
+
 describe.skipIf(!DB_URL)('Showtimes API & kiểm tra trùng giờ phòng chiếu (PostgreSQL 17)', () => {
   let db;
   let auxDb;
@@ -321,9 +334,9 @@ describe.skipIf(!DB_URL)('Showtimes API & kiểm tra trùng giờ phòng chiếu
             await trx('auditoriums').where({ id: tempAudA.id }).forUpdate().first();
 
             // Khởi chạy PATCH trong lúc DELETE auditorium đang giữ khóa phòng A
-            patchPromise = request(app)
-              .patch(`/api/v1/showtimes/${created.body.data.id}`)
-              .send({ auditoriumId: fixtures.aud2d.id });
+            patchPromise = startRequest(
+              request(app).patch(`/api/v1/showtimes/${created.body.data.id}`).send({ auditoriumId: fixtures.aud2d.id }),
+            );
 
             await waitUntilBlockedBy(db, blockerPid, { minBlocked: 1 });
 
@@ -370,9 +383,9 @@ describe.skipIf(!DB_URL)('Showtimes API & kiểm tra trùng giờ phòng chiếu
             await gateTrx('auditoriums').where({ id: dstAud.id }).forUpdate().first();
 
             // PATCH khóa srcAud thành công, sau đó bị chặn ở dstAud do gateTrx đang giữ
-            patchPromise = request(app)
-              .patch(`/api/v1/showtimes/${created.body.data.id}`)
-              .send({ auditoriumId: dstAud.id });
+            patchPromise = startRequest(
+              request(app).patch(`/api/v1/showtimes/${created.body.data.id}`).send({ auditoriumId: dstAud.id }),
+            );
 
             await waitUntilBlockedBy(db, gatePid, { minBlocked: 1 });
 
@@ -421,12 +434,12 @@ describe.skipIf(!DB_URL)('Showtimes API & kiểm tra trùng giờ phòng chiếu
             const allSorted = [tempAudA.id, tempAudB.id, tempAudC.id].sort();
             await gateTrx('auditoriums').whereIn('id', allSorted).orderBy('id', 'asc').forUpdate().select('id');
 
-            patchBPromise = request(app)
-              .patch(`/api/v1/showtimes/${created.body.data.id}`)
-              .send({ auditoriumId: tempAudB.id });
-            patchCPromise = request(app)
-              .patch(`/api/v1/showtimes/${created.body.data.id}`)
-              .send({ auditoriumId: tempAudC.id });
+            patchBPromise = startRequest(
+              request(app).patch(`/api/v1/showtimes/${created.body.data.id}`).send({ auditoriumId: tempAudB.id }),
+            );
+            patchCPromise = startRequest(
+              request(app).patch(`/api/v1/showtimes/${created.body.data.id}`).send({ auditoriumId: tempAudC.id }),
+            );
 
             await waitUntilBlockedBy(db, gatePid, { minBlocked: 2 });
           } finally {
@@ -478,12 +491,12 @@ describe.skipIf(!DB_URL)('Showtimes API & kiểm tra trùng giờ phòng chiếu
             const [minId] = [tempAudA.id, tempAudB.id].sort();
             await gateTrx('auditoriums').where({ id: minId }).forUpdate().first();
 
-            swap1Promise = request(app)
-              .patch(`/api/v1/showtimes/${s1.body.data.id}`)
-              .send({ auditoriumId: tempAudB.id });
-            swap2Promise = request(app)
-              .patch(`/api/v1/showtimes/${s2.body.data.id}`)
-              .send({ auditoriumId: tempAudA.id });
+            swap1Promise = startRequest(
+              request(app).patch(`/api/v1/showtimes/${s1.body.data.id}`).send({ auditoriumId: tempAudB.id }),
+            );
+            swap2Promise = startRequest(
+              request(app).patch(`/api/v1/showtimes/${s2.body.data.id}`).send({ auditoriumId: tempAudA.id }),
+            );
 
             await waitUntilBlockedBy(db, gatePid, { minBlocked: 2 });
           } finally {
@@ -523,10 +536,12 @@ describe.skipIf(!DB_URL)('Showtimes API & kiểm tra trùng giờ phòng chiếu
             const gatePid = await getBackendPid(gateTrx);
             await gateTrx('auditoriums').where({ id: tempAudA.id }).forUpdate().first();
 
-            deletePromise = request(app).delete(`/api/v1/showtimes/${created.body.data.id}`);
-            patchPromise = request(app)
-              .patch(`/api/v1/showtimes/${created.body.data.id}`)
-              .send({ startsAt: '2026-12-29T12:00:00Z' });
+            deletePromise = startRequest(request(app).delete(`/api/v1/showtimes/${created.body.data.id}`));
+            patchPromise = startRequest(
+              request(app)
+                .patch(`/api/v1/showtimes/${created.body.data.id}`)
+                .send({ startsAt: '2026-12-29T12:00:00Z' }),
+            );
 
             await waitUntilBlockedBy(db, gatePid, { minBlocked: 2 });
           } finally {
