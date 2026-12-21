@@ -1,8 +1,11 @@
 import { Router } from 'express';
 import {
   createShowtimeBodySchema,
+  listBookingsForShowtimeQuerySchema,
+  listShowtimeBookingsQuerySchema,
   listShowtimesQuerySchema,
   showtimeIdParamsSchema,
+  transitionShowtimeStatusBodySchema,
   updateShowtimeBodySchema,
 } from '@cinema/shared-schemas/showtimes';
 import { HttpError } from '../../http/errors.js';
@@ -57,6 +60,27 @@ export function createShowtimesRouter({ showtimeService, writeGuard }) {
     res.json(result);
   });
 
+  // Đặt trước `/:id` để `/bookings` không bị khớp nhầm thành tham số UUID `:id`.
+  router.get('/bookings', ...writeGuards, validateQuery(listShowtimeBookingsQuerySchema), async (req, res) => {
+    const result = await showtimeService.listBookings(req.validatedQuery, resolveScope(req));
+    res.json(result);
+  });
+
+  router.get(
+    '/:id/bookings',
+    ...writeGuards,
+    validateParams(showtimeIdParamsSchema),
+    validateQuery(listBookingsForShowtimeQuerySchema),
+    async (req, res) => {
+      const result = await showtimeService.listBookingsByShowtime(
+        req.validatedParams.id,
+        req.validatedQuery,
+        resolveScope(req),
+      );
+      res.json(result);
+    },
+  );
+
   router.get('/:id', validateParams(showtimeIdParamsSchema), async (req, res) => {
     const showtime = await showtimeService.getById(req.validatedParams.id, resolveScope(req));
     res.json({ data: showtime });
@@ -66,6 +90,17 @@ export function createShowtimesRouter({ showtimeService, writeGuard }) {
     const showtime = await showtimeService.create(req.body, resolveScope(req));
     res.status(201).json({ data: showtime });
   });
+
+  router.patch(
+    '/:id/status',
+    ...writeGuards,
+    validateParams(showtimeIdParamsSchema),
+    validateBody(transitionShowtimeStatusBodySchema),
+    async (req, res) => {
+      const showtime = await showtimeService.transitionStatus(req.validatedParams.id, req.body, resolveScope(req));
+      res.json({ data: showtime });
+    },
+  );
 
   router.patch(
     '/:id',
