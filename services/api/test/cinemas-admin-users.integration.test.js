@@ -111,4 +111,76 @@ describe.skipIf(!DB_URL)('Issue #12 — Cinemas & Admin Users Integration Tests 
     expect(fkErr?.code).toBe('23503');
     expect(fkErr?.constraint).toBe('fk_auditoriums_cinema_id');
   });
+
+  it('lọc và sắp xếp GET /api/v1/cinemas, cập nhật PATCH /api/v1/cinemas/:id (200/409/404) và lọc/cập nhật Admin Users trên PostgreSQL 17', async () => {
+    const created = await request(app).post('/api/v1/cinemas').send({
+      name: 'CinemaVN Đà Nẵng Center',
+      slug: 'cinemavn-da-nang-center',
+      address: '10 Bạch Đằng, Hải Châu, Đà Nẵng',
+      city: 'Đà Nẵng',
+      isActive: false,
+    });
+    expect(created.status).toBe(201);
+    const createdId = created.body.data.id;
+
+    // Lọc GET /api/v1/cinemas theo city, isActive, q, sort
+    const filteredCinemas = await request(app).get(
+      `/api/v1/cinemas?city=${encodeURIComponent('Đà Nẵng')}&isActive=false&q=${encodeURIComponent('Bạch Đằng')}&sort=name`,
+    );
+    expect(filteredCinemas.status).toBe(200);
+    expect(filteredCinemas.body.data.some((c) => c.id === createdId)).toBe(true);
+
+    // PATCH /api/v1/cinemas/:id thành công (200)
+    const patchedCinema = await request(app)
+      .patch(`/api/v1/cinemas/${createdId}`)
+      .send({ name: 'CinemaVN Đà Nẵng Mới', isActive: true });
+    expect(patchedCinema.status).toBe(200);
+    expect(patchedCinema.body.data.name).toBe('CinemaVN Đà Nẵng Mới');
+    expect(patchedCinema.body.data.isActive).toBe(true);
+
+    // PATCH trùng slug -> 409 CINEMA_SLUG_CONFLICT
+    const existingOther = await db('cinemas').whereNot({ id: createdId }).first();
+    const conflictPatch = await request(app).patch(`/api/v1/cinemas/${createdId}`).send({ slug: existingOther.slug });
+    expect(conflictPatch.status).toBe(409);
+    expect(conflictPatch.body.error.code).toBe('CINEMA_SLUG_CONFLICT');
+
+    // PATCH UUID không tồn tại -> 404 CINEMA_NOT_FOUND
+    const missingPatch = await request(app)
+      .patch('/api/v1/cinemas/00000000-0000-4000-8000-000000000099')
+      .send({ name: 'Không tồn tại' });
+    expect(missingPatch.status).toBe(404);
+    expect(missingPatch.body.error.code).toBe('CINEMA_NOT_FOUND');
+
+    // Lọc GET /api/v1/admin/users theo role, emailVerified, q, sort
+    const managersRes = await request(app).get('/api/v1/admin/users?role=manager&emailVerified=true&sort=email');
+    expect(managersRes.status).toBe(200);
+    expect(managersRes.body.data.length).toBeGreaterThan(0);
+    for (const u of managersRes.body.data) {
+      expect(u.role).toBe('manager');
+      expect(u.emailVerified).toBe(true);
+    }
+
+    // PATCH /api/v1/admin/users/:id thành công và 404 CINEMA_NOT_FOUND
+    const customer = await db('users').where({ role: 'customer' }).first();
+    const okUserPatch = await request(app).patch(`/api/v1/admin/users/${customer.id}`).send({
+      fullName: 'Khách Hàng Cập Nhật',
+      phone: '0909888777',
+      role: 'staff',
+      cinemaId: createdId,
+    });
+    expect(okUserPatch.status).toBe(200);
+    expect(okUserPatch.body.data).toMatchObject({
+      id: customer.id,
+      fullName: 'Khách Hàng Cập Nhật',
+      phone: '0909888777',
+      role: 'staff',
+      cinemaId: createdId,
+    });
+
+    const badCinemaUserPatch = await request(app).patch(`/api/v1/admin/users/${customer.id}`).send({
+      cinemaId: '00000000-0000-4000-8000-000000000099',
+    });
+    expect(badCinemaUserPatch.status).toBe(404);
+    expect(badCinemaUserPatch.body.error.code).toBe('CINEMA_NOT_FOUND');
+  });
 });

@@ -1,8 +1,18 @@
 import request from 'supertest';
 import { describe, expect, it, vi } from 'vitest';
-import { AdminUserListResponseSchema, CinemaListResponseSchema, ErrorResponseSchema } from '@cinema/shared-schemas';
+import {
+  AdminUserListResponseSchema,
+  AdminUserSingleResponseSchema,
+  CinemaListResponseSchema,
+  ErrorResponseSchema,
+  UpdateAdminUserBodySchema,
+} from '@cinema/shared-schemas';
 import { createApp } from '../src/app.js';
+import { createRoleGuard } from '../src/http/auth-guard.js';
 import { HttpError } from '../src/http/errors.js';
+import { resolveSort } from '../src/http/pagination.js';
+import { createAdminUsersService } from '../src/modules/admin-users/admin-users.service.js';
+import { createCinemasService } from '../src/modules/cinemas/cinemas.service.js';
 
 const ADMIN_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const USER_ID = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
@@ -230,11 +240,16 @@ describe('Issue #12 — API CRUD Cụm rạp và Quản lý người dùng (Supe
     expect(cinemasService.create).toHaveBeenCalledWith({ ...payloadWithoutIsActive, isActive: true });
   });
 
-  it('DELETE /api/v1/cinemas/:id xóa thành công 204', async () => {
+  it('DELETE /api/v1/cinemas/:id xóa thành công 204 và trả 422 khi UUID không hợp lệ', async () => {
     const cinemasService = {
       remove: vi.fn().mockResolvedValue(undefined),
     };
     const app = createApp({ cinemasService, requireAdmin: makeAuthGuard('admin') });
+
+    const invalid = await request(app).delete('/api/v1/cinemas/not-a-uuid');
+    expect(invalid.status).toBe(422);
+    expect(invalid.body.error.code).toBe('VALIDATION_ERROR');
+    expect(cinemasService.remove).not.toHaveBeenCalled();
 
     const res = await request(app).delete(`/api/v1/cinemas/${CINEMA_ID}`);
     expect(res.status).toBe(204);
@@ -258,5 +273,137 @@ describe('Issue #12 — API CRUD Cụm rạp và Quản lý người dùng (Supe
     const missing = await request(app).get(`/api/v1/admin/users/${USER_ID}`);
     expect(missing.status).toBe(404);
     expect(missing.body.error.code).toBe('USER_NOT_FOUND');
+  });
+
+  it('UpdateAdminUserBodySchema dùng chung phoneSchema/fullNameSchema: nhận SĐT VN hợp lệ và null, chặn "--------"', () => {
+    expect(UpdateAdminUserBodySchema.safeParse({ phone: '0901234567' }).success).toBe(true);
+    expect(UpdateAdminUserBodySchema.safeParse({ phone: '+84901234567' }).success).toBe(true);
+    expect(UpdateAdminUserBodySchema.safeParse({ phone: null }).success).toBe(true);
+    expect(UpdateAdminUserBodySchema.safeParse({ phone: '--------' }).success).toBe(false);
+  });
+
+  it('PATCH /api/v1/admin/users/:id cập nhật thành công (200) và trả 404 CINEMA_NOT_FOUND khi cụm rạp không tồn tại', async () => {
+    const updatedUser = {
+      ...sampleUser,
+      fullName: 'Trần Văn B',
+      phone: '0912345678',
+      role: 'manager',
+      cinemaId: CINEMA_ID,
+    };
+    const adminUsersService = {
+      update: vi
+        .fn()
+        .mockResolvedValueOnce(updatedUser)
+        .mockRejectedValueOnce(new HttpError(404, 'CINEMA_NOT_FOUND', 'Cụm rạp được gán không tồn tại')),
+    };
+    const app = createApp({
+      adminUsersService,
+      requireAdmin: [
+        (req, _res, next) => {
+          req.auth = { userId: ADMIN_ID, role: 'admin', cinemaId: null };
+          next();
+        },
+        createRoleGuard(['admin']),
+      ],
+    });
+
+    const okRes = await request(app).patch(`/api/v1/admin/users/${USER_ID}`).send({
+      fullName: 'Trần Văn B',
+      phone: '0912345678',
+      role: 'manager',
+      cinemaId: CINEMA_ID,
+    });
+    expect(okRes.status).toBe(200);
+    expect(() => AdminUserSingleResponseSchema.parse(okRes.body)).not.toThrow();
+    expect(adminUsersService.update).toHaveBeenNthCalledWith(
+      1,
+      USER_ID,
+      { fullName: 'Trần Văn B', phone: '0912345678', role: 'manager', cinemaId: CINEMA_ID },
+      { actorId: ADMIN_ID },
+    );
+
+    const notFoundRes = await request(app).patch(`/api/v1/admin/users/${USER_ID}`).send({
+      cinemaId: CINEMA_ID,
+    });
+    expect(notFoundRes.status).toBe(404);
+    expect(notFoundRes.body.error.code).toBe('CINEMA_NOT_FOUND');
+  });
+
+  it('createRoleGuard mặc định chặn 401 (thiếu principal), 403 (sai role) và cho qua admin cho cả req.auth lẫn req.user', () => {
+    const guard = createRoleGuard(['admin']);
+    const runGuard = (req) => {
+      let captured;
+      guard(req, {}, (err) => {
+        captured = err ?? 'NEXT_OK';
+      });
+      return captured;
+    };
+
+    const missing = runGuard({});
+    expect(missing).toBeInstanceOf(HttpError);
+    expect(missing.status).toBe(401);
+    expect(missing.code).toBe('UNAUTHORIZED');
+
+    const forbiddenAuth = runGuard({ auth: { userId: USER_ID, role: 'customer', cinemaId: null } });
+    expect(forbiddenAuth).toBeInstanceOf(HttpError);
+    expect(forbiddenAuth.status).toBe(403);
+    expect(forbiddenAuth.code).toBe('FORBIDDEN');
+
+    const forbiddenUser = runGuard({ user: { id: USER_ID, role: 'staff' } });
+    expect(forbiddenUser).toBeInstanceOf(HttpError);
+    expect(forbiddenUser.status).toBe(403);
+
+    expect(runGuard({ auth: { userId: ADMIN_ID, role: 'admin', cinemaId: null } })).toBe('NEXT_OK');
+    expect(runGuard({ user: { id: ADMIN_ID, role: 'admin' } })).toBe('NEXT_OK');
+  });
+
+  it('resolveSort chặn prototype keys (toString, constructor) bằng 422 VALIDATION_ERROR', () => {
+    const map = { name: 'name', createdAt: 'created_at' };
+    const fallback = { column: 'created_at', direction: 'desc' };
+
+    for (const badSort of ['toString', '-toString', 'constructor', '__proto__']) {
+      expect(() => resolveSort(badSort, map, fallback)).toThrow(HttpError);
+      try {
+        resolveSort(badSort, map, fallback);
+      } catch (err) {
+        expect(err.status).toBe(422);
+        expect(err.code).toBe('VALIDATION_ERROR');
+      }
+    }
+  });
+
+  it('cinemasService.update từ chối payload rỗng với 422 và adminUsersService.update trả 404 khi bản ghi bị xóa giữa chừng', async () => {
+    const fakeDb = vi.fn();
+    const cinemasService = createCinemasService({ db: fakeDb });
+    await expect(cinemasService.update(CINEMA_ID, {})).rejects.toMatchObject({
+      status: 422,
+      code: 'VALIDATION_ERROR',
+    });
+    expect(fakeDb).not.toHaveBeenCalled();
+
+    const firstRow = {
+      id: USER_ID,
+      email: 'customer@cinemavn.vn',
+      full_name: 'Nguyễn Văn A',
+      phone: null,
+      role: 'customer',
+      cinema_id: null,
+      email_verified_at: null,
+      created_at: '2026-12-20T10:00:00.000Z',
+    };
+    const dbMock = vi.fn(() => ({
+      select: vi.fn().mockReturnThis(),
+      where: vi.fn().mockReturnThis(),
+      first: vi.fn().mockResolvedValue(firstRow),
+      update: vi.fn().mockReturnThis(),
+      returning: vi.fn().mockResolvedValue([]),
+    }));
+    dbMock.fn = { now: vi.fn(() => 'NOW()') };
+
+    const adminUsersService = createAdminUsersService({ db: dbMock });
+    await expect(adminUsersService.update(USER_ID, { fullName: 'Tên Mới' })).rejects.toMatchObject({
+      status: 404,
+      code: 'USER_NOT_FOUND',
+    });
   });
 });
