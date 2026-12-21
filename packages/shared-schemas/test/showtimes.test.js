@@ -2,12 +2,17 @@ import { describe, expect, it } from 'vitest';
 import {
   OpenAPIRegistry,
   OpenApiGeneratorV31,
+  ShowtimeBookingDtoSchema,
+  ShowtimeBookingListResponseSchema,
   ShowtimeDetailResponseSchema,
   ShowtimeDtoSchema,
   ShowtimeListResponseSchema,
   createShowtimeBodySchema,
+  listBookingsForShowtimeQuerySchema,
+  listShowtimeBookingsQuerySchema,
   listShowtimesQuerySchema,
   showtimeIdParamsSchema,
+  transitionShowtimeStatusBodySchema,
   updateShowtimeBodySchema,
 } from '../src/index.js';
 
@@ -133,10 +138,95 @@ describe('@cinema/shared-schemas showtimes', () => {
 
     const registry = new OpenAPIRegistry();
     registry.register('Showtime', ShowtimeDtoSchema);
+    registry.register('ShowtimeBooking', ShowtimeBookingDtoSchema);
     const doc = new OpenApiGeneratorV31(registry.definitions).generateDocument({
       openapi: '3.1.0',
       info: { title: 'Test', version: '0.1.0' },
     });
     expect(doc.components?.schemas).toHaveProperty('Showtime');
+    expect(doc.components?.schemas).toHaveProperty('ShowtimeBooking');
+  });
+
+  it('transitionShowtimeStatusBodySchema chỉ nhận trạng thái hợp lệ và loại trường lạ', () => {
+    expect(
+      transitionShowtimeStatusBodySchema.parse({
+        status: 'on_sale',
+        extraField: 'ignored',
+      }),
+    ).toEqual({ status: 'on_sale' });
+
+    expect(transitionShowtimeStatusBodySchema.safeParse({ status: 'paused' }).success).toBe(false);
+    expect(transitionShowtimeStatusBodySchema.safeParse({}).success).toBe(false);
+  });
+
+  it('listShowtimeBookingsQuerySchema và listBookingsForShowtimeQuerySchema kiểm chứng bộ lọc và whitelist sắp xếp', () => {
+    expect(listBookingsForShowtimeQuerySchema.parse({})).toEqual({
+      page: 1,
+      pageSize: 20,
+      sortBy: 'createdAt',
+      sortDir: 'desc',
+    });
+
+    expect(
+      listShowtimeBookingsQuerySchema.parse({
+        cinemaId: CINEMA_ID,
+        showtimeId: SHOWTIME_ID,
+        movieId: MOVIE_ID,
+        status: 'confirmed',
+        bookingCode: '  CNM-2026  ',
+        from: '2026-12-20T00:00:00Z',
+        to: '2026-12-22T23:59:59Z',
+        sortBy: 'totalAmountVnd',
+        sortDir: 'asc',
+      }),
+    ).toMatchObject({
+      cinemaId: CINEMA_ID,
+      showtimeId: SHOWTIME_ID,
+      movieId: MOVIE_ID,
+      status: 'confirmed',
+      bookingCode: 'CNM-2026',
+      sortBy: 'totalAmountVnd',
+      sortDir: 'asc',
+    });
+
+    expect(listShowtimeBookingsQuerySchema.safeParse({ pageSize: 101 }).success).toBe(false);
+    expect(listShowtimeBookingsQuerySchema.safeParse({ sortBy: 'customer_email' }).success).toBe(false);
+    expect(
+      listShowtimeBookingsQuerySchema.safeParse({
+        from: '2026-12-23T00:00:00Z',
+        to: '2026-12-22T00:00:00Z',
+      }).success,
+    ).toBe(false);
+
+    const bookingDto = {
+      id: '550e8400-e29b-41d4-a716-446655440099',
+      bookingCode: 'CNM-20261222-ABCD',
+      showtimeId: SHOWTIME_ID,
+      cinemaId: CINEMA_ID,
+      auditoriumId: AUDITORIUM_ID,
+      auditoriumName: 'Phòng 1 - 2D',
+      movieId: MOVIE_ID,
+      movieTitle: 'Đất Rừng Phương Nam',
+      showtimeStartsAt: '2026-12-22T12:00:00.000Z',
+      showtimeStatus: 'on_sale',
+      userId: null,
+      customerName: 'Nguyễn Văn An',
+      customerEmail: 'an@example.com',
+      customerPhone: '0901234567',
+      totalAmountVnd: 190000,
+      status: 'confirmed',
+      seatCount: 2,
+      seats: ['A1', 'A2'],
+      checkedInAt: null,
+      createdAt: '2026-12-21T10:00:00.000Z',
+      updatedAt: '2026-12-21T10:00:00.000Z',
+    };
+
+    expect(
+      ShowtimeBookingListResponseSchema.parse({
+        data: [bookingDto],
+        meta: { page: 1, pageSize: 20, total: 1, totalPages: 1 },
+      }).data,
+    ).toHaveLength(1);
   });
 });
