@@ -13,6 +13,17 @@ export {
   verifyEmailBodySchema,
 } from './auth.js';
 export { URL_MAX_LENGTH, emailVerificationBodySchema, httpUrlSchema } from './notification.js';
+export {
+  BOOKING_CODE_REGEX,
+  PAYMENT_OUTCOMES,
+  PAYMENT_STATUSES,
+  bookingCodeSchema,
+  confirmPaymentBodySchema,
+  createPaymentSessionBodySchema,
+  listPaymentsQuerySchema,
+  paymentIdParamSchema,
+  refundPaymentBodySchema,
+} from './payment.js';
 export { OpenAPIRegistry, OpenApiGeneratorV31 } from './openapi.js';
 export {
   ErrorDetailSchema,

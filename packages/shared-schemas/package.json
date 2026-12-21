@@ -9,6 +9,7 @@
     "./env": "./src/env.js",
     "./auth": "./src/auth.js",
     "./notification": "./src/notification.js",
+    "./payment": "./src/payment.js",
     "./openapi": "./src/openapi.js",
     "./common": "./src/common.js"
   },
