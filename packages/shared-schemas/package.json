@@ -11,7 +11,8 @@
     "./notification": "./src/notification.js",
     "./payment": "./src/payment.js",
     "./openapi": "./src/openapi.js",
-    "./common": "./src/common.js"
+    "./common": "./src/common.js",
+    "./auditorium": "./src/auditorium.js"
   },
   "scripts": {
     "test": "vitest run"
