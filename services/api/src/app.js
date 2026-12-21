@@ -15,9 +15,18 @@ import { generateOpenApiDocument } from './openapi/document.js';
  * @param {object} [options]
  * @param {import('pino').Logger} [options.logger]
  * @param {ReturnType<import('./modules/auth/auth.service.js').createAuthService>} [options.authService]
+ * @param {boolean} [options.refreshCookieSecure] Cờ `Secure` của cookie refresh token (mặc định true)
  * @param {ReturnType<import('./modules/showtimes/showtime.service.js').createShowtimeService>} [options.showtimeService]
+ * @param {import('express').RequestHandler | import('express').RequestHandler[]} [options.showtimeWriteGuard]
+ *   Middleware xác thực/phân quyền tiêm vào các write routes của `/api/v1/showtimes` (bỏ trống sẽ fail-closed 401/403).
  */
-export function createApp({ logger = createLogger({ service: SERVICE_NAME }), authService, showtimeService } = {}) {
+export function createApp({
+  logger = createLogger({ service: SERVICE_NAME }),
+  authService,
+  refreshCookieSecure = true,
+  showtimeService,
+  showtimeWriteGuard,
+} = {}) {
   const app = express();
   const openApiDocument = generateOpenApiDocument();
 
@@ -38,11 +47,11 @@ export function createApp({ logger = createLogger({ service: SERVICE_NAME }), au
   );
 
   if (authService) {
-    app.use('/api/v1/auth', createAuthRouter({ authService }));
+    app.use('/api/v1/auth', createAuthRouter({ authService, refreshCookieSecure }));
   }
 
   if (showtimeService) {
-    app.use('/api/v1/showtimes', createShowtimesRouter({ showtimeService }));
+    app.use('/api/v1/showtimes', createShowtimesRouter({ showtimeService, writeGuard: showtimeWriteGuard }));
   }
 
   app.use(notFoundHandler);

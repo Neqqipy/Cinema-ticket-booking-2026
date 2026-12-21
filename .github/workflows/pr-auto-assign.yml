@@ -25,8 +25,8 @@ jobs:
             const REVIEW_PAIRS = {
               Acrylite: 'Tac-sudo',
               'Tac-sudo': 'Acrylite',
-              vyntien: 'Neqqipy',
-              Neqqipy: 'vyntien',
+              Tienshatescodesing: 'Neqqipy',
+              Neqqipy: 'Tienshatescodesing',
             };
             const pr = context.payload.pull_request;
             const { owner, repo } = context.repo;

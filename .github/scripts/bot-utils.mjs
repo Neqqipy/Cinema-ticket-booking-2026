@@ -19,9 +19,10 @@ export const MEMBER_LOGINS = new Map([
   ['acrylite', 'Acrylite'],
   ['ngọc', 'Acrylite'],
   ['tv1', 'Acrylite'],
-  ['vyntien', 'vyntien'],
-  ['tiến', 'vyntien'],
-  ['tv2', 'vyntien'],
+  ['tienshatescodesing', 'Tienshatescodesing'],
+  ['vyntien', 'Tienshatescodesing'],
+  ['tiến', 'Tienshatescodesing'],
+  ['tv2', 'Tienshatescodesing'],
   ['tac-sudo', 'Tac-sudo'],
   ['túc', 'Tac-sudo'],
   ['tv3', 'Tac-sudo'],
@@ -32,7 +33,7 @@ export const MEMBER_LOGINS = new Map([
 
 export const LOGIN_DISPLAY = new Map([
   ['Acrylite', 'Ngọc (TV1)'],
-  ['vyntien', 'Tiến (TV2)'],
+  ['Tienshatescodesing', 'Tiến (TV2)'],
   ['Tac-sudo', 'Túc (TV3)'],
   ['Neqqipy', 'Hưng (TV4)'],
 ]);
