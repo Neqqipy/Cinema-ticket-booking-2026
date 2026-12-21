@@ -47,6 +47,12 @@ const setRefreshCookie = {
     schema: { type: 'string' },
   },
 };
+const clearRefreshCookie = {
+  'Set-Cookie': {
+    description: `Xóa cookie: \`${REFRESH_COOKIE_NAME}=; Path=${REFRESH_COOKIE_PATH}; Expires=Thu, 01 Jan 1970 00:00:00 GMT; HttpOnly; Secure; SameSite=Strict\``,
+    schema: { type: 'string' },
+  },
+};
 const refreshCookieParam = {
   cookies: z.object({
     [REFRESH_COOKIE_NAME]: z.string().optional().openapi({ description: 'Refresh token do server đặt khi đăng nhập' }),
@@ -116,7 +122,10 @@ openApiRegistry.registerPath({
   request: refreshCookieParam,
   responses: {
     200: { description: 'Cặp token mới', headers: setRefreshCookie, content: json(AuthSessionResponseSchema) },
-    401: error('Thiếu, sai, hết hạn (`REFRESH_TOKEN_INVALID`) hoặc bị dùng lại (`REFRESH_TOKEN_REUSED`)'),
+    401: {
+      ...error('Thiếu, sai, hết hạn (`REFRESH_TOKEN_INVALID`) hoặc bị dùng lại (`REFRESH_TOKEN_REUSED`)'),
+      headers: clearRefreshCookie,
+    },
   },
 });
 
@@ -130,7 +139,7 @@ openApiRegistry.registerPath({
   description: 'Thu hồi cả họ token của phiên hiện tại và xóa cookie. Luôn trả 204, kể cả khi không có cookie.',
   request: refreshCookieParam,
   responses: {
-    204: { description: 'Đã đăng xuất' },
+    204: { description: 'Đã đăng xuất', headers: clearRefreshCookie },
     400: error('Body gửi kèm không phải JSON hợp lệ (`INVALID_JSON`)'),
   },
 });
