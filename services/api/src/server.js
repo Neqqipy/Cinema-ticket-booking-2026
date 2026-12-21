@@ -10,6 +10,8 @@ import { createAdminUsersService } from './modules/admin-users/admin-users.servi
 import { createAuditoriumsService } from './modules/auditoriums/auditoriums.service.js';
 import { createAuthService } from './modules/auth/auth.service.js';
 import { createAccessTokenService } from './modules/auth/tokens.js';
+import { createGenresService } from './modules/catalog/genres.service.js';
+import { createMoviesService } from './modules/catalog/movies.service.js';
 import { createCinemasService } from './modules/cinemas/cinemas.service.js';
 import { createConcessionsService } from './modules/pricing/concessions.service.js';
 import { createPricingRulesService } from './modules/pricing/pricing-rules.service.js';
@@ -47,6 +49,8 @@ const authService = createAuthService({
 const auditoriumsService = createAuditoriumsService({ db });
 const cinemasService = createCinemasService({ db });
 const adminUsersService = createAdminUsersService({ db });
+const genresService = createGenresService({ db });
+const moviesService = createMoviesService({ db });
 const pricingRulesService = createPricingRulesService({ db });
 const concessionsService = createConcessionsService({ db });
 const showtimeService = createShowtimeService({
@@ -64,6 +68,8 @@ const server = createApp({
   auditoriumsService,
   cinemasService,
   adminUsersService,
+  genresService,
+  moviesService,
   pricingRulesService,
   concessionsService,
   requireAdmin,
