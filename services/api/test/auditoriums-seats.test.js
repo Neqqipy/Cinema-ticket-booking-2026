@@ -7,13 +7,17 @@ import {
   UpdateAuditoriumBodySchema,
 } from '@cinema/shared-schemas/auditorium';
 import { createApp } from '../src/app.js';
+import { authenticate } from '../src/http/authenticate.js';
 import { HttpError } from '../src/http/errors.js';
+import { createAdminGuard } from '../src/modules/auditoriums/auditorium.http.js';
+import { createAuditoriumsService } from '../src/modules/auditoriums/auditoriums.service.js';
 import {
   buildSeatMatrix,
   generateSeatLayout,
   validateRowZones,
   validateSeatLayout,
 } from '../src/modules/auditoriums/seat-layout.js';
+import { createAccessTokenService } from '../src/modules/auth/tokens.js';
 
 const CINEMA_ID = '11111111-1111-4111-8111-111111111101';
 const AUDITORIUM_ID = '22222222-2222-4222-8222-222222222201';
@@ -546,5 +550,189 @@ describe('Auditoriums & Seats API (Supertest)', () => {
     expect(disable.status).toBe(200);
     expect(disable.body.data.isActive).toBe(false);
     expect(auditoriumsService.updateSeat).toHaveBeenLastCalledWith(AUDITORIUM_ID, SEAT_ID, { isActive: false });
+  });
+
+  it('F2: xác thực JWT thật qua authenticate(accessTokens) + createAdminGuard() cho 5 endpoint Admin (401/403/201/200/204)', async () => {
+    const accessTokens = createAccessTokenService({
+      secret: 'test-jwt-secret-key-for-auditoriums-pr74-min-32-bytes',
+      issuer: 'cinema-api-test',
+      audience: 'cinema-web-test',
+    });
+    const auditoriumsService = buildServiceMock();
+    const app = createApp({
+      auditoriumsService,
+      requireAdmin: [authenticate(accessTokens), createAdminGuard()],
+    });
+
+    const customerToken = await accessTokens.sign({
+      id: '44444444-4444-4444-8444-444444444401',
+      role: 'customer',
+      cinema_id: null,
+    });
+    const adminToken = await accessTokens.sign({
+      id: '44444444-4444-4444-8444-444444444402',
+      role: 'admin',
+      cinema_id: null,
+    });
+
+    // Public GET không cần JWT
+    const pubGet = await request(app).get('/api/v1/auditoriums');
+    expect(pubGet.status).toBe(200);
+
+    // Thiếu token -> 401 AUTH_REQUIRED kèm WWW-Authenticate
+    const noToken = await request(app).post('/api/v1/auditoriums').send({
+      cinemaId: CINEMA_ID,
+      name: 'Phòng JWT',
+      format: '2D',
+      rowCount: 8,
+      colCount: 10,
+    });
+    expect(noToken.status).toBe(401);
+    expect(noToken.body.error.code).toBe('AUTH_REQUIRED');
+    expect(noToken.headers['www-authenticate']).toContain('Bearer');
+
+    // Token sai chữ ký -> 401 ACCESS_TOKEN_INVALID
+    const badToken = await request(app)
+      .delete(`/api/v1/auditoriums/${AUDITORIUM_ID}`)
+      .set('Authorization', 'Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.invalid_sig');
+    expect(badToken.status).toBe(401);
+    expect(badToken.body.error.code).toBe('ACCESS_TOKEN_INVALID');
+
+    // Role customer -> 403 FORBIDDEN
+    const forbidden = await request(app)
+      .post('/api/v1/auditoriums')
+      .set('Authorization', `Bearer ${customerToken}`)
+      .send({
+        cinemaId: CINEMA_ID,
+        name: 'Phòng JWT',
+        format: '2D',
+        rowCount: 8,
+        colCount: 10,
+      });
+    expect(forbidden.status).toBe(403);
+    expect(forbidden.body.error.code).toBe('FORBIDDEN');
+
+    // Role admin -> 201 / 200 / 204 hợp lệ trên cả 5 endpoint Admin
+    const created = await request(app).post('/api/v1/auditoriums').set('Authorization', `Bearer ${adminToken}`).send({
+      cinemaId: CINEMA_ID,
+      name: 'Phòng JWT Admin',
+      format: '2D',
+      rowCount: 8,
+      colCount: 10,
+    });
+    expect(created.status).toBe(201);
+
+    const updated = await request(app)
+      .patch(`/api/v1/auditoriums/${AUDITORIUM_ID}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ name: 'Phòng JWT Updated' });
+    expect(updated.status).toBe(200);
+
+    const replaced = await request(app)
+      .put(`/api/v1/auditoriums/${AUDITORIUM_ID}/seats/layout`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ autoGenerate: true });
+    expect(replaced.status).toBe(200);
+
+    const patchedSeat = await request(app)
+      .patch(`/api/v1/auditoriums/${AUDITORIUM_ID}/seats/${SEAT_ID}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ isActive: false });
+    expect(patchedSeat.status).toBe(200);
+
+    const removed = await request(app)
+      .delete(`/api/v1/auditoriums/${AUDITORIUM_ID}`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(removed.status).toBe(204);
+  });
+
+  it('F3: chặn tắt isActive của chỉ 1 ghế trong cặp ghế đôi (422 INVALID_COUPLE_GROUP) ở cả validateSeatLayout lẫn updateSeat', async () => {
+    // 1. validateSeatLayout từ chối cặp đôi lệch isActive
+    expect(() =>
+      validateSeatLayout(
+        [
+          { rowLabel: 'H', seatNumber: 1, seatType: 'couple', coupleGroup: 'H-01', isActive: false },
+          { rowLabel: 'H', seatNumber: 2, seatType: 'couple', coupleGroup: 'H-01', isActive: true },
+        ],
+        { rowCount: 8, colCount: 10 },
+      ),
+    ).toThrowError(HttpError);
+
+    try {
+      validateSeatLayout(
+        [
+          { rowLabel: 'H', seatNumber: 1, seatType: 'couple', coupleGroup: 'H-01', isActive: false },
+          { rowLabel: 'H', seatNumber: 2, seatType: 'couple', coupleGroup: 'H-01', isActive: true },
+        ],
+        { rowCount: 8, colCount: 10 },
+      );
+    } catch (err) {
+      expect(err.status).toBe(422);
+      expect(err.code).toBe('INVALID_COUPLE_GROUP');
+    }
+
+    // Đồng nhất cả 2 ghế inactive vẫn hợp lệ
+    expect(() =>
+      validateSeatLayout(
+        [
+          { rowLabel: 'H', seatNumber: 1, seatType: 'couple', coupleGroup: 'H-01', isActive: false },
+          { rowLabel: 'H', seatNumber: 2, seatType: 'couple', coupleGroup: 'H-01', isActive: false },
+        ],
+        { rowCount: 8, colCount: 10 },
+      ),
+    ).not.toThrow();
+
+    // 2. auditoriumsService.updateSeat từ chối tắt 1 ghế trong cặp đôi mà không update DB
+    const seat1Id = '33333333-3333-4333-8333-333333333311';
+    const seat2Id = '33333333-3333-4333-8333-333333333312';
+    const updateSpy = vi.fn();
+    const fakeTrx = vi.fn((table) => {
+      if (table === 'auditoriums') {
+        return {
+          where: vi.fn().mockReturnThis(),
+          forUpdate: vi.fn().mockReturnThis(),
+          first: vi.fn().mockResolvedValue({ id: AUDITORIUM_ID, row_count: 8, col_count: 10 }),
+        };
+      }
+      if (table === 'seats') {
+        return {
+          where: vi.fn().mockReturnThis(),
+          forUpdate: vi.fn().mockResolvedValue([
+            {
+              id: seat1Id,
+              auditorium_id: AUDITORIUM_ID,
+              row_label: 'H',
+              seat_number: 1,
+              seat_type: 'couple',
+              couple_group: 'H-01',
+              is_active: true,
+            },
+            {
+              id: seat2Id,
+              auditorium_id: AUDITORIUM_ID,
+              row_label: 'H',
+              seat_number: 2,
+              seat_type: 'couple',
+              couple_group: 'H-01',
+              is_active: true,
+            },
+          ]),
+          update: updateSpy,
+        };
+      }
+      return {
+        where: vi.fn().mockReturnThis(),
+        first: vi.fn().mockResolvedValue(null),
+      };
+    });
+    fakeTrx.fn = { now: vi.fn(() => 'NOW()') };
+    const fakeDb = { transaction: (cb) => cb(fakeTrx) };
+
+    const service = createAuditoriumsService({ db: fakeDb });
+    await expect(service.updateSeat(AUDITORIUM_ID, seat1Id, { isActive: false })).rejects.toMatchObject({
+      status: 422,
+      code: 'INVALID_COUPLE_GROUP',
+    });
+    expect(updateSpy).not.toHaveBeenCalled();
   });
 });
