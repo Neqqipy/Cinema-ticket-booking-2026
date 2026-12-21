@@ -2,15 +2,26 @@
 
 ## 1. Chức năng chính
 
-- Thanh toán giả lập, hoàn tiền và Webhook ký HMAC-SHA256.
+- Thanh toán giả lập (tạo phiên, giao diện/API xác nhận thành công hoặc thất bại), xử lý hoàn tiền khi hủy vé và cung cấp đặc tả OpenAPI 3.1 tại `GET /openapi.json`.
 - Khi khởi động, kiểm chứng biến môi trường bằng Zod (`src/config/env.js`); thiếu/sai biến sẽ in danh sách lỗi và thoát với mã 1.
 - Ghi log JSON bằng `pino` (`@cinema/observability`): mọi phản hồi có header `x-request-id`, log của cùng một request có chung `requestId`, token/mật khẩu bị che.
+- Lỗi trả về dạng chuẩn `{ "error": { "code", "message", "details?", "requestId" } }`, không lộ stack trace hay lỗi thô của PostgreSQL; phản hồi giao dịch và trang `/checkout/:id` gắn header `Cache-Control: no-store`.
+- Xác thực S2S (API Key + Service Token Ed25519) bổ sung ở Issue #26 và gửi Webhook ký HMAC-SHA256 sang `services/api` bổ sung ở Issue #30.
 
 ## 2. Danh sách Endpoint chính
 
-| Phương thức | Đường dẫn | Quyền truy cập | Mô tả                      |
-| ----------- | --------- | -------------- | -------------------------- |
-| `GET`       | `/health` | Công khai      | Kiểm tra dịch vụ đang chạy |
+| Phương thức | Đường dẫn                      | Quyền truy cập   | Mô tả                                                                                              |
+| ----------- | ------------------------------ | ---------------- | -------------------------------------------------------------------------------------------------- |
+| `GET`       | `/health`                      | Công khai        | Kiểm tra dịch vụ đang chạy                                                                         |
+| `GET`       | `/openapi.json`                | Công khai        | Đặc tả OpenAPI 3.1 sinh từ schema Zod                                                              |
+| `POST`      | `/api/v1/payments/sessions`    | Nội bộ (S2S #26) | Tạo phiên thanh toán giả lập (`201`, `409` nếu đơn đã thanh toán)                                  |
+| `GET`       | `/api/v1/payments`             | Nội bộ (S2S #26) | Danh sách giao dịch có phân trang (`pageSize <= 100`), lọc `bookingCode`/`status`                  |
+| `GET`       | `/api/v1/payments/:id`         | Nội bộ (S2S #26) | Xem chi tiết phiên thanh toán theo UUID (`200`, `404`)                                             |
+| `POST`      | `/api/v1/payments/:id/confirm` | Demo / Giả lập   | Xác nhận `succeeded` hoặc `failed` (`200`, `409` sai trạng thái/trùng đơn)                         |
+| `POST`      | `/api/v1/payments/:id/refund`  | Nội bộ (S2S #26) | Hoàn tiền giao dịch đã `succeeded` (`200`, `409`; `reason` chỉ ghi log `pino`, không lưu cột CSDL) |
+| `GET`       | `/checkout/:id`                | Demo / Giả lập   | Trang HTML giả lập thanh toán (escape XSS, nút xác nhận thành công/thất bại)                       |
+
+Vòng đời trạng thái giao dịch: `pending` -> `succeeded` | `failed`; `succeeded` -> `refunded`.
 
 ## 3. Biến môi trường & CSDL
 
@@ -26,6 +37,6 @@ _(Lưu ý SOA: dịch vụ này chỉ đọc và ghi trên CSDL của chính nó
 
 ## 4. Chạy & kiểm thử
 
-- Chạy local (đọc `.env` ở gốc repo nếu có): `npm --workspace=@cinema/payment run dev` → `http://localhost:3001/health`
+- Chạy local (đọc `.env` ở gốc repo nếu có): `npm --workspace=@cinema/payment run dev` -> `http://localhost:3001/health`
 - CSDL: `npm --workspace=@cinema/payment run db:migrate` · `db:rollback`. Docker Compose tự chạy `db:migrate` khi container khởi động.
 - Chạy kiểm thử: `npm --workspace=@cinema/payment run test`. Kiểm thử tích hợp (`test/*.integration.test.js`) chỉ chạy khi có `TEST_PAYMENT_DATABASE_URL` trỏ tới **CSDL trống dành riêng cho test**; CI tự cấp PostgreSQL 17 cho biến này.
