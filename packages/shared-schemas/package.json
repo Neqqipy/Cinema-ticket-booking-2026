@@ -9,9 +9,13 @@
     "./env": "./src/env.js",
     "./auth": "./src/auth.js",
     "./notification": "./src/notification.js",
+    "./payment": "./src/payment.js",
     "./openapi": "./src/openapi.js",
     "./common": "./src/common.js",
-    "./showtimes": "./src/showtimes.js"
+    "./showtimes": "./src/showtimes.js",
+    "./auditorium": "./src/auditorium.js",
+    "./pricing": "./src/pricing.js",
+    "./cinema": "./src/cinema.js"
   },
   "scripts": {
     "test": "vitest run"

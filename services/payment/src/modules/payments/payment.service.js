@@ -1,0 +1,179 @@
+import { randomUUID } from 'node:crypto';
+import { getLogger } from '@cinema/observability';
+import { HttpError } from '../../http/errors.js';
+import { toPaymentDto } from './payment.dto.js';
+
+const PG_UNIQUE_VIOLATION = '23505';
+
+const PAYMENT_COLUMNS = [
+  'id',
+  'booking_code',
+  'amount_vnd',
+  'status',
+  'provider_ref',
+  'paid_at',
+  'refunded_at',
+  'created_at',
+  'updated_at',
+];
+
+const paymentNotFound = () => new HttpError(404, 'PAYMENT_NOT_FOUND', 'Không tìm thấy giao dịch thanh toán');
+const alreadySucceeded = () =>
+  new HttpError(409, 'PAYMENT_ALREADY_SUCCEEDED', 'Đơn đặt chỗ này đã được thanh toán thành công trước đó');
+const providerRefConflict = () =>
+  new HttpError(409, 'PAYMENT_PROVIDER_REF_CONFLICT', 'Mã tham chiếu giao dịch (providerRef) đã tồn tại');
+
+function defaultProviderRef() {
+  return `MOCK-${randomUUID().replace(/-/g, '').slice(0, 12).toUpperCase()}`;
+}
+
+/**
+ * Nghiệp vụ Thanh toán giả lập và Hoàn tiền trên CSDL riêng `cinema_payment` (ràng buộc SOA).
+ *
+ * @param {object} deps
+ * @param {import('knex').Knex} deps.db
+ * @param {import('pino').Logger} [deps.logger]
+ * @param {() => Date} [deps.now] Đồng hồ (thay thế trong test)
+ * @param {() => string} [deps.generateProviderRef] Sinh mã tham chiếu giả lập
+ */
+export function createPaymentService({ db, logger, now = () => new Date(), generateProviderRef = defaultProviderRef }) {
+  return {
+    /** Tạo phiên thanh toán giả lập ở trạng thái `pending`. */
+    async createSession({ bookingCode, amountVnd }) {
+      const existingSucceeded = await db('payment_transactions')
+        .where({ booking_code: bookingCode, status: 'succeeded' })
+        .first('id');
+      if (existingSucceeded) {
+        throw alreadySucceeded();
+      }
+
+      const [created] = await db('payment_transactions')
+        .insert({
+          booking_code: bookingCode,
+          amount_vnd: amountVnd,
+          status: 'pending',
+        })
+        .returning(PAYMENT_COLUMNS);
+
+      getLogger(logger)?.info({ transactionId: created.id, bookingCode, amountVnd }, 'Đã tạo phiên thanh toán');
+      return toPaymentDto(created);
+    },
+
+    /** Lấy chi tiết một phiên thanh toán theo UUID. */
+    async getById(id) {
+      const row = await db('payment_transactions').where({ id }).first(PAYMENT_COLUMNS);
+      if (!row) {
+        throw paymentNotFound();
+      }
+      return toPaymentDto(row);
+    },
+
+    /** Danh sách giao dịch thanh toán có phân trang (`pageSize <= 100`) và lọc theo `bookingCode`, `status`. */
+    async list({ bookingCode, status, page = 1, pageSize = 20 } = {}) {
+      const baseQuery = db('payment_transactions');
+      if (bookingCode) baseQuery.where('booking_code', bookingCode);
+      if (status) baseQuery.where('status', status);
+
+      const [{ count }] = await baseQuery.clone().count({ count: '*' });
+      const total = Number(count) || 0;
+      const rows = await baseQuery
+        .clone()
+        .select(PAYMENT_COLUMNS)
+        .orderBy('created_at', 'desc')
+        .orderBy('id', 'asc')
+        .limit(pageSize)
+        .offset((page - 1) * pageSize);
+
+      return {
+        data: rows.map(toPaymentDto),
+        meta: {
+          page,
+          pageSize,
+          total,
+          totalPages: total === 0 ? 0 : Math.ceil(total / pageSize),
+        },
+      };
+    },
+
+    /**
+     * Xác nhận phiên thanh toán giả lập: chuyển từ `pending` -> `succeeded` hoặc `failed`.
+     * Dùng khóa dòng `FOR UPDATE` và tận dụng Partial Unique Index `uq_payment_transactions_succeeded_booking`.
+     */
+    async confirm(id, { outcome, providerRef }) {
+      try {
+        const updated = await db.transaction(async (trx) => {
+          const existing = await trx('payment_transactions').where({ id }).forUpdate().first(PAYMENT_COLUMNS);
+          if (!existing) {
+            throw paymentNotFound();
+          }
+          if (existing.status !== 'pending') {
+            throw new HttpError(
+              409,
+              'PAYMENT_INVALID_STATE',
+              `Không thể xác nhận giao dịch đang ở trạng thái "${existing.status}"`,
+            );
+          }
+
+          const current = now();
+          const finalProviderRef = providerRef ?? generateProviderRef();
+          const updates = {
+            status: outcome,
+            provider_ref: finalProviderRef,
+            paid_at: outcome === 'succeeded' ? current : null,
+          };
+
+          const [row] = await trx('payment_transactions').where({ id }).update(updates).returning(PAYMENT_COLUMNS);
+          return row;
+        });
+
+        getLogger(logger)?.info(
+          { transactionId: updated.id, bookingCode: updated.booking_code, status: updated.status },
+          'Đã xác nhận phiên thanh toán',
+        );
+        return toPaymentDto(updated);
+      } catch (err) {
+        if (err instanceof HttpError) throw err;
+        if (err?.code === PG_UNIQUE_VIOLATION) {
+          if (err.constraint === 'uq_payment_transactions_succeeded_booking') throw alreadySucceeded();
+          if (err.constraint === 'uq_payment_transactions_provider_ref') throw providerRefConflict();
+        }
+        throw err;
+      }
+    },
+
+    /**
+     * Xử lý hoàn tiền cho giao dịch đã thanh toán thành công (`succeeded` -> `refunded`).
+     * Lưu ý: `reason` chỉ được ghi vào log JSON (`pino`) để truy vết, không lưu thành cột trong `payment_transactions`.
+     */
+    async refund(id, { reason } = {}) {
+      const updated = await db.transaction(async (trx) => {
+        const existing = await trx('payment_transactions').where({ id }).forUpdate().first(PAYMENT_COLUMNS);
+        if (!existing) {
+          throw paymentNotFound();
+        }
+        if (existing.status === 'refunded') {
+          throw new HttpError(409, 'PAYMENT_ALREADY_REFUNDED', 'Giao dịch này đã được hoàn tiền trước đó');
+        }
+        if (existing.status !== 'succeeded') {
+          throw new HttpError(
+            409,
+            'PAYMENT_INVALID_STATE',
+            `Chỉ có thể hoàn tiền giao dịch đã thành công (trạng thái hiện tại: "${existing.status}")`,
+          );
+        }
+
+        const [row] = await trx('payment_transactions')
+          .where({ id })
+          .update({ status: 'refunded', refunded_at: now() })
+          .returning(PAYMENT_COLUMNS);
+        return row;
+      });
+
+      getLogger(logger)?.info(
+        { transactionId: updated.id, bookingCode: updated.booking_code, reason: reason ?? null },
+        'Đã hoàn tiền giao dịch thanh toán',
+      );
+      return toPaymentDto(updated);
+    },
+  };
+}
