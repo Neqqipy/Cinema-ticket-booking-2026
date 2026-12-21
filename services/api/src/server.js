@@ -4,6 +4,8 @@ import { createApp } from './app.js';
 import { createNotificationClient } from './clients/notification-client.js';
 import { SERVICE_NAME, loadEnv } from './config/env.js';
 import { createDb } from './db/knex.js';
+import { authenticate } from './http/authenticate.js';
+import { createAdminGuard } from './modules/auditoriums/auditorium.http.js';
 import { createAuditoriumsService } from './modules/auditoriums/auditoriums.service.js';
 import { createAuthService } from './modules/auth/auth.service.js';
 import { createAccessTokenService } from './modules/auth/tokens.js';
@@ -22,26 +24,30 @@ try {
 const logger = createLogger({ service: SERVICE_NAME, level: env.LOG_LEVEL });
 const db = createDb(env.CORE_DATABASE_URL);
 
+const accessTokens = createAccessTokenService({
+  secret: env.JWT_ACCESS_SECRET,
+  issuer: env.JWT_ISSUER,
+  audience: env.JWT_AUDIENCE,
+});
+
 const authService = createAuthService({
   db,
   notificationClient: createNotificationClient({ baseUrl: env.NOTIFICATION_SERVICE_URL }),
   webAppUrl: env.WEB_APP_URL,
-  accessTokens: createAccessTokenService({
-    secret: env.JWT_ACCESS_SECRET,
-    issuer: env.JWT_ISSUER,
-    audience: env.JWT_AUDIENCE,
-  }),
+  accessTokens,
   bcryptRounds: env.BCRYPT_ROUNDS,
   logger,
 });
 
 const auditoriumsService = createAuditoriumsService({ db });
+const requireAdmin = [authenticate(accessTokens), createAdminGuard()];
 
 const server = createApp({
   logger,
   authService,
   refreshCookieSecure: env.REFRESH_COOKIE_SECURE,
   auditoriumsService,
+  requireAdmin,
 }).listen(env.API_PORT, (err) => {
   if (err) throw err;
   logger.info({ port: env.API_PORT, nodeEnv: env.NODE_ENV }, `đang chạy tại http://localhost:${env.API_PORT}`);

@@ -42,17 +42,20 @@ export function validateParams(schema) {
 
 /**
  * Guard phân quyền Admin theo mô hình Dependency Injection, fail-closed (`401`/`403`).
- * Không tự xây dựng tầng xác thực JWT của TV1 (#14) hay RBAC đầy đủ (#25).
+ * Hỗ trợ nhận 1 middleware hoặc chuỗi middleware (ví dụ `[authenticate(accessTokens), createAdminGuard()]`).
+ * Đọc `req.auth` (contract JWT từ `authenticate`) hoặc `req.user` (test double).
  */
 export function createAdminGuard(injectedGuard) {
-  if (typeof injectedGuard === 'function') {
+  if (typeof injectedGuard === 'function' || Array.isArray(injectedGuard)) {
     return injectedGuard;
   }
   return function requireAdminMiddleware(req, _res, next) {
-    if (!req.user || !req.user.id) {
+    const principal = req.auth ?? req.user;
+    const principalId = principal?.userId ?? principal?.id;
+    if (!principal || !principalId) {
       return next(new HttpError(401, 'UNAUTHORIZED', 'Vui lòng đăng nhập để tiếp tục'));
     }
-    if (req.user.role !== 'admin') {
+    if (principal.role !== 'admin') {
       return next(new HttpError(403, 'FORBIDDEN', 'Bạn không có quyền thực hiện thao tác này'));
     }
     return next();

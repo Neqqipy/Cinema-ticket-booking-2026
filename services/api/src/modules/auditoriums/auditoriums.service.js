@@ -419,10 +419,9 @@ export function createAuditoriumsService({ db }) {
               .del();
           }
 
-          for (const seat of toDeactivate) {
-            if (seat.is_active) {
-              await trx('seats').where({ id: seat.id }).update({ is_active: false });
-            }
+          const activeIdsToDeactivate = toDeactivate.filter((s) => s.is_active).map((s) => s.id);
+          if (activeIdsToDeactivate.length > 0) {
+            await trx('seats').whereIn('id', activeIdsToDeactivate).update({ is_active: false });
           }
 
           for (const upd of toUpdate) {

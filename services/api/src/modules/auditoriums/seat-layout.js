@@ -226,6 +226,13 @@ export function validateSeatLayout(seats, { rowCount, colCount } = {}) {
         `Nhóm ghế đôi "${group}" phải gồm 2 ghế liền kề trên cùng một hàng`,
       );
     }
+    if (Boolean(first.isActive ?? true) !== Boolean(second.isActive ?? true)) {
+      throw new HttpError(
+        422,
+        'INVALID_COUPLE_GROUP',
+        `Nhóm ghế đôi "${group}" phải có trạng thái hoạt động (isActive) đồng nhất giữa 2 ghế`,
+      );
+    }
   }
 }
 
