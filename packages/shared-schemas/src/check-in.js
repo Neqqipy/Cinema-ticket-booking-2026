@@ -6,6 +6,22 @@ import { SHOWTIME_SORT_DIRECTIONS, showtimeBookingStatusSchema, showtimeStatusSc
 /** Độ dài tối đa chuỗi dữ liệu quét từ mã QR. */
 export const QR_PAYLOAD_MAX_LENGTH = 512;
 
+/** Biểu thức kiểm tra chữ ký HMAC-SHA256 dạng hex (64 ký tự). */
+export const QR_SIGNATURE_HEX_REGEX = /^[a-fA-F0-9]{64}$/;
+
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+/** Schema chữ ký HMAC-SHA256 dạng hex (64 ký tự chữ thường). */
+export const qrSignatureSchema = z
+  .string({ error: 'Chữ ký mã QR là bắt buộc' })
+  .trim()
+  .regex(QR_SIGNATURE_HEX_REGEX, 'Chữ ký mã QR phải là chuỗi hex HMAC-SHA256 gồm 64 ký tự')
+  .transform((value) => value.toLowerCase())
+  .openapi({
+    example: 'a'.repeat(64),
+    description: 'Chữ ký HMAC-SHA256 (64 ký tự hex) xác thực tính toàn vẹn mã QR vé điện tử',
+  });
+
 /** Danh sách cột cho phép sắp xếp danh sách khán giả (whitelist chống SQL Injection). */
 export const CHECK_IN_SORT_FIELDS = Object.freeze(['createdAt', 'checkedInAt', 'bookingCode', 'customerName']);
 
@@ -80,12 +96,99 @@ export function parseBookingCodeInput(rawInput) {
   return { ok: true, bookingCode: normalized };
 }
 
+/**
+ * Tách và chuẩn hóa payload mã QR vé điện tử đã ký HMAC.
+ * Hỗ trợ:
+ * - Chuỗi gọn: `<BOOKING_CODE>.<hmac_sha256_hex>`
+ * - Chuỗi JSON: `{"bookingCode":"...","sig":"<hmac_sha256_hex>","showtimeId":"<uuid tùy chọn>"}`
+ *   (chấp nhận alias `booking_code`, `signature`, `showtime_id`).
+ *
+ * @param {unknown} rawInput
+ * @returns {{ ok: true, bookingCode: string, signature: string | null, showtimeId: string | null } | { ok: false, message: string }}
+ */
+export function parseQrTicketInput(rawInput) {
+  if (typeof rawInput !== 'string') {
+    return { ok: false, message: 'Dữ liệu mã vé phải là chuỗi ký tự' };
+  }
+  const trimmed = rawInput.trim();
+  if (!trimmed) {
+    return { ok: false, message: 'Mã đặt chỗ hoặc dữ liệu mã QR không được để trống' };
+  }
+  if (trimmed.length > QR_PAYLOAD_MAX_LENGTH) {
+    return { ok: false, message: `Dữ liệu mã QR tối đa ${QR_PAYLOAD_MAX_LENGTH} ký tự` };
+  }
+
+  let rawBookingCode = trimmed;
+  let rawSignature = null;
+  let rawShowtimeId = null;
+
+  if (trimmed.startsWith('{')) {
+    let parsedJson;
+    try {
+      parsedJson = JSON.parse(trimmed);
+    } catch {
+      return { ok: false, message: 'Dữ liệu mã QR không phải JSON hợp lệ' };
+    }
+    if (!parsedJson || typeof parsedJson !== 'object' || Array.isArray(parsedJson)) {
+      return { ok: false, message: 'Dữ liệu mã QR JSON phải là một đối tượng chứa mã đặt chỗ' };
+    }
+    rawBookingCode = parsedJson.bookingCode ?? parsedJson.booking_code;
+    if (typeof rawBookingCode !== 'string') {
+      return { ok: false, message: 'Dữ liệu mã QR không chứa trường bookingCode hợp lệ' };
+    }
+    const candidateSig = parsedJson.sig ?? parsedJson.signature;
+    if (candidateSig !== undefined && candidateSig !== null) {
+      if (typeof candidateSig !== 'string') {
+        return { ok: false, message: 'Chữ ký trong mã QR phải là chuỗi ký tự' };
+      }
+      rawSignature = candidateSig.trim().toLowerCase();
+    }
+    const candidateShowtime = parsedJson.showtimeId ?? parsedJson.showtime_id;
+    if (candidateShowtime !== undefined && candidateShowtime !== null) {
+      if (typeof candidateShowtime !== 'string' || !UUID_REGEX.test(candidateShowtime.trim())) {
+        return { ok: false, message: 'Mã suất chiếu trong mã QR phải là UUID hợp lệ' };
+      }
+      rawShowtimeId = candidateShowtime.trim().toLowerCase();
+    }
+  } else if (trimmed.includes('.')) {
+    const parts = trimmed.split('.');
+    if (parts.length !== 2) {
+      return { ok: false, message: 'Chuỗi mã QR chỉ được chứa 1 dấu chấm ngăn cách mã đặt chỗ và chữ ký' };
+    }
+    rawBookingCode = parts[0];
+    rawSignature = parts[1].trim().toLowerCase();
+  }
+
+  const normalizedCode = rawBookingCode.trim().toUpperCase();
+  if (normalizedCode.length < 3 || normalizedCode.length > 32 || !BOOKING_CODE_REGEX.test(normalizedCode)) {
+    return {
+      ok: false,
+      message: 'Mã đặt chỗ phải dài 3-32 ký tự và chỉ gồm chữ in hoa, chữ số và dấu gạch ngang',
+    };
+  }
+
+  if (rawSignature !== null && !QR_SIGNATURE_HEX_REGEX.test(rawSignature)) {
+    return {
+      ok: false,
+      message: 'Chữ ký mã QR phải là chuỗi hex HMAC-SHA256 gồm 64 ký tự',
+    };
+  }
+
+  return {
+    ok: true,
+    bookingCode: normalizedCode,
+    signature: rawSignature,
+    showtimeId: rawShowtimeId,
+  };
+}
+
 export const checkInRequestBodySchema = z
   .object({
     bookingCode: bookingCodeSchema.optional().openapi({
       example: 'CVN-20261222-ABCD',
-      description: 'Mã đặt chỗ in trên vé (có thể bỏ trống nếu gửi qrPayload)',
+      description: 'Mã đặt chỗ in trên vé (bắt buộc kèm signature nếu không gửi qrPayload)',
     }),
+    signature: qrSignatureSchema.optional(),
     qrPayload: z
       .string({ error: 'Dữ liệu mã QR phải là chuỗi ký tự' })
       .trim()
@@ -93,37 +196,61 @@ export const checkInRequestBodySchema = z
       .max(QR_PAYLOAD_MAX_LENGTH, `Dữ liệu mã QR tối đa ${QR_PAYLOAD_MAX_LENGTH} ký tự`)
       .optional()
       .openapi({
-        example: 'CVN-20261222-ABCD',
-        description: 'Chuỗi dữ liệu quét trực tiếp từ mã QR (mã đặt chỗ thuần hoặc JSON chứa bookingCode)',
+        example: `CVN-20261222-ABCD.${'a'.repeat(64)}`,
+        description:
+          'Chuỗi dữ liệu quét trực tiếp từ mã QR đã ký HMAC-SHA256 (<BOOKING_CODE>.<sig> hoặc JSON chứa bookingCode và sig)',
       }),
   })
   .superRefine((data, ctx) => {
-    if (!data.bookingCode && !data.qrPayload) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['bookingCode'],
-        message: 'Cần cung cấp bookingCode hoặc qrPayload để soát vé',
-      });
-      return;
-    }
-
-    if (data.qrPayload) {
-      const parsed = parseBookingCodeInput(data.qrPayload);
-      if (!parsed.ok) {
+    if (!data.qrPayload) {
+      if (!data.bookingCode) {
         ctx.addIssue({
           code: 'custom',
-          path: ['qrPayload'],
-          message: parsed.message,
+          path: ['bookingCode'],
+          message: 'Cần cung cấp qrPayload đã ký hoặc cặp bookingCode + signature để soát vé',
         });
         return;
       }
-      if (data.bookingCode && data.bookingCode !== parsed.bookingCode) {
+      if (!data.signature) {
         ctx.addIssue({
           code: 'custom',
-          path: ['qrPayload'],
-          message: 'Mã đặt chỗ trong qrPayload không khớp với bookingCode đã gửi',
+          path: ['signature'],
+          message: 'Cần cung cấp chữ ký HMAC (signature) hoặc qrPayload đã ký để soát vé',
         });
       }
+      return;
+    }
+
+    const parsed = parseQrTicketInput(data.qrPayload);
+    if (!parsed.ok) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['qrPayload'],
+        message: parsed.message,
+      });
+      return;
+    }
+    if (!parsed.signature) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['qrPayload'],
+        message: 'Mã QR thiếu chữ ký xác thực HMAC',
+      });
+      return;
+    }
+    if (data.bookingCode && data.bookingCode !== parsed.bookingCode) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['qrPayload'],
+        message: 'Mã đặt chỗ trong qrPayload không khớp với bookingCode đã gửi',
+      });
+    }
+    if (data.signature && data.signature !== parsed.signature) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['qrPayload'],
+        message: 'Chữ ký trong qrPayload không khớp với signature đã gửi',
+      });
     }
   })
   .openapi('CheckInRequest');

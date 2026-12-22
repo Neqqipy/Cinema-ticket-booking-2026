@@ -186,8 +186,11 @@ export {
   CheckInResponseSchema,
   CheckInTicketDtoSchema,
   QR_PAYLOAD_MAX_LENGTH,
+  QR_SIGNATURE_HEX_REGEX,
   ShowtimeAttendeesResponseSchema,
   checkInRequestBodySchema,
   listAttendeesQuerySchema,
   parseBookingCodeInput,
+  parseQrTicketInput,
+  qrSignatureSchema,
 } from './check-in.js';
