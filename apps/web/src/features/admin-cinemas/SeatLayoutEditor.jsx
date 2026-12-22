@@ -1,0 +1,293 @@
+import { useMemo, useState } from 'react';
+import { Armchair, Crown, Heart, RotateCcw, Save, Wrench } from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Skeleton } from '@/components/ui/skeleton';
+import { useToast } from '@/components/ui/toast-context';
+import { useReplaceSeatLayoutMutation, useSeatMatrixQuery } from '@/features/admin-cinemas/api';
+import {
+  applyBrushToRow,
+  applyBrushToSeat,
+  buildInitialDraftSeats,
+  groupSeatsByRow,
+  SEAT_BRUSH_MODES,
+  summarizeSeats,
+} from '@/features/admin-cinemas/seat-editor-utils';
+import { cn } from '@/lib/utils';
+
+const BRUSH_OPTIONS = [
+  {
+    id: SEAT_BRUSH_MODES.STANDARD,
+    label: 'Ghế thường',
+    icon: Armchair,
+    chipClass: 'border-border bg-secondary text-secondary-foreground',
+  },
+  {
+    id: SEAT_BRUSH_MODES.VIP,
+    label: 'Ghế VIP',
+    icon: Crown,
+    chipClass: 'border-amber-500/40 bg-amber-500/15 text-amber-700 dark:text-amber-300',
+  },
+  {
+    id: SEAT_BRUSH_MODES.COUPLE,
+    label: 'Ghế đôi',
+    icon: Heart,
+    chipClass: 'border-pink-500/40 bg-pink-500/15 text-pink-700 dark:text-pink-300',
+  },
+  {
+    id: SEAT_BRUSH_MODES.MAINTENANCE,
+    label: 'Bảo trì',
+    icon: Wrench,
+    chipClass: 'border-destructive/40 bg-destructive/15 text-destructive',
+  },
+];
+
+function getSeatButtonStyle(seat) {
+  if (!seat.isActive) {
+    return 'border-dashed border-destructive/50 bg-destructive/10 text-destructive line-through opacity-80';
+  }
+  if (seat.seatType === 'vip') {
+    return 'border-amber-500/60 bg-amber-500/15 text-amber-800 hover:bg-amber-500/25 dark:text-amber-200';
+  }
+  if (seat.seatType === 'couple') {
+    return 'border-pink-500/60 bg-pink-500/15 text-pink-800 hover:bg-pink-500/25 dark:text-pink-200';
+  }
+  return 'border-border bg-secondary/70 text-foreground hover:bg-secondary';
+}
+
+function getSeatTypeLabel(seat) {
+  if (!seat.isActive) {
+    return 'Bảo trì';
+  }
+  if (seat.seatType === 'vip') {
+    return 'VIP';
+  }
+  if (seat.seatType === 'couple') {
+    return `Ghế đôi (${seat.coupleGroup})`;
+  }
+  return 'Thường';
+}
+
+export function SeatLayoutEditor({ auditorium }) {
+  const toast = useToast();
+  const [brushMode, setBrushMode] = useState(SEAT_BRUSH_MODES.VIP);
+  const [draftState, setDraftState] = useState(null);
+  const [notice, setNotice] = useState(null);
+
+  const seatQuery = useSeatMatrixQuery(auditorium?.id);
+  const replaceMutation = useReplaceSeatLayoutMutation();
+
+  const baseSeats = useMemo(() => {
+    if (!auditorium || seatQuery.isLoading) {
+      return [];
+    }
+    return buildInitialDraftSeats(auditorium, seatQuery.data?.data?.seats ?? []);
+  }, [auditorium, seatQuery.data, seatQuery.isLoading]);
+
+  const isDirty = Boolean(draftState && draftState.auditoriumId === auditorium?.id);
+  const draftSeats = isDirty ? draftState.seats : baseSeats;
+
+  const rows = useMemo(() => groupSeatsByRow(draftSeats), [draftSeats]);
+  const summary = useMemo(() => summarizeSeats(draftSeats), [draftSeats]);
+
+  function handleSeatClick(rowLabel, seatNumber) {
+    const result = applyBrushToSeat(draftSeats, rowLabel, seatNumber, brushMode);
+    setDraftState({ auditoriumId: auditorium.id, seats: result.seats });
+    setNotice(result.warning);
+  }
+
+  function handleRowApply(rowLabel) {
+    const result = applyBrushToRow(draftSeats, rowLabel, brushMode);
+    setDraftState({ auditoriumId: auditorium.id, seats: result.seats });
+    setNotice(result.warning);
+  }
+
+  function handleReset() {
+    setDraftState(null);
+    setNotice(null);
+  }
+
+  async function handleSave() {
+    if (!auditorium || draftSeats.length === 0) {
+      return;
+    }
+    setNotice(null);
+    try {
+      await replaceMutation.mutateAsync({
+        auditoriumId: auditorium.id,
+        payload: {
+          seats: draftSeats.map((seat) => ({
+            rowLabel: seat.rowLabel,
+            seatNumber: seat.seatNumber,
+            seatType: seat.seatType,
+            coupleGroup: seat.seatType === 'couple' ? seat.coupleGroup : null,
+            isActive: Boolean(seat.isActive),
+          })),
+        },
+      });
+      setDraftState(null);
+      toast.success('Đã lưu sơ đồ ghế thành công', `${auditorium.name} (${summary.total} ghế)`);
+    } catch (err) {
+      const msg = err?.message || 'Không thể lưu sơ đồ ghế.';
+      setNotice(msg);
+      toast.error('Lưu sơ đồ ghế thất bại', msg);
+    }
+  }
+
+  if (!auditorium) {
+    return null;
+  }
+
+  return (
+    <Card>
+      <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div>
+          <CardTitle className="flex flex-wrap items-center gap-2">
+            <span>Sơ đồ ghế: {auditorium.name}</span>
+            <Badge variant="accent">{auditorium.format}</Badge>
+            {isDirty ? <Badge variant="warning">Chưa lưu</Badge> : null}
+          </CardTitle>
+          <CardDescription>
+            Chọn chế độ bên dưới rồi bấm vào từng ghế hoặc bấm tên hàng (A, B, C...) để gán nhanh cho cả hàng.
+          </CardDescription>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={!isDirty || replaceMutation.isPending}
+            onClick={handleReset}
+          >
+            <RotateCcw className="size-4" aria-hidden="true" />
+            Hoàn tác
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            disabled={replaceMutation.isPending || seatQuery.isLoading || draftSeats.length === 0}
+            onClick={handleSave}
+          >
+            <Save className="size-4" aria-hidden="true" />
+            {replaceMutation.isPending ? 'Đang lưu...' : 'Lưu sơ đồ ghế'}
+          </Button>
+        </div>
+      </CardHeader>
+
+      <CardContent className="flex flex-col gap-5">
+        {/* Thanh công cụ chọn loại ghế */}
+        <div
+          role="radiogroup"
+          aria-label="Chế độ chỉnh sửa ghế"
+          className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-secondary/30 p-3"
+        >
+          <span className="mr-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase">Chế độ:</span>
+          {BRUSH_OPTIONS.map((option) => {
+            const Icon = option.icon;
+            const selected = brushMode === option.id;
+            return (
+              <button
+                key={option.id}
+                type="button"
+                role="radio"
+                aria-checked={selected}
+                onClick={() => setBrushMode(option.id)}
+                className={cn(
+                  'inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                  option.chipClass,
+                  selected ? 'ring-2 ring-primary ring-offset-1 ring-offset-card' : 'opacity-75 hover:opacity-100',
+                )}
+              >
+                <Icon className="size-3.5" aria-hidden="true" />
+                {option.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Tóm tắt số lượng ghế */}
+        <div className="flex flex-wrap gap-2 text-xs">
+          <Badge variant="outline">Tổng: {summary.total}</Badge>
+          <Badge variant="secondary">Thường: {summary.standard}</Badge>
+          <Badge variant="warning">VIP: {summary.vip}</Badge>
+          <Badge variant="accent">Ghế đôi: {summary.couple}</Badge>
+          <Badge variant="destructive">Bảo trì: {summary.maintenance}</Badge>
+        </div>
+
+        {notice ? (
+          <div
+            role="alert"
+            className="rounded-lg border border-destructive/35 bg-destructive/10 px-3.5 py-2.5 text-xs font-medium text-destructive"
+          >
+            {notice}
+          </div>
+        ) : null}
+
+        {seatQuery.isLoading ? (
+          <div className="flex flex-col gap-2">
+            <Skeleton className="h-8 w-full" />
+            <Skeleton className="h-44 w-full" />
+          </div>
+        ) : seatQuery.isError ? (
+          <div role="alert" className="rounded-lg border border-destructive/30 bg-destructive/10 p-4 text-sm">
+            <p className="font-semibold text-destructive">Không thể tải sơ đồ ghế của phòng chiếu.</p>
+            <p className="mt-1 text-xs text-muted-foreground">{seatQuery.error?.message}</p>
+            <Button type="button" variant="outline" size="sm" className="mt-3" onClick={() => seatQuery.refetch()}>
+              Thử lại
+            </Button>
+          </div>
+        ) : (
+          <div className="overflow-x-auto pb-2">
+            {/* Màn hình chiếu */}
+            <div className="mx-auto mb-5 max-w-xl">
+              <div className="h-2 rounded-full bg-gradient-to-r from-transparent via-primary/70 to-transparent" />
+              <p className="mt-1.5 text-center text-xs font-semibold tracking-widest text-muted-foreground uppercase">
+                Màn hình chiếu
+              </p>
+            </div>
+
+            {/* Ma trận ghế */}
+            <div className="flex min-w-max flex-col gap-2">
+              {rows.map((row) => (
+                <div key={row.rowLabel} className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handleRowApply(row.rowLabel)}
+                    title={`Áp dụng chế độ hiện tại cho cả hàng ${row.rowLabel}`}
+                    aria-label={`Áp dụng cho cả hàng ${row.rowLabel}`}
+                    className="inline-flex size-8 shrink-0 items-center justify-center rounded-md border border-border bg-secondary text-xs font-bold text-foreground transition-colors hover:border-primary hover:bg-primary/10 cursor-pointer"
+                  >
+                    {row.rowLabel}
+                  </button>
+
+                  <div className="flex items-center gap-1.5">
+                    {row.seats.map((seat) => {
+                      const code = `${seat.rowLabel}${seat.seatNumber}`;
+                      return (
+                        <button
+                          key={code}
+                          type="button"
+                          onClick={() => handleSeatClick(seat.rowLabel, seat.seatNumber)}
+                          aria-label={`Ghế ${code} - ${getSeatTypeLabel(seat)}`}
+                          title={`${code}: ${getSeatTypeLabel(seat)}`}
+                          className={cn(
+                            'inline-flex h-8 min-w-9 items-center justify-center rounded-md border px-1.5 text-xs font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                            getSeatButtonStyle(seat),
+                          )}
+                        >
+                          {code}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
