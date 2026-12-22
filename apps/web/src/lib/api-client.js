@@ -14,8 +14,13 @@ export class ApiClientError extends Error {
 
 export function getCoreApiBaseUrl() {
   const configured = import.meta.env?.VITE_CORE_API_URL;
-  const raw = typeof configured === 'string' && configured.trim() ? configured.trim() : DEFAULT_CORE_API_URL;
-  return raw.replace(/\/+$/, '');
+  if (typeof configured === 'string' && configured.trim()) {
+    return configured.trim().replace(/\/+$/, '');
+  }
+  if (import.meta.env?.DEV && import.meta.env?.MODE !== 'test') {
+    return '/api/v1';
+  }
+  return DEFAULT_CORE_API_URL;
 }
 
 export function buildQueryString(params = {}) {
