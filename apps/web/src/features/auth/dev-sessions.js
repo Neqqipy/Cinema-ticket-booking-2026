@@ -1,9 +1,16 @@
 import { isKnownRole, ROLE_LABELS, ROLES } from '@/features/auth/roles';
 
 /**
- * Phiên giả lập chỉ dùng ở môi trường phát triển để kiểm tra cây route theo vai trò
- * khi API đăng nhập chưa sẵn sàng. Mọi lời gọi đều được bọc trong `import.meta.env.DEV`
- * nên Vite loại bỏ hoàn toàn khỏi bundle production.
+ * Bật đăng nhập thử theo vai trò ở môi trường phát triển hoặc trên bản Preview
+ * khi `VITE_ENABLE_DEV_LOGIN=true` (luôn tắt trên Production).
+ */
+export function isDevLoginEnabled() {
+  return import.meta.env.DEV || import.meta.env.VITE_ENABLE_DEV_LOGIN === 'true';
+}
+
+/**
+ * Phiên giả lập chỉ dùng khi `isDevLoginEnabled()` là `true` để kiểm tra cây route theo vai trò
+ * khi API đăng nhập chưa sẵn sàng.
  */
 export function createDevSession(role) {
   if (!isKnownRole(role)) {
