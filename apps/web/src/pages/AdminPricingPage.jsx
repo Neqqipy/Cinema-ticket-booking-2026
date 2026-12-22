@@ -23,6 +23,7 @@ import { cn } from '@/lib/utils';
 
 const RULE_SORTABLE_COLUMNS = ['name', 'format', 'seatType', 'dayType', 'priceVnd'];
 const CONCESSION_SORTABLE_COLUMNS = ['name', 'priceVnd', 'createdAt'];
+const PRICING_PAGE_SIZE_OPTIONS = [5, 10, 20];
 
 const RULE_FILTER_DEFINITIONS = {
   format: { defaultValue: '', allowedValues: ['2D', '3D', 'IMAX'] },
@@ -69,14 +70,16 @@ export function AdminPricingPage() {
   const [activeTab, setActiveTab] = useState('rules');
 
   const ruleTableState = useDataTableUrlState({
-    defaultPageSize: 10,
+    defaultPageSize: 5,
+    pageSizeOptions: PRICING_PAGE_SIZE_OPTIONS,
     sortableColumns: RULE_SORTABLE_COLUMNS,
     defaultSort: { key: 'format', direction: 'asc' },
     filterDefinitions: RULE_FILTER_DEFINITIONS,
   });
 
   const concessionTableState = useDataTableUrlState({
-    defaultPageSize: 10,
+    defaultPageSize: 5,
+    pageSizeOptions: PRICING_PAGE_SIZE_OPTIONS,
     sortableColumns: CONCESSION_SORTABLE_COLUMNS,
     defaultSort: { key: 'name', direction: 'asc' },
     filterDefinitions: CONCESSION_FILTER_DEFINITIONS,
@@ -348,8 +351,8 @@ export function AdminPricingPage() {
   );
 
   return (
-    <div className="flex flex-col gap-6">
-      <header className="flex flex-col gap-4">
+    <div className="flex flex-col gap-4">
+      <header className="flex flex-col gap-3">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h1 className="text-2xl font-black tracking-tight text-foreground sm:text-3xl">
@@ -482,6 +485,7 @@ export function AdminPricingPage() {
               ? {
                   page: rulesMeta.page,
                   pageSize: rulesMeta.pageSize,
+                  pageSizeOptions: PRICING_PAGE_SIZE_OPTIONS,
                   totalItems: rulesMeta.total,
                   onPageChange: ruleTableState.setPage,
                   onPageSizeChange: ruleTableState.setPageSize,
@@ -532,6 +536,7 @@ export function AdminPricingPage() {
               ? {
                   page: concessionsMeta.page,
                   pageSize: concessionsMeta.pageSize,
+                  pageSizeOptions: PRICING_PAGE_SIZE_OPTIONS,
                   totalItems: concessionsMeta.total,
                   onPageChange: concessionTableState.setPage,
                   onPageSizeChange: concessionTableState.setPageSize,

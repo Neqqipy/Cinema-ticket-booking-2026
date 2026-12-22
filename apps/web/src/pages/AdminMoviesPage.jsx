@@ -234,10 +234,10 @@ export function AdminMoviesPage() {
         key: 'genres',
         header: 'Thể loại',
         render: (row) => (
-          <div className="flex flex-wrap gap-1.5">
+          <div className="flex max-w-[180px] flex-wrap gap-1.5">
             {Array.isArray(row.genres) && row.genres.length > 0 ? (
               row.genres.map((g) => (
-                <Badge key={g.id} variant="secondary" className="whitespace-nowrap">
+                <Badge key={g.id} variant="secondary" className="text-left leading-tight">
                   {g.name}
                 </Badge>
               ))
