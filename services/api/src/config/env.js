@@ -35,6 +35,34 @@ export const envSchema = z.object({
     .min(0, 'SHOWTIME_CLEANING_MINUTES phải từ 0 đến 120')
     .max(120, 'SHOWTIME_CLEANING_MINUTES phải từ 0 đến 120')
     .default(15),
+  /** Thời hạn giữ ghế tạm thời (giây, 60-1800); mặc định 420 (7 phút) */
+  SEAT_HOLD_TTL_SECONDS: z.coerce
+    .number({ error: 'Phải là số nguyên' })
+    .int('Phải là số nguyên')
+    .min(60, 'SEAT_HOLD_TTL_SECONDS phải từ 60 đến 1800')
+    .max(1800, 'SEAT_HOLD_TTL_SECONDS phải từ 60 đến 1800')
+    .default(420),
+  /** Số ghế tối đa cho mỗi phiên giữ ghế (1-20); mặc định 8 */
+  SEAT_HOLD_MAX_SEATS: z.coerce
+    .number({ error: 'Phải là số nguyên' })
+    .int('Phải là số nguyên')
+    .min(1, 'SEAT_HOLD_MAX_SEATS phải từ 1 đến 20')
+    .max(20, 'SEAT_HOLD_MAX_SEATS phải từ 1 đến 20')
+    .default(8),
+  /** Giới hạn số lần gọi POST /holds trong mỗi cửa sổ rate limit (1-1000); mặc định 20 */
+  SEAT_HOLD_RATE_LIMIT_MAX: z.coerce
+    .number({ error: 'Phải là số nguyên' })
+    .int('Phải là số nguyên')
+    .min(1, 'SEAT_HOLD_RATE_LIMIT_MAX phải từ 1 đến 1000')
+    .max(1000, 'SEAT_HOLD_RATE_LIMIT_MAX phải từ 1 đến 1000')
+    .default(20),
+  /** Độ dài cửa sổ rate limit giữ ghế (ms, 1000-3600000); mặc định 60000 (1 phút) */
+  SEAT_HOLD_RATE_LIMIT_WINDOW_MS: z.coerce
+    .number({ error: 'Phải là số nguyên' })
+    .int('Phải là số nguyên')
+    .min(1000, 'SEAT_HOLD_RATE_LIMIT_WINDOW_MS phải từ 1000 đến 3600000')
+    .max(3600000, 'SEAT_HOLD_RATE_LIMIT_WINDOW_MS phải từ 1000 đến 3600000')
+    .default(60000),
   /** Khóa ký HS256 của Access Token: tối thiểu 32 byte (256 bit) theo yêu cầu bảo mật 3.1 */
   JWT_ACCESS_SECRET: envFields
     .string()
