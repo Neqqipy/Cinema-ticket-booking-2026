@@ -33,6 +33,15 @@ describe('OpenAPI 3.1 & Swagger UI (api)', () => {
     expect(doc.paths?.['/api/v1/showtimes/{id}']?.delete?.operationId).toBe('deleteShowtime');
     expect(doc.paths?.['/api/v1/showtimes/{id}']?.delete?.responses).toHaveProperty('401');
     expect(doc.paths?.['/api/v1/showtimes/{id}']?.delete?.responses).toHaveProperty('403');
+    expect(doc.components?.schemas).toHaveProperty('TransitionShowtimeStatusRequest');
+    expect(doc.components?.schemas).toHaveProperty('ShowtimeBooking');
+    expect(doc.components?.schemas).toHaveProperty('ShowtimeBookingListResponse');
+    expect(doc.paths?.['/api/v1/showtimes/{id}/status']?.patch?.operationId).toBe('transitionShowtimeStatus');
+    expect(doc.paths?.['/api/v1/showtimes/{id}/status']?.patch?.responses).toHaveProperty('422');
+    expect(doc.paths?.['/api/v1/showtimes/bookings']?.get?.operationId).toBe('listShowtimeBookings');
+    expect(doc.paths?.['/api/v1/showtimes/bookings']?.get?.responses).toHaveProperty('401');
+    expect(doc.paths?.['/api/v1/showtimes/{id}/bookings']?.get?.operationId).toBe('listBookingsByShowtime');
+    expect(doc.paths?.['/api/v1/showtimes/{id}/bookings']?.get?.responses).toHaveProperty('404');
     expect(doc.components?.securitySchemes).toHaveProperty('bearerAuth');
     expect(doc.security).toEqual([{ bearerAuth: [] }]);
   });
