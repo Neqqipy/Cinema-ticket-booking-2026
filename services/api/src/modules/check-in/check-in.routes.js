@@ -5,7 +5,7 @@ import {
   CHECK_IN_DEFAULT_RATE_LIMIT_WINDOW_MS,
   checkInRequestBodySchema,
   listAttendeesQuerySchema,
-  parseBookingCodeInput,
+  parseQrTicketInput,
 } from '@cinema/shared-schemas/check-in';
 import { showtimeIdParamsSchema } from '@cinema/shared-schemas/showtimes';
 import { HttpError } from '../../http/errors.js';
@@ -31,17 +31,25 @@ function normalizeGuard(guard) {
   return [defaultFailClosedStaffGuard];
 }
 
-function resolveBookingCode(body) {
-  if (body.bookingCode) {
-    return body.bookingCode;
+function resolveSignedTicket(body) {
+  if (body.qrPayload) {
+    const parsed = parseQrTicketInput(body.qrPayload);
+    if (!parsed.ok || !parsed.signature) {
+      throw new HttpError(422, 'VALIDATION_ERROR', 'Dữ liệu gửi lên không hợp lệ', [
+        { field: 'qrPayload', message: parsed.ok ? 'Mã QR thiếu chữ ký xác thực HMAC' : parsed.message },
+      ]);
+    }
+    return {
+      bookingCode: parsed.bookingCode,
+      showtimeId: parsed.showtimeId,
+      signature: parsed.signature,
+    };
   }
-  const parsed = parseBookingCodeInput(body.qrPayload);
-  if (!parsed.ok) {
-    throw new HttpError(422, 'VALIDATION_ERROR', 'Dữ liệu gửi lên không hợp lệ', [
-      { field: 'qrPayload', message: parsed.message },
-    ]);
-  }
-  return parsed.bookingCode;
+  return {
+    bookingCode: body.bookingCode,
+    showtimeId: null,
+    signature: body.signature,
+  };
 }
 
 /**
@@ -75,10 +83,12 @@ export function createStaffCheckInRouter({
   });
 
   router.post('/check-in', ...guards, checkInRateLimiter, validateBody(checkInRequestBodySchema), async (req, res) => {
-    const bookingCode = resolveBookingCode(req.body);
+    const { bookingCode, showtimeId, signature } = resolveSignedTicket(req.body);
     const staffUserId = req.auth?.userId;
     const ticket = await checkInService.checkIn({
       bookingCode,
+      showtimeId,
+      signature,
       staffUserId,
       scopedCinemaId: req.scopedCinemaId,
     });

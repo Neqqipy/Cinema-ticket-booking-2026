@@ -1,5 +1,6 @@
 import { HttpError } from '../../http/errors.js';
 import { formatVietnamDateTime, toAttendeeItemDto, toAttendeeSummaryDto, toCheckInTicketDto } from './check-in.dto.js';
+import { assertValidQrHmacSecret, verifyQrTicketSignature } from './qr-signature.js';
 
 /** Trạng thái suất chiếu được phép soát vé vào rạp. */
 export const CHECK_IN_ALLOWED_SHOWTIME_STATUSES = Object.freeze(['on_sale', 'started']);
@@ -119,8 +120,11 @@ function applyAttendeeFilters(query, filters) {
  *
  * @param {object} deps
  * @param {import('knex').Knex} deps.db
+ * @param {string} deps.qrHmacSecret Khóa bí mật HMAC-SHA256 (>= 32 byte) để xác thực chữ ký mã QR
  */
-export function createCheckInService({ db }) {
+export function createCheckInService({ db, qrHmacSecret }) {
+  assertValidQrHmacSecret(qrHmacSecret);
+
   async function loadSeatsByBookingIds(executor, bookingIds) {
     if (bookingIds.length === 0) return new Map();
 
@@ -151,20 +155,41 @@ export function createCheckInService({ db }) {
 
   return {
     /**
-     * Thực hiện soát vé nguyên tử theo `bookingCode`.
+     * Thực hiện soát vé nguyên tử sau khi xác thực chữ ký HMAC-SHA256 của mã QR.
+     * - So khớp chữ ký bằng `crypto.timingSafeEqual` trước khi truy vấn CSDL.
      * - Dùng `UPDATE ... FROM showtimes ... WHERE checked_in_at IS NULL` để chặn tuyệt đối race condition
-     *   khi 2 thiết bị quét cùng 1 mã vé đồng thời (chỉ đúng 1 request nhận `200`, request còn lại nhận `409`).
+     *   khi 2 cổng quét cùng 1 mã vé đồng thời (chỉ đúng 1 request nhận `200`, request còn lại nhận `409`).
      * - Lọc cứng `s.cinema_id = scopedCinemaId` để nhân viên rạp khác luôn nhận `404` (chống dò IDOR theo #25).
      *
      * @param {object} params
      * @param {string} params.bookingCode Mã đặt chỗ đã chuẩn hóa (chữ hoa, 3-32 ký tự)
+     * @param {string | null} [params.showtimeId] Mã suất chiếu đính kèm trong QR JSON (nếu có)
+     * @param {string} params.signature Chữ ký HMAC-SHA256 hex (64 ký tự)
      * @param {string} params.staffUserId UUID nhân viên/quản lý/admin thực hiện soát vé
      * @param {string} [params.scopedCinemaId] Cụm rạp từ `scopeToCinema` (`undefined` với Admin)
      */
-    async checkIn({ bookingCode, staffUserId, scopedCinemaId }) {
+    async checkIn({ bookingCode, showtimeId = null, signature, staffUserId, scopedCinemaId }) {
+      const signatureValid = verifyQrTicketSignature({
+        bookingCode,
+        showtimeId,
+        signature,
+        secret: qrHmacSecret,
+      });
+      if (!signatureValid) {
+        throw new HttpError(401, 'INVALID_QR_SIGNATURE', 'Chữ ký mã QR không hợp lệ');
+      }
+
       return db.transaction(async (trx) => {
-        const scopeClause = scopedCinemaId ? 'AND s.cinema_id = ?' : '';
-        const params = scopedCinemaId ? [staffUserId, bookingCode, scopedCinemaId] : [staffUserId, bookingCode];
+        const conditions = [];
+        const params = [staffUserId, bookingCode];
+        if (showtimeId) {
+          conditions.push('AND b.showtime_id = ?');
+          params.push(showtimeId);
+        }
+        if (scopedCinemaId) {
+          conditions.push('AND s.cinema_id = ?');
+          params.push(scopedCinemaId);
+        }
 
         const updateResult = await trx.raw(
           `
@@ -177,7 +202,7 @@ export function createCheckInService({ db }) {
             AND b.status = 'confirmed'
             AND b.checked_in_at IS NULL
             AND s.status IN ('on_sale', 'started')
-            ${scopeClause}
+            ${conditions.join('\n            ')}
           RETURNING b.id
           `,
           params,
@@ -195,11 +220,15 @@ export function createCheckInService({ db }) {
 
           const existing = await existingQuery.first(
             'b.id',
+            'b.showtime_id',
             'b.status',
             'b.checked_in_at',
             'b.checked_in_by',
             's.status as showtime_status',
           );
+          if (existing && showtimeId && existing.showtime_id !== showtimeId) {
+            throw new HttpError(401, 'INVALID_QR_SIGNATURE', 'Thông tin suất chiếu trong mã QR không khớp với vé');
+          }
           throw resolveCheckInRejectionError(existing);
         }
 

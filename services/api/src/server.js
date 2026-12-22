@@ -62,7 +62,10 @@ const seatHoldsService = createSeatHoldsService({
   ttlSeconds: env.SEAT_HOLD_TTL_SECONDS,
   maxSeatsPerSession: env.SEAT_HOLD_MAX_SEATS,
 });
-const checkInService = createCheckInService({ db });
+const checkInService = createCheckInService({
+  db,
+  qrHmacSecret: env.QR_TICKET_HMAC_SECRET,
+});
 // RBAC (#25): Admin toàn chuỗi; Manager thao tác suất chiếu trong cụm rạp; Staff/Manager soát vé theo cụm rạp.
 const { requireAdmin, showtimeWriteGuard, staffCheckInGuard } = createAccessGuards(accessTokens);
 

@@ -97,6 +97,10 @@ export const envSchema = z.object({
   JWT_ACCESS_SECRET: envFields
     .string()
     .refine((value) => Buffer.byteLength(value, 'utf8') >= 32, 'JWT_ACCESS_SECRET phải dài tối thiểu 32 byte'),
+  /** Khóa ký HMAC-SHA256 riêng cho mã QR vé điện tử khi soát vé check-in (tối thiểu 32 byte) */
+  QR_TICKET_HMAC_SECRET: envFields
+    .string()
+    .refine((value) => Buffer.byteLength(value, 'utf8') >= 32, 'QR_TICKET_HMAC_SECRET phải dài tối thiểu 32 byte'),
   /** Claim `iss` của Access Token */
   JWT_ISSUER: envFields.string(),
   /** Claim `aud` của Access Token */
