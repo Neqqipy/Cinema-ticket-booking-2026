@@ -37,6 +37,8 @@ import { generateOpenApiDocument } from './openapi/document.js';
  * @param {{ verify: (token: string) => Promise<{ userId: string, role: string, cinemaId: string | null }> }} [options.accessTokens]
  * @param {number} [options.seatHoldRateLimitMax]
  * @param {number} [options.seatHoldRateLimitWindowMs]
+ * @param {number} [options.seatHoldNewSessionRateLimitMax]
+ * @param {boolean | number} [options.trustProxy=false]
  */
 export function createApp({
   logger = createLogger({ service: SERVICE_NAME }),
@@ -56,11 +58,14 @@ export function createApp({
   accessTokens,
   seatHoldRateLimitMax,
   seatHoldRateLimitWindowMs,
+  seatHoldNewSessionRateLimitMax,
+  trustProxy = false,
 } = {}) {
   const app = express();
   const openApiDocument = generateOpenApiDocument();
 
   app.disable('x-powered-by');
+  app.set('trust proxy', trustProxy);
   app.use(requestLogger({ logger }));
   app.use(express.json({ limit: '100kb' }));
 
@@ -109,6 +114,7 @@ export function createApp({
         accessTokens,
         rateLimitMax: seatHoldRateLimitMax,
         rateLimitWindowMs: seatHoldRateLimitWindowMs,
+        newSessionRateLimitMax: seatHoldNewSessionRateLimitMax,
       }),
     );
   }

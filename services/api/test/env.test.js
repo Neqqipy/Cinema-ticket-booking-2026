@@ -71,4 +71,12 @@ describe('loadEnv (api)', () => {
     expect(() => loadEnv({ ...exampleEnv, SEAT_HOLD_TTL_SECONDS: '30' })).toThrow(/SEAT_HOLD_TTL_SECONDS/);
     expect(() => loadEnv({ ...exampleEnv, SEAT_HOLD_MAX_SEATS: '0' })).toThrow(/SEAT_HOLD_MAX_SEATS/);
   });
+
+  it('kiểm chứng cấu hình TRUST_PROXY (false | true | số hop không âm)', () => {
+    const { TRUST_PROXY: _omit, ...withoutProxy } = exampleEnv;
+    expect(loadEnv(withoutProxy).TRUST_PROXY).toBe(false);
+    expect(loadEnv({ ...exampleEnv, TRUST_PROXY: 'true' }).TRUST_PROXY).toBe(true);
+    expect(loadEnv({ ...exampleEnv, TRUST_PROXY: '1' }).TRUST_PROXY).toBe(1);
+    expect(() => loadEnv({ ...exampleEnv, TRUST_PROXY: 'invalid' })).toThrow(/TRUST_PROXY/);
+  });
 });

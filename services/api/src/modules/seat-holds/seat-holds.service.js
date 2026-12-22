@@ -250,6 +250,24 @@ export function createSeatHoldsService({
           );
         }
 
+        // Chặn 1 tài khoản tạo nhiều phiên (bỏ trống holdToken) để giữ vượt quá giới hạn ghế trên cùng suất chiếu
+        if (userId) {
+          const [{ count: otherUserHoldsCount }] = await trx('seat_holds')
+            .where({ showtime_id: showtimeId, user_id: userId })
+            .andWhere('expires_at', '>', currentTime)
+            .andWhereNot('hold_token', token)
+            .count('*');
+
+          if (Number(otherUserHoldsCount) + uniqueSeatIds.length > maxSeatsPerSession) {
+            throw new HttpError(
+              422,
+              'MAX_SEATS_EXCEEDED',
+              `Mỗi tài khoản chỉ được giữ tối đa ${maxSeatsPerSession} ghế trên cùng một suất chiếu`,
+              [{ field: 'seatIds', message: `Tổng số ghế đang giữ trên suất chiếu vượt quá ${maxSeatsPerSession}` }],
+            );
+          }
+        }
+
         // Kiểm tra quy tắc BR-01 (ghế lẻ, cặp ghế đôi) trên toàn sơ đồ phòng (coi ghế chính token đang giữ là available)
         const allRows = await queryShowtimeSeatRows(trx, showtimeId, showtime.auditorium_id, currentTime);
         const seatsForValidation = allRows.map((row) => {

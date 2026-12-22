@@ -85,6 +85,7 @@ const server = createApp({
   accessTokens,
   seatHoldRateLimitMax: env.SEAT_HOLD_RATE_LIMIT_MAX,
   seatHoldRateLimitWindowMs: env.SEAT_HOLD_RATE_LIMIT_WINDOW_MS,
+  trustProxy: env.TRUST_PROXY,
 }).listen(env.API_PORT, (err) => {
   if (err) throw err;
   logger.info({ port: env.API_PORT, nodeEnv: env.NODE_ENV }, `đang chạy tại http://localhost:${env.API_PORT}`);

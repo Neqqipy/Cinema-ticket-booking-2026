@@ -60,8 +60,15 @@ export function createShowtimeSeatsRouter({ seatHoldsService }) {
  * @param {{ verify: (token: string) => Promise<{ userId: string, role: string, cinemaId: string | null }> }} [deps.accessTokens]
  * @param {number} [deps.rateLimitMax=20]
  * @param {number} [deps.rateLimitWindowMs=60000]
+ * @param {number} [deps.newSessionRateLimitMax=5]
  */
-export function createHoldsRouter({ seatHoldsService, accessTokens, rateLimitMax = 20, rateLimitWindowMs = 60000 }) {
+export function createHoldsRouter({
+  seatHoldsService,
+  accessTokens,
+  rateLimitMax = 20,
+  rateLimitWindowMs = 60000,
+  newSessionRateLimitMax = 5,
+}) {
   const router = Router();
   const holdRateLimiter = createRateLimiter({
     max: rateLimitMax,
@@ -70,17 +77,37 @@ export function createHoldsRouter({ seatHoldsService, accessTokens, rateLimitMax
     code: 'SEAT_HOLD_RATE_LIMITED',
     message: 'Bạn gửi yêu cầu giữ ghế quá nhanh, vui lòng thử lại sau ít phút',
   });
+  const newSessionRateLimiter = createRateLimiter({
+    max: Math.max(1, Math.min(rateLimitMax, newSessionRateLimitMax)),
+    windowMs: rateLimitWindowMs,
+    keyGenerator: (req) => `new:${req.ip || req.socket?.remoteAddress || 'unknown'}`,
+    code: 'SEAT_HOLD_RATE_LIMITED',
+    message: 'Bạn tạo quá nhiều phiên giữ ghế mới, vui lòng thử lại sau ít phút',
+  });
+  const limitNewSession = (req, res, next) => {
+    if (typeof req.body?.holdToken === 'string' && req.body.holdToken.trim().length > 0) {
+      return next();
+    }
+    return newSessionRateLimiter(req, res, next);
+  };
   const maybeAuth = optionalAuthenticate(accessTokens);
 
-  router.post('/', holdRateLimiter, maybeAuth, validateBody(createSeatHoldBodySchema), async (req, res) => {
-    const hold = await seatHoldsService.createHold({
-      showtimeId: req.body.showtimeId,
-      seatIds: req.body.seatIds,
-      holdToken: req.body.holdToken,
-      userId: req.auth?.userId ?? null,
-    });
-    res.status(201).json({ data: hold });
-  });
+  router.post(
+    '/',
+    holdRateLimiter,
+    limitNewSession,
+    maybeAuth,
+    validateBody(createSeatHoldBodySchema),
+    async (req, res) => {
+      const hold = await seatHoldsService.createHold({
+        showtimeId: req.body.showtimeId,
+        seatIds: req.body.seatIds,
+        holdToken: req.body.holdToken,
+        userId: req.auth?.userId ?? null,
+      });
+      res.status(201).json({ data: hold });
+    },
+  );
 
   router.delete(
     '/:holdToken',

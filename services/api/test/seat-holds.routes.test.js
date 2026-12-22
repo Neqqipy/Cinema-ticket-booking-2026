@@ -81,7 +81,7 @@ describe('mapShowtimeSeatRows', () => {
 });
 
 describe('Seat holds & showtime seats routes', () => {
-  function buildTestApp({ rateLimitMax = 20 } = {}) {
+  function buildTestApp({ rateLimitMax = 20, newSessionRateLimitMax = 5 } = {}) {
     const seatHoldsService = {
       getShowtimeSeats: vi.fn().mockResolvedValue({
         showtimeId: SHOWTIME_ID,
@@ -107,6 +107,7 @@ describe('Seat holds & showtime seats routes', () => {
       accessTokens,
       seatHoldRateLimitMax: rateLimitMax,
       seatHoldRateLimitWindowMs: 60000,
+      seatHoldNewSessionRateLimitMax: newSessionRateLimitMax,
     });
 
     return { app, seatHoldsService };
@@ -170,8 +171,9 @@ describe('Seat holds & showtime seats routes', () => {
   });
 
   it('POST /api/v1/holds áp dụng rate limit chống spam giữ ghế ảo (429 + Retry-After)', async () => {
-    const { app } = buildTestApp({ rateLimitMax: 2 });
+    const { app } = buildTestApp({ rateLimitMax: 5, newSessionRateLimitMax: 2 });
 
+    // Không gửi holdToken (tạo phiên mới) bị siết ở ngưỡng newSessionRateLimitMax = 2
     const r1 = await request(app)
       .post('/api/v1/holds')
       .send({ showtimeId: SHOWTIME_ID, seatIds: [SEAT_1] });
@@ -187,6 +189,12 @@ describe('Seat holds & showtime seats routes', () => {
     expect(r3.status).toBe(429);
     expect(r3.body.error.code).toBe('SEAT_HOLD_RATE_LIMITED');
     expect(Number(r3.headers['retry-after'])).toBeGreaterThanOrEqual(1);
+
+    // Phiên đã có holdToken vẫn được thao tác tiếp tới ngưỡng rateLimitMax
+    const r4 = await request(app)
+      .post('/api/v1/holds')
+      .send({ showtimeId: SHOWTIME_ID, seatIds: [SEAT_1], holdToken: VALID_TOKEN });
+    expect(r4.status).toBe(201);
   });
 
   it('DELETE /api/v1/holds/:holdToken nhả ghế thành công với 204', async () => {

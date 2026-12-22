@@ -63,6 +63,22 @@ export const envSchema = z.object({
     .min(1000, 'SEAT_HOLD_RATE_LIMIT_WINDOW_MS phải từ 1000 đến 3600000')
     .max(3600000, 'SEAT_HOLD_RATE_LIMIT_WINDOW_MS phải từ 1000 đến 3600000')
     .default(60000),
+  /** Cấu hình Express `trust proxy` khi chạy sau reverse proxy (`false`, `true` hoặc số hop >= 0); mặc định false */
+  TRUST_PROXY: z
+    .union([z.boolean(), z.string()])
+    .default('false')
+    .transform((value, ctx) => {
+      if (typeof value === 'boolean') return value;
+      const trimmed = value.trim().toLowerCase();
+      if (trimmed === '' || trimmed === 'false') return false;
+      if (trimmed === 'true') return true;
+      if (/^\d+$/.test(trimmed)) return Number(trimmed);
+      ctx.addIssue({
+        code: 'custom',
+        message: 'TRUST_PROXY chỉ nhận true, false hoặc số nguyên không âm (số hop proxy)',
+      });
+      return z.NEVER;
+    }),
   /** Khóa ký HS256 của Access Token: tối thiểu 32 byte (256 bit) theo yêu cầu bảo mật 3.1 */
   JWT_ACCESS_SECRET: envFields
     .string()
