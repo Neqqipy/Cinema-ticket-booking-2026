@@ -7,6 +7,7 @@ import { createAdminUsersRouter } from './modules/admin-users/admin-users.routes
 import { createAuditoriumsRouter } from './modules/auditoriums/auditoriums.routes.js';
 import { createAuthRouter } from './modules/auth/auth.routes.js';
 import { createGenresRouter, createMoviesRouter } from './modules/catalog/catalog.routes.js';
+import { createStaffCheckInRouter } from './modules/check-in/check-in.routes.js';
 import { createCinemasRouter } from './modules/cinemas/cinemas.routes.js';
 import { createConcessionsRouter, createPricingRulesRouter } from './modules/pricing/pricing.routes.js';
 import { createHoldsRouter, createShowtimeSeatsRouter } from './modules/seat-holds/seat-holds.routes.js';
@@ -38,6 +39,11 @@ import { generateOpenApiDocument } from './openapi/document.js';
  * @param {number} [options.seatHoldRateLimitMax]
  * @param {number} [options.seatHoldRateLimitWindowMs]
  * @param {number} [options.seatHoldNewSessionRateLimitMax]
+ * @param {ReturnType<import('./modules/check-in/check-in.service.js').createCheckInService>} [options.checkInService]
+ * @param {import('express').RequestHandler | import('express').RequestHandler[]} [options.staffCheckInGuard]
+ *   Middleware xác thực/phân quyền tiêm vào `/api/v1/staff/*` (bỏ trống sẽ fail-closed 401/403).
+ * @param {number} [options.checkInRateLimitMax]
+ * @param {number} [options.checkInRateLimitWindowMs]
  * @param {boolean | number} [options.trustProxy=false]
  */
 export function createApp({
@@ -59,6 +65,10 @@ export function createApp({
   seatHoldRateLimitMax,
   seatHoldRateLimitWindowMs,
   seatHoldNewSessionRateLimitMax,
+  checkInService,
+  staffCheckInGuard,
+  checkInRateLimitMax,
+  checkInRateLimitWindowMs,
   trustProxy = false,
 } = {}) {
   const app = express();
@@ -120,6 +130,17 @@ export function createApp({
   }
   if (showtimeService) {
     app.use('/api/v1/showtimes', createShowtimesRouter({ showtimeService, writeGuard: showtimeWriteGuard }));
+  }
+  if (checkInService) {
+    app.use(
+      '/api/v1/staff',
+      createStaffCheckInRouter({
+        checkInService,
+        guard: staffCheckInGuard,
+        rateLimitMax: checkInRateLimitMax,
+        rateLimitWindowMs: checkInRateLimitWindowMs,
+      }),
+    );
   }
 
   app.use(notFoundHandler);

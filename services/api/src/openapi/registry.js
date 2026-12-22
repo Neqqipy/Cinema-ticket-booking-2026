@@ -1,6 +1,7 @@
 import { ErrorResponseSchema, HealthResponseSchema, OpenAPIRegistry } from '@cinema/shared-schemas';
 import { registerAuditoriumsOpenApi } from '../modules/auditoriums/auditoriums.openapi.js';
 import { registerCatalogOpenApi } from '../modules/catalog/catalog.openapi.js';
+import { registerCheckInOpenApi } from '../modules/check-in/check-in.openapi.js';
 import { registerCinemasAndAdminUsersOpenApi } from '../modules/cinemas/cinemas.openapi.js';
 import { registerPricingOpenApi } from '../modules/pricing/pricing.openapi.js';
 import { registerSeatHoldsOpenApi } from '../modules/seat-holds/seat-holds.openapi.js';
@@ -52,6 +53,7 @@ openApiRegistry.registerPath({
 
 registerAuditoriumsOpenApi(openApiRegistry);
 registerCatalogOpenApi(openApiRegistry);
+registerCheckInOpenApi(openApiRegistry);
 registerCinemasAndAdminUsersOpenApi(openApiRegistry);
 registerPricingOpenApi(openApiRegistry);
 registerSeatHoldsOpenApi(openApiRegistry);

@@ -73,6 +73,10 @@ export function generateOpenApiDocument() {
         name: 'Seat Holds',
         description: 'Truy vấn trạng thái sơ đồ ghế trực tiếp và giữ ghế tạm thời theo TTL',
       },
+      {
+        name: 'Staff Check-in',
+        description: 'Soát vé vào rạp bằng mã đặt chỗ / QR và danh sách khán giả theo suất chiếu',
+      },
     ],
   });
 }
