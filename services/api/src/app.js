@@ -9,6 +9,7 @@ import { createAuthRouter } from './modules/auth/auth.routes.js';
 import { createGenresRouter, createMoviesRouter } from './modules/catalog/catalog.routes.js';
 import { createCinemasRouter } from './modules/cinemas/cinemas.routes.js';
 import { createConcessionsRouter, createPricingRulesRouter } from './modules/pricing/pricing.routes.js';
+import { createHoldsRouter, createShowtimeSeatsRouter } from './modules/seat-holds/seat-holds.routes.js';
 import { createShowtimesRouter } from './modules/showtimes/showtimes.routes.js';
 import { generateOpenApiDocument } from './openapi/document.js';
 
@@ -32,6 +33,10 @@ import { generateOpenApiDocument } from './openapi/document.js';
  * @param {ReturnType<import('./modules/showtimes/showtime.service.js').createShowtimeService>} [options.showtimeService]
  * @param {import('express').RequestHandler | import('express').RequestHandler[]} [options.showtimeWriteGuard]
  *   Middleware xác thực/phân quyền tiêm vào các write routes của `/api/v1/showtimes` (bỏ trống sẽ fail-closed 401/403).
+ * @param {ReturnType<import('./modules/seat-holds/seat-holds.service.js').createSeatHoldsService>} [options.seatHoldsService]
+ * @param {{ verify: (token: string) => Promise<{ userId: string, role: string, cinemaId: string | null }> }} [options.accessTokens]
+ * @param {number} [options.seatHoldRateLimitMax]
+ * @param {number} [options.seatHoldRateLimitWindowMs]
  */
 export function createApp({
   logger = createLogger({ service: SERVICE_NAME }),
@@ -47,6 +52,10 @@ export function createApp({
   requireAdmin,
   showtimeService,
   showtimeWriteGuard,
+  seatHoldsService,
+  accessTokens,
+  seatHoldRateLimitMax,
+  seatHoldRateLimitWindowMs,
 } = {}) {
   const app = express();
   const openApiDocument = generateOpenApiDocument();
@@ -90,6 +99,18 @@ export function createApp({
   }
   if (concessionsService) {
     app.use('/api/v1/concessions', createConcessionsRouter({ concessionsService, requireAdmin }));
+  }
+  if (seatHoldsService) {
+    app.use('/api/v1/showtimes', createShowtimeSeatsRouter({ seatHoldsService }));
+    app.use(
+      '/api/v1/holds',
+      createHoldsRouter({
+        seatHoldsService,
+        accessTokens,
+        rateLimitMax: seatHoldRateLimitMax,
+        rateLimitWindowMs: seatHoldRateLimitWindowMs,
+      }),
+    );
   }
   if (showtimeService) {
     app.use('/api/v1/showtimes', createShowtimesRouter({ showtimeService, writeGuard: showtimeWriteGuard }));

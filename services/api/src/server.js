@@ -15,6 +15,7 @@ import { createMoviesService } from './modules/catalog/movies.service.js';
 import { createCinemasService } from './modules/cinemas/cinemas.service.js';
 import { createConcessionsService } from './modules/pricing/concessions.service.js';
 import { createPricingRulesService } from './modules/pricing/pricing-rules.service.js';
+import { createSeatHoldsService } from './modules/seat-holds/seat-holds.service.js';
 import { createShowtimeService } from './modules/showtimes/showtime.service.js';
 import { defaultFailClosedWriteGuard } from './modules/showtimes/showtimes.routes.js';
 
@@ -57,6 +58,11 @@ const showtimeService = createShowtimeService({
   db,
   cleaningMinutes: env.SHOWTIME_CLEANING_MINUTES,
 });
+const seatHoldsService = createSeatHoldsService({
+  db,
+  ttlSeconds: env.SEAT_HOLD_TTL_SECONDS,
+  maxSeatsPerSession: env.SEAT_HOLD_MAX_SEATS,
+});
 const requireAdmin = [authenticate(accessTokens), createRoleGuard(['admin'])];
 // Chờ middleware `authorize` và `scopeToCinema` từ Issue #25: giữ fail-closed sau xác thực JWT.
 const showtimeWriteGuard = [authenticate(accessTokens), defaultFailClosedWriteGuard];
@@ -75,6 +81,10 @@ const server = createApp({
   requireAdmin,
   showtimeService,
   showtimeWriteGuard,
+  seatHoldsService,
+  accessTokens,
+  seatHoldRateLimitMax: env.SEAT_HOLD_RATE_LIMIT_MAX,
+  seatHoldRateLimitWindowMs: env.SEAT_HOLD_RATE_LIMIT_WINDOW_MS,
 }).listen(env.API_PORT, (err) => {
   if (err) throw err;
   logger.info({ port: env.API_PORT, nodeEnv: env.NODE_ENV }, `đang chạy tại http://localhost:${env.API_PORT}`);
