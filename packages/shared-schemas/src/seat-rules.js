@@ -21,14 +21,15 @@ function formatSeatCode(seat) {
   return `${seat.rowLabel}${seat.seatNumber}`;
 }
 
+function getNormalizedCoupleGroup(seat) {
+  return typeof seat?.coupleGroup === 'string' ? seat.coupleGroup.trim() : '';
+}
+
 function coupleGroupKey(seat) {
-  return `${seat.rowLabel}:${seat.coupleGroup}`;
+  return `${seat.rowLabel}:${getNormalizedCoupleGroup(seat)}`;
 }
 
 function normalizeSelectedIds(selectedSeatIds) {
-  if (Array.isArray(selectedSeatIds)) {
-    return [...new Set(selectedSeatIds)].filter((id) => typeof id === 'string' && id.length > 0);
-  }
   if (
     selectedSeatIds &&
     typeof selectedSeatIds !== 'string' &&
@@ -53,7 +54,8 @@ export function expandCoupleSeatSelection(seats, seatId) {
   if (!Array.isArray(seats) || !seatId) return [];
   const target = seats.find((seat) => seat && seat.id === seatId);
   if (!target) return [];
-  if (target.seatType !== 'couple' || !target.coupleGroup) {
+  const targetGroup = getNormalizedCoupleGroup(target);
+  if (target.seatType !== 'couple' || !targetGroup) {
     return [target.id];
   }
   return seats
@@ -62,7 +64,7 @@ export function expandCoupleSeatSelection(seats, seatId) {
         seat &&
         seat.seatType === 'couple' &&
         seat.rowLabel === target.rowLabel &&
-        seat.coupleGroup === target.coupleGroup,
+        getNormalizedCoupleGroup(seat) === targetGroup,
     )
     .sort((a, b) => a.seatNumber - b.seatNumber)
     .map((seat) => seat.id);
@@ -130,7 +132,11 @@ export function validateSeatSelection(
     return { valid: false, violations };
   }
 
-  if (Number.isFinite(maxSeatsPerSelection) && uniqueSelectedIds.length > maxSeatsPerSelection) {
+  if (
+    Number.isInteger(maxSeatsPerSelection) &&
+    maxSeatsPerSelection > 0 &&
+    uniqueSelectedIds.length > maxSeatsPerSelection
+  ) {
     violations.push({
       code: SEAT_RULE_CODES.MAX_SEATS_EXCEEDED,
       message: `Mỗi lần đặt chỉ được chọn tối đa ${maxSeatsPerSelection} ghế`,
@@ -184,7 +190,7 @@ export function validateSeatSelection(
   if (hasCoupleSelected) {
     const coupleGroups = new Map();
     for (const seat of safeSeats) {
-      if (seat.seatType === 'couple' && seat.coupleGroup) {
+      if (seat.seatType === 'couple' && getNormalizedCoupleGroup(seat)) {
         const key = coupleGroupKey(seat);
         if (!coupleGroups.has(key)) coupleGroups.set(key, []);
         coupleGroups.get(key).push(seat);
@@ -196,7 +202,7 @@ export function validateSeatSelection(
       const seat = seatById.get(id);
       if (seat.seatType !== 'couple') continue;
 
-      if (!seat.coupleGroup) {
+      if (!getNormalizedCoupleGroup(seat)) {
         incompleteCoupleSeatIds.add(seat.id);
         violations.push({
           code: SEAT_RULE_CODES.INCOMPLETE_COUPLE_SEAT,
@@ -214,18 +220,15 @@ export function validateSeatSelection(
       const pair = coupleGroups.get(key) ?? [];
       const allSelected = pair.length === 2 && pair.every((member) => selectedSet.has(member.id));
       if (!allSelected) {
-        for (const member of pair) {
+        const sortedPair = pair.slice().sort((a, b) => a.seatNumber - b.seatNumber);
+        for (const member of sortedPair) {
           incompleteCoupleSeatIds.add(member.id);
         }
-        const pairLabels = pair
-          .slice()
-          .sort((a, b) => a.seatNumber - b.seatNumber)
-          .map(formatSeatCode)
-          .join('-');
+        const pairLabels = sortedPair.map(formatSeatCode).join('-');
         violations.push({
           code: SEAT_RULE_CODES.INCOMPLETE_COUPLE_SEAT,
           message: `Ghế đôi (${pairLabels || formatSeatCode(seat)}) phải được chọn đủ cả cặp 2 ghế`,
-          seatIds: pair.map((member) => member.id),
+          seatIds: sortedPair.map((member) => member.id),
           rowLabel: seat.rowLabel,
         });
       }

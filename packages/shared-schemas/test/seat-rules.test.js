@@ -241,4 +241,99 @@ describe('validateSeatSelection & expandCoupleSeatSelection (BR-01)', () => {
     expect(validateSeatSelection(rowA, {}).violations[0].code).toBe(SEAT_RULE_CODES.EMPTY_SELECTION);
     expect(validateSeatSelection(rowA, null).violations[0].code).toBe(SEAT_RULE_CODES.EMPTY_SELECTION);
   });
+
+  it('xử lý đúng đầu vào seats không theo thứ tự seatNumber và giữ thứ tự seatIds ổn định', () => {
+    const unsortedRowA = makeRow('A', 5).reverse();
+    const gapResult = validateSeatSelection(unsortedRowA, ['A2', 'A3']);
+    expect(gapResult.valid).toBe(false);
+    expect(gapResult.violations).toEqual([
+      expect.objectContaining({ code: SEAT_RULE_CODES.SINGLE_GAP_SEAT, seatIds: ['A1'], rowLabel: 'A' }),
+    ]);
+
+    const unsortedCouple = makeCoupleRow('H', 4).reverse();
+    const coupleResult = validateSeatSelection(unsortedCouple, ['H2']);
+    expect(coupleResult.valid).toBe(false);
+    expect(coupleResult.violations).toEqual([
+      expect.objectContaining({
+        code: SEAT_RULE_CODES.INCOMPLETE_COUPLE_SEAT,
+        seatIds: ['H1', 'H2'],
+        rowLabel: 'H',
+      }),
+    ]);
+  });
+
+  it('chặn ghế đôi thiếu coupleGroup (null hoặc chỉ chứa khoảng trắng) và chuẩn hóa khoảng trắng thừa', () => {
+    const rowH = [
+      { id: 'H1', rowLabel: 'H', seatNumber: 1, seatType: 'couple', coupleGroup: null, isActive: true },
+      { id: 'H2', rowLabel: 'H', seatNumber: 2, seatType: 'couple', coupleGroup: '   ', isActive: true },
+      { id: 'H3', rowLabel: 'H', seatNumber: 3, seatType: 'couple', coupleGroup: ' H-02 ', isActive: true },
+      { id: 'H4', rowLabel: 'H', seatNumber: 4, seatType: 'couple', coupleGroup: 'H-02', isActive: true },
+    ];
+
+    expect(validateSeatSelection(rowH, ['H1']).violations[0].code).toBe(SEAT_RULE_CODES.INCOMPLETE_COUPLE_SEAT);
+    expect(validateSeatSelection(rowH, ['H2']).violations[0].code).toBe(SEAT_RULE_CODES.INCOMPLETE_COUPLE_SEAT);
+    expect(expandCoupleSeatSelection(rowH, 'H2')).toEqual(['H2']);
+    expect(expandCoupleSeatSelection(rowH, 'H3')).toEqual(['H3', 'H4']);
+    expect(validateSeatSelection(rowH, ['H3', 'H4'])).toEqual({ valid: true, violations: [] });
+  });
+
+  it('chặn chọn ghế còn lại khi đối tác trong cặp ghế đôi đã bán hoặc đang bảo trì', () => {
+    const bookedPartnerRow = makeCoupleRow('H', 4).map((seat) =>
+      seat.id === 'H1' ? { ...seat, status: 'booked' } : seat,
+    );
+    const bookedResult = validateSeatSelection(bookedPartnerRow, ['H2']);
+    expect(bookedResult.valid).toBe(false);
+    expect(bookedResult.violations).toEqual([
+      expect.objectContaining({
+        code: SEAT_RULE_CODES.INCOMPLETE_COUPLE_SEAT,
+        seatIds: ['H1', 'H2'],
+        rowLabel: 'H',
+      }),
+    ]);
+
+    const inactivePartnerRow = makeCoupleRow('H', 4).map((seat) =>
+      seat.id === 'H4' ? { ...seat, isActive: false } : seat,
+    );
+    const inactiveResult = validateSeatSelection(inactivePartnerRow, ['H3']);
+    expect(inactiveResult.valid).toBe(false);
+    expect(inactiveResult.violations).toEqual([
+      expect.objectContaining({
+        code: SEAT_RULE_CODES.INCOMPLETE_COUPLE_SEAT,
+        seatIds: ['H3', 'H4'],
+        rowLabel: 'H',
+      }),
+    ]);
+  });
+
+  it('báo đồng thời 2 lỗi SINGLE_GAP_SEAT khi chọn 1 ghế ở giữa tạo 2 ghế lẻ hai bên', () => {
+    const rowA = makeRow('A', 3);
+    const result = validateSeatSelection(rowA, ['A2']);
+
+    expect(result.valid).toBe(false);
+    expect(result.violations).toHaveLength(2);
+    expect(result.violations).toEqual([
+      expect.objectContaining({ code: SEAT_RULE_CODES.SINGLE_GAP_SEAT, seatIds: ['A1'], rowLabel: 'A' }),
+      expect.objectContaining({ code: SEAT_RULE_CODES.SINGLE_GAP_SEAT, seatIds: ['A3'], rowLabel: 'A' }),
+    ]);
+  });
+
+  it('hỗ trợ options.maxSeatsPerSelection tùy biến và bỏ qua giá trị giới hạn <= 0', () => {
+    const rowA = makeRow('A', 6);
+
+    expect(validateSeatSelection(rowA, ['A1', 'A2'], { maxSeatsPerSelection: 2 })).toEqual({
+      valid: true,
+      violations: [],
+    });
+
+    const exceeded = validateSeatSelection(rowA, ['A1', 'A2', 'A3'], { maxSeatsPerSelection: 2 });
+    expect(exceeded.valid).toBe(false);
+    expect(exceeded.violations).toEqual([
+      expect.objectContaining({ code: SEAT_RULE_CODES.MAX_SEATS_EXCEEDED, seatIds: ['A1', 'A2', 'A3'] }),
+    ]);
+
+    expect(validateSeatSelection(rowA, ['A1', 'A2'], { maxSeatsPerSelection: 0 })).toEqual({
+      valid: true,
+      violations: [],
+    });
+  });
 });
