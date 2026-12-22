@@ -1,5 +1,5 @@
 import request from 'supertest';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../src/app.js';
 import { createDb } from '../src/db/knex.js';
 import { NGUYEN_VAN_CU_SLUG } from '../src/db/seeds/02_cinemas_auditoriums_seats.js';
@@ -69,9 +69,14 @@ describe.skipIf(!DB_URL)('RBAC authorize & scopeToCinema (PostgreSQL 17)', () =>
     });
   });
 
-  beforeEach(async () => {
+  /** Dọn suất chiếu kiểm thử (từ 2027) cùng đơn đặt vé gắn với chúng (`fk_bookings_showtime_id` là RESTRICT). */
+  async function cleanupTestShowtimes() {
+    const testShowtimeIds = db('showtimes').where('starts_at', '>=', new Date('2027-01-01T00:00:00Z')).select('id');
+    await db('bookings').whereIn('showtime_id', testShowtimeIds).del();
     await db('showtimes').where('starts_at', '>=', new Date('2027-01-01T00:00:00Z')).del();
-  });
+  }
+
+  beforeEach(cleanupTestShowtimes);
 
   afterAll(async () => {
     vi.unstubAllEnvs();
@@ -164,14 +169,85 @@ describe.skipIf(!DB_URL)('RBAC authorize & scopeToCinema (PostgreSQL 17)', () =>
     await request(app).delete(`/api/v1/showtimes/${foreignId}`).set(auth('admin')).expect(204);
   });
 
-  it('GET /api/v1/showtimes/bookings của Manager bị ép về cụm rạp mình kể cả khi truyền cinemaId rạp khác', async () => {
-    const res = await request(app)
-      .get('/api/v1/showtimes/bookings')
-      .query({ cinemaId: fixtures.otherCinema.id })
-      .set(auth('manager'));
-    expect(res.status).toBe(200);
-    expect(res.body.data).toEqual([]);
+  describe('danh sách đặt chỗ theo cụm rạp (có booking thật ở cả 2 rạp)', () => {
+    let showtimeA;
+    let showtimeB;
+    const BOOKING_A = 'RBAC-TEST-A001';
+    const BOOKING_B = 'RBAC-TEST-B001';
 
-    await request(app).get('/api/v1/showtimes/bookings').set(auth('customer')).expect(403);
+    beforeEach(async () => {
+      const createdA = await createShowtimeAs('admin', fixtures.nvcAud.id, '2027-02-04T02:00:00Z');
+      const createdB = await createShowtimeAs('admin', fixtures.otherAud.id, '2027-02-04T02:00:00Z');
+      expect(createdA.status).toBe(201);
+      expect(createdB.status).toBe(201);
+      showtimeA = createdA.body.data.id;
+      showtimeB = createdB.body.data.id;
+
+      const customer = await db('users').where({ email: 'customer01@cinemavn.demo' }).first('id');
+      const booking = (code, showtimeId) => ({
+        booking_code: code,
+        user_id: customer.id,
+        showtime_id: showtimeId,
+        customer_name: 'Khách Kiểm Thử RBAC',
+        customer_email: 'customer01@cinemavn.demo',
+        total_amount_vnd: 90000,
+        status: 'confirmed',
+      });
+      await db('bookings').insert([booking(BOOKING_A, showtimeA), booking(BOOKING_B, showtimeB)]);
+    });
+
+    afterEach(cleanupTestShowtimes);
+
+    const codesOf = (res) => res.body.data.map((item) => item.bookingCode);
+
+    it('Manager rạp A truyền cinemaId rạp B -> 200 với data rỗng, không lộ booking rạp B', async () => {
+      const res = await request(app)
+        .get('/api/v1/showtimes/bookings')
+        .query({ cinemaId: fixtures.otherCinema.id })
+        .set(auth('manager'));
+      expect(res.status).toBe(200);
+      expect(res.body.data).toEqual([]);
+      expect(res.body.meta.total).toBe(0);
+    });
+
+    it('Manager rạp A không truyền cinemaId -> chỉ thấy booking rạp A', async () => {
+      const res = await request(app).get('/api/v1/showtimes/bookings').set(auth('manager'));
+      expect(res.status).toBe(200);
+      expect(codesOf(res)).toContain(BOOKING_A);
+      expect(codesOf(res)).not.toContain(BOOKING_B);
+      expect(res.body.data.every((item) => item.cinemaId === fixtures.nvcCinema.id)).toBe(true);
+    });
+
+    it('Manager rạp A xem đặt chỗ của suất chiếu rạp B đang có booking thật -> 404', async () => {
+      const res = await request(app).get(`/api/v1/showtimes/${showtimeB}/bookings`).set(auth('manager'));
+      expect(res.status).toBe(404);
+      expect(res.body.error.code).toBe('SHOWTIME_NOT_FOUND');
+
+      const own = await request(app).get(`/api/v1/showtimes/${showtimeA}/bookings`).set(auth('manager'));
+      expect(own.status).toBe(200);
+      expect(codesOf(own)).toEqual([BOOKING_A]);
+    });
+
+    it('Admin thấy booking của mọi cụm rạp, kể cả rạp B', async () => {
+      const res = await request(app).get('/api/v1/showtimes/bookings').set(auth('admin'));
+      expect(res.status).toBe(200);
+      expect(codesOf(res)).toEqual(expect.arrayContaining([BOOKING_A, BOOKING_B]));
+
+      const byCinema = await request(app)
+        .get('/api/v1/showtimes/bookings')
+        .query({ cinemaId: fixtures.otherCinema.id })
+        .set(auth('admin'));
+      expect(byCinema.status).toBe(200);
+      expect(codesOf(byCinema)).toContain(BOOKING_B);
+      expect(codesOf(byCinema)).not.toContain(BOOKING_A);
+    });
+
+    it('Staff và Customer bị chặn 403 FORBIDDEN', async () => {
+      for (const key of ['staff', 'customer']) {
+        const res = await request(app).get('/api/v1/showtimes/bookings').set(auth(key));
+        expect(res.status, key).toBe(403);
+        expect(res.body.error.code).toBe('FORBIDDEN');
+      }
+    });
   });
 });

@@ -1,8 +1,12 @@
+import { USER_ROLES } from '@cinema/shared-schemas/auth';
 import { authenticate } from './authenticate.js';
 import { HttpError } from './errors.js';
 
-/** Bốn vai trò có tài khoản, khớp ràng buộc `ck_users_role` của bảng `users`. */
-export const ROLES = Object.freeze(['customer', 'staff', 'manager', 'admin']);
+/**
+ * Bốn vai trò có tài khoản, khớp ràng buộc `ck_users_role` của bảng `users`.
+ * Lấy từ `USER_ROLES` dùng chung để đồng bộ một nguồn với schema OpenAPI và module cụm rạp.
+ */
+export const ROLES = Object.freeze([...USER_ROLES]);
 
 /** Vai trò bị giới hạn dữ liệu theo cụm rạp được phân công (`users.cinema_id`). */
 export const CINEMA_SCOPED_ROLES = Object.freeze(['manager', 'staff']);
@@ -67,7 +71,7 @@ export function scopeToCinema() {
       return next();
     }
     if (CINEMA_SCOPED_ROLES.includes(principal.role)) {
-      if (!principal.cinemaId) {
+      if (typeof principal.cinemaId !== 'string' || principal.cinemaId.trim() === '') {
         return next(
           new HttpError(
             403,

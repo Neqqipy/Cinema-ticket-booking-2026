@@ -14,6 +14,12 @@ const PRINCIPALS = {
   managerA: { userId: 'u-manager-a', role: 'manager', cinemaId: CINEMA_A },
   staffA: { userId: 'u-staff-a', role: 'staff', cinemaId: CINEMA_A },
   managerNoCinema: { userId: 'u-manager-x', role: 'manager', cinemaId: null },
+  staffNoCinema: { userId: 'u-staff-x', role: 'staff', cinemaId: null },
+  managerEmptyCinema: { userId: 'u-manager-e', role: 'manager', cinemaId: '' },
+  managerBlankCinema: { userId: 'u-manager-b', role: 'manager', cinemaId: '   ' },
+  managerNumericCinema: { userId: 'u-manager-n', role: 'manager', cinemaId: 123 },
+  missingRole: { userId: 'u-missing-role', cinemaId: null },
+  unknownRole: { userId: 'u-unknown-role', role: 'superadmin', cinemaId: null },
   customerA: { userId: CUSTOMER_A, role: 'customer', cinemaId: null },
   customerB: { userId: CUSTOMER_B, role: 'customer', cinemaId: null },
 };
@@ -58,6 +64,15 @@ describe('authorize(...roles)', () => {
     await request(app).get('/probe').set('x-test-principal', 'customerA').expect(403);
   });
 
+  it('đã xác thực nhưng thiếu vai trò hoặc vai trò không hợp lệ -> 403 FORBIDDEN', async () => {
+    const app = buildApp(authorize('admin'));
+    for (const key of ['missingRole', 'unknownRole']) {
+      const res = await request(app).get('/probe').set('x-test-principal', key);
+      expect(res.status, key).toBe(403);
+      expect(res.body.error.code).toBe('FORBIDDEN');
+    }
+  });
+
   it('báo lỗi ngay khi khai báo thiếu vai trò hoặc gõ sai tên vai trò', () => {
     expect(() => authorize()).toThrow(/ít nhất 1 vai trò/);
     expect(() => authorize('admin', 'superadmin')).toThrow(/superadmin/);
@@ -85,8 +100,23 @@ describe('scopeToCinema()', () => {
     expect(res.body.error.code).toBe('CINEMA_SCOPE_REQUIRED');
   });
 
-  it('Customer -> 403, chưa xác thực -> 401', async () => {
+  it('Staff chưa được phân công cụm rạp (cinemaId null) -> 403 CINEMA_SCOPE_REQUIRED', async () => {
+    const res = await request(app).get('/probe').set('x-test-principal', 'staffNoCinema');
+    expect(res.status).toBe(403);
+    expect(res.body.error.code).toBe('CINEMA_SCOPE_REQUIRED');
+  });
+
+  it('cinemaId rỗng, toàn khoảng trắng hoặc không phải chuỗi -> 403 CINEMA_SCOPE_REQUIRED', async () => {
+    for (const key of ['managerEmptyCinema', 'managerBlankCinema', 'managerNumericCinema']) {
+      const res = await request(app).get('/probe').set('x-test-principal', key);
+      expect(res.status, key).toBe(403);
+      expect(res.body.error.code).toBe('CINEMA_SCOPE_REQUIRED');
+    }
+  });
+
+  it('Customer hoặc vai trò không hợp lệ -> 403, chưa xác thực -> 401', async () => {
     await request(app).get('/probe').set('x-test-principal', 'customerA').expect(403);
+    await request(app).get('/probe').set('x-test-principal', 'unknownRole').expect(403);
     await request(app).get('/probe').expect(401);
   });
 });
@@ -131,6 +161,18 @@ describe('assertOwnership() chống IDOR', () => {
   it('đơn của khách vãng lai (không có chủ sở hữu) không lọt cho tài khoản nào', () => {
     expect(() => assertOwnership({ id: 'g-1', userId: null }, PRINCIPALS.customerA)).toThrow();
     expect(() => assertOwnership({ id: 'g-1', userId: CUSTOMER_A }, null)).toThrow();
+  });
+
+  it('tài nguyên không tồn tại (undefined) -> 404', () => {
+    let error;
+    try {
+      assertOwnership(undefined, PRINCIPALS.customerA);
+    } catch (err) {
+      error = err;
+    }
+    expect(error).toBeDefined();
+    expect(error.status).toBe(404);
+    expect(error.code).toBe('NOT_FOUND');
   });
 });
 
