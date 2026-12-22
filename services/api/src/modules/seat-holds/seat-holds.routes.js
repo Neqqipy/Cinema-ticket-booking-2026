@@ -8,6 +8,7 @@ import {
 } from '@cinema/shared-schemas/seat-holds';
 import { showtimeIdParamsSchema } from '@cinema/shared-schemas/showtimes';
 import { optionalAuthenticate } from '../../http/authenticate.js';
+import { HttpError } from '../../http/errors.js';
 import { createRateLimiter } from '../../http/rate-limit.js';
 import { validateBody, validateParams, validateQuery } from '../../http/validate.js';
 
@@ -28,11 +29,17 @@ export function createShowtimeSeatsRouter({ seatHoldsService }) {
     async (req, res) => {
       const headerTokenRaw = req.get('x-hold-token');
       let holdToken = req.validatedQuery.holdToken;
-      if (headerTokenRaw) {
+      if (headerTokenRaw !== undefined) {
         const parsed = holdTokenSchema.safeParse(headerTokenRaw);
-        if (parsed.success) {
-          holdToken = parsed.data;
+        if (!parsed.success) {
+          throw new HttpError(422, 'VALIDATION_ERROR', 'Dữ liệu đầu vào không hợp lệ', [
+            {
+              field: 'x-hold-token',
+              message: parsed.error.issues[0]?.message ?? 'Mã phiên giữ ghế không hợp lệ',
+            },
+          ]);
         }
+        holdToken = parsed.data;
       }
 
       const data = await seatHoldsService.getShowtimeSeats(req.validatedParams.id, { holdToken });

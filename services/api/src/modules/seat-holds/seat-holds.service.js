@@ -166,6 +166,21 @@ export function createSeatHoldsService({
           .forUpdate()
           .select('id', 'row_label', 'seat_number', 'is_active');
 
+        // Khóa chia sẻ (FOR SHARE) dòng showtimes sau khi khóa seats (thứ tự seats -> showtimes tránh deadlock)
+        // để chặn race condition khi transitionStatus (#19) đồng thời đóng/hủy suất chiếu.
+        const lockedShowtime = await trx('showtimes')
+          .where({ id: showtimeId })
+          .forShare()
+          .first('id', 'auditorium_id', 'starts_at', 'status');
+
+        if (
+          !lockedShowtime ||
+          lockedShowtime.status !== 'on_sale' ||
+          new Date(lockedShowtime.starts_at).getTime() <= currentTime.getTime()
+        ) {
+          throw new HttpError(409, 'SHOWTIME_NOT_AVAILABLE', 'Suất chiếu không còn mở bán hoặc đã bắt đầu');
+        }
+
         if (lockedSeats.length !== uniqueSeatIds.length) {
           const foundSet = new Set(lockedSeats.map((s) => s.id));
           const missing = uniqueSeatIds.filter((id) => !foundSet.has(id));

@@ -12,7 +12,7 @@ import {
   showtimeIdParamsSchema,
   showtimeSeatsQuerySchema,
 } from '@cinema/shared-schemas';
-import { z } from 'zod';
+import { z } from '@cinema/shared-schemas/openapi';
 
 const jsonError = (description) => ({
   description,
