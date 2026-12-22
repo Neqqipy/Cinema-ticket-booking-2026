@@ -13,6 +13,12 @@ export const SHOWTIME_SORT_FIELDS = ['startsAt', 'endsAt', 'createdAt', 'status'
 /** Chiều sắp xếp hợp lệ. */
 export const SHOWTIME_SORT_DIRECTIONS = ['asc', 'desc'];
 
+/** Trạng thái đơn đặt chỗ hợp lệ (khớp `ck_bookings_status`). */
+export const SHOWTIME_BOOKING_STATUSES = ['pending_payment', 'confirmed', 'cancelled', 'expired'];
+
+/** Danh sách cột cho phép sắp xếp đơn đặt chỗ (whitelist chống SQL Injection). */
+export const SHOWTIME_BOOKING_SORT_FIELDS = ['createdAt', 'totalAmountVnd', 'status'];
+
 const uuidField = (label) =>
   z.uuid({ error: `${label} phải là UUID hợp lệ` }).openapi({
     example: '550e8400-e29b-41d4-a716-446655440000',
@@ -125,3 +131,99 @@ export const ShowtimeListResponseSchema = z
     meta: PaginationMetaSchema,
   })
   .openapi('ShowtimeListResponse');
+
+export const transitionShowtimeStatusBodySchema = z
+  .object({
+    status: showtimeStatusSchema,
+  })
+  .openapi('TransitionShowtimeStatusRequest');
+
+export const showtimeBookingStatusSchema = z
+  .enum(SHOWTIME_BOOKING_STATUSES, {
+    error: `Trạng thái đơn đặt chỗ chỉ nhận một trong: ${SHOWTIME_BOOKING_STATUSES.join(', ')}`,
+  })
+  .openapi({ example: 'confirmed', description: 'Trạng thái đơn đặt chỗ' });
+
+const bookingCodeFilterSchema = z
+  .string()
+  .trim()
+  .min(1, { error: 'Mã đặt chỗ không được để trống' })
+  .max(32, { error: 'Mã đặt chỗ tối đa 32 ký tự' })
+  .openapi({
+    example: 'CNM-20261222-ABCD',
+    description: 'Lọc theo mã đặt chỗ (khớp tiền tố, không phân biệt hoa thường)',
+  });
+
+export const listBookingsForShowtimeQuerySchema = PaginationQuerySchema.extend({
+  status: showtimeBookingStatusSchema.optional(),
+  bookingCode: bookingCodeFilterSchema.optional(),
+  sortBy: z
+    .enum(SHOWTIME_BOOKING_SORT_FIELDS, {
+      error: `Trường sắp xếp chỉ nhận một trong: ${SHOWTIME_BOOKING_SORT_FIELDS.join(', ')}`,
+    })
+    .default('createdAt')
+    .openapi({ example: 'createdAt', description: 'Cột sắp xếp theo whitelist' }),
+  sortDir: z
+    .enum(SHOWTIME_SORT_DIRECTIONS, {
+      error: `Chiều sắp xếp chỉ nhận một trong: ${SHOWTIME_SORT_DIRECTIONS.join(', ')}`,
+    })
+    .default('desc')
+    .openapi({ example: 'desc', description: 'Chiều sắp xếp tăng dần (asc) hoặc giảm dần (desc)' }),
+}).openapi('ListBookingsForShowtimeQuery');
+
+export const listShowtimeBookingsQuerySchema = listBookingsForShowtimeQuerySchema
+  .extend({
+    cinemaId: uuidField('Cụm rạp').optional(),
+    showtimeId: uuidField('Suất chiếu').optional(),
+    movieId: uuidField('Phim').optional(),
+    from: isoDateTimeField('Mốc thời gian bắt đầu lọc', '2026-12-22T00:00:00.000Z').optional(),
+    to: isoDateTimeField('Mốc thời gian kết thúc lọc', '2026-12-22T23:59:59.000Z').optional(),
+  })
+  .refine((query) => !query.from || !query.to || Date.parse(query.from) <= Date.parse(query.to), {
+    path: ['to'],
+    message: 'Mốc thời gian kết thúc (to) phải lớn hơn hoặc bằng mốc bắt đầu (from)',
+  })
+  .openapi('ListShowtimeBookingsQuery');
+
+export const ShowtimeBookingDtoSchema = z
+  .object({
+    id: uuidField('Đơn đặt chỗ'),
+    bookingCode: z
+      .string()
+      .min(1)
+      .max(32)
+      .openapi({ example: 'CNM-20261222-ABCD', description: 'Mã đặt chỗ duy nhất' }),
+    showtimeId: uuidField('Suất chiếu'),
+    cinemaId: uuidField('Cụm rạp'),
+    auditoriumId: uuidField('Phòng chiếu'),
+    auditoriumName: z.string().min(1).openapi({ example: 'Phòng 1 - 2D', description: 'Tên phòng chiếu' }),
+    movieId: uuidField('Phim'),
+    movieTitle: z.string().min(1).openapi({ example: 'Đất Rừng Phương Nam', description: 'Tên phim' }),
+    showtimeStartsAt: isoDateTimeField('Thời gian bắt đầu suất chiếu', '2026-12-22T12:00:00.000Z'),
+    showtimeStatus: showtimeStatusSchema,
+    userId: uuidField('Người dùng').nullable(),
+    customerName: z.string().min(1).max(100).openapi({ example: 'Nguyễn Văn An', description: 'Họ tên người đặt' }),
+    customerEmail: z.string().email().max(254).openapi({ example: 'an@example.com', description: 'Email người đặt' }),
+    customerPhone: z
+      .string()
+      .max(20)
+      .nullable()
+      .openapi({ example: '0901234567', description: 'Số điện thoại người đặt' }),
+    totalAmountVnd: z.number().int().min(0).openapi({ example: 190000, description: 'Tổng tiền đơn đặt chỗ (VND)' }),
+    status: showtimeBookingStatusSchema,
+    seatCount: z.number().int().min(0).openapi({ example: 2, description: 'Số lượng ghế trong đơn' }),
+    seats: z
+      .array(z.string().min(1))
+      .openapi({ example: ['A1', 'A2'], description: 'Danh sách mã ghế của đơn đặt chỗ' }),
+    checkedInAt: isoDateTimeField('Thời điểm soát vé', '2026-12-22T11:45:00.000Z').nullable(),
+    createdAt: isoDateTimeField('Thời điểm tạo đơn', '2026-12-21T10:00:00.000Z'),
+    updatedAt: isoDateTimeField('Thời điểm cập nhật gần nhất', '2026-12-21T10:00:00.000Z'),
+  })
+  .openapi('ShowtimeBooking');
+
+export const ShowtimeBookingListResponseSchema = z
+  .object({
+    data: z.array(ShowtimeBookingDtoSchema),
+    meta: PaginationMetaSchema,
+  })
+  .openapi('ShowtimeBookingListResponse');

@@ -50,6 +50,14 @@ export function generateOpenApiDocument() {
         description: 'Quản lý tài khoản người dùng dành cho quản trị viên',
       },
       {
+        name: 'Genres',
+        description: 'Quản lý danh mục thể loại phim',
+      },
+      {
+        name: 'Movies',
+        description: 'Quản lý phim, gợi ý autocomplete và tìm kiếm đa tiêu chí',
+      },
+      {
         name: 'Pricing Rules',
         description: 'Quản lý bảng giá vé theo định dạng phòng chiếu, loại ghế, loại ngày và khung giờ',
       },
@@ -60,6 +68,10 @@ export function generateOpenApiDocument() {
       {
         name: 'Showtimes',
         description: 'Quản lý lịch suất chiếu và kiểm tra trùng giờ phòng chiếu',
+      },
+      {
+        name: 'Seat Holds',
+        description: 'Truy vấn trạng thái sơ đồ ghế trực tiếp và giữ ghế tạm thời theo TTL',
       },
     ],
   });

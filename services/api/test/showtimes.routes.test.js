@@ -2,7 +2,12 @@ import express from 'express';
 import request from 'supertest';
 import { describe, expect, it, vi } from 'vitest';
 import { createLogger, requestLogger } from '@cinema/observability';
-import { ErrorResponseSchema, ShowtimeDetailResponseSchema, ShowtimeListResponseSchema } from '@cinema/shared-schemas';
+import {
+  ErrorResponseSchema,
+  ShowtimeBookingListResponseSchema,
+  ShowtimeDetailResponseSchema,
+  ShowtimeListResponseSchema,
+} from '@cinema/shared-schemas';
 import { createApp } from '../src/app.js';
 import { HttpError, errorHandler, notFoundHandler } from '../src/http/errors.js';
 import { createShowtimesRouter } from '../src/modules/showtimes/showtimes.routes.js';
@@ -11,6 +16,7 @@ const MOVIE_ID = '550e8400-e29b-41d4-a716-446655440001';
 const AUDITORIUM_ID = '550e8400-e29b-41d4-a716-446655440002';
 const CINEMA_ID = '550e8400-e29b-41d4-a716-446655440003';
 const SHOWTIME_ID = '550e8400-e29b-41d4-a716-446655440004';
+const BOOKING_ID = '550e8400-e29b-41d4-a716-446655440099';
 
 const sampleShowtime = {
   id: SHOWTIME_ID,
@@ -25,6 +31,30 @@ const sampleShowtime = {
   updatedAt: '2026-12-20T10:00:00.000Z',
 };
 
+const sampleBooking = {
+  id: BOOKING_ID,
+  bookingCode: 'CNM-20261222-ABCD',
+  showtimeId: SHOWTIME_ID,
+  cinemaId: CINEMA_ID,
+  auditoriumId: AUDITORIUM_ID,
+  auditoriumName: 'Phòng 1 - 2D',
+  movieId: MOVIE_ID,
+  movieTitle: 'Đất Rừng Phương Nam',
+  showtimeStartsAt: '2026-12-22T12:00:00.000Z',
+  showtimeStatus: 'on_sale',
+  userId: null,
+  customerName: 'Nguyễn Văn An',
+  customerEmail: 'an@example.com',
+  customerPhone: '0901234567',
+  totalAmountVnd: 190000,
+  status: 'confirmed',
+  seatCount: 2,
+  seats: ['A1', 'A2'],
+  checkedInAt: null,
+  createdAt: '2026-12-21T10:00:00.000Z',
+  updatedAt: '2026-12-21T10:00:00.000Z',
+};
+
 const allowWriteGuard = (_req, _res, next) => next();
 
 function buildApp(overrides = {}, options = {}) {
@@ -37,6 +67,15 @@ function buildApp(overrides = {}, options = {}) {
     create: vi.fn(async () => sampleShowtime),
     update: vi.fn(async () => sampleShowtime),
     remove: vi.fn(async () => undefined),
+    transitionStatus: vi.fn(async () => ({ ...sampleShowtime, status: 'on_sale' })),
+    listBookings: vi.fn(async () => ({
+      data: [sampleBooking],
+      meta: { page: 1, pageSize: 20, total: 1, totalPages: 1 },
+    })),
+    listBookingsByShowtime: vi.fn(async () => ({
+      data: [sampleBooking],
+      meta: { page: 1, pageSize: 20, total: 1, totalPages: 1 },
+    })),
     ...overrides,
   };
   const showtimeWriteGuard = 'writeGuard' in options ? options.writeGuard : allowWriteGuard;
@@ -279,6 +318,112 @@ describe('Showtimes routes (tầng HTTP)', () => {
     });
   });
 
+  describe('PATCH /:id/status và GET bookings (vòng đời suất chiếu & đơn đặt chỗ)', () => {
+    it('fail-closed: không truyền writeGuard thì PATCH /:id/status, GET /bookings, GET /:id/bookings đều trả 401', async () => {
+      const { app, showtimeService } = buildApp({}, { writeGuard: undefined });
+
+      await request(app).patch(`/api/v1/showtimes/${SHOWTIME_ID}/status`).send({ status: 'on_sale' }).expect(401);
+      await request(app).get('/api/v1/showtimes/bookings').expect(401);
+      await request(app).get(`/api/v1/showtimes/${SHOWTIME_ID}/bookings`).expect(401);
+
+      expect(showtimeService.transitionStatus).not.toHaveBeenCalled();
+      expect(showtimeService.listBookings).not.toHaveBeenCalled();
+      expect(showtimeService.listBookingsByShowtime).not.toHaveBeenCalled();
+    });
+
+    it('PATCH /:id/status trả 200 khi hợp lệ, 422 khi trạng thái sai hoặc vi phạm máy trạng thái', async () => {
+      const { app, showtimeService } = buildApp();
+
+      const okRes = await request(app).patch(`/api/v1/showtimes/${SHOWTIME_ID}/status`).send({ status: 'on_sale' });
+      expect(okRes.status).toBe(200);
+      expect(ShowtimeDetailResponseSchema.parse(okRes.body).data.status).toBe('on_sale');
+      expect(showtimeService.transitionStatus).toHaveBeenCalledWith(SHOWTIME_ID, { status: 'on_sale' }, {});
+
+      const invalidEnumRes = await request(app)
+        .patch(`/api/v1/showtimes/${SHOWTIME_ID}/status`)
+        .send({ status: 'archived' });
+      expect(invalidEnumRes.status).toBe(422);
+      expect(ErrorResponseSchema.parse(invalidEnumRes.body).error.code).toBe('VALIDATION_ERROR');
+
+      const { app: rejectApp } = buildApp({
+        transitionStatus: vi
+          .fn()
+          .mockRejectedValue(
+            new HttpError(422, 'INVALID_SHOWTIME_STATUS_TRANSITION', 'Không thể chuyển trạng thái suất chiếu'),
+          ),
+      });
+      const invalidTransitionRes = await request(rejectApp)
+        .patch(`/api/v1/showtimes/${SHOWTIME_ID}/status`)
+        .send({ status: 'draft' });
+      expect(invalidTransitionRes.status).toBe(422);
+      expect(ErrorResponseSchema.parse(invalidTransitionRes.body).error.code).toBe(
+        'INVALID_SHOWTIME_STATUS_TRANSITION',
+      );
+    });
+
+    it('GET /api/v1/showtimes/bookings không bị khớp nhầm /:id và truyền đủ bộ lọc cho service', async () => {
+      const { app, showtimeService } = buildApp();
+
+      const res = await request(app).get('/api/v1/showtimes/bookings').query({
+        cinemaId: CINEMA_ID,
+        showtimeId: SHOWTIME_ID,
+        status: 'confirmed',
+        bookingCode: 'CNM-2026',
+        page: '1',
+        pageSize: '10',
+        sortBy: 'totalAmountVnd',
+        sortDir: 'asc',
+      });
+
+      expect(res.status).toBe(200);
+      expect(ShowtimeBookingListResponseSchema.parse(res.body).data).toHaveLength(1);
+      expect(showtimeService.getById).not.toHaveBeenCalled();
+      expect(showtimeService.listBookings).toHaveBeenCalledWith(
+        {
+          cinemaId: CINEMA_ID,
+          showtimeId: SHOWTIME_ID,
+          status: 'confirmed',
+          bookingCode: 'CNM-2026',
+          page: 1,
+          pageSize: 10,
+          sortBy: 'totalAmountVnd',
+          sortDir: 'asc',
+        },
+        {},
+      );
+    });
+
+    it('GET /api/v1/showtimes/bookings trả 422 khi pageSize > 100 hoặc sortBy ngoài whitelist', async () => {
+      const { app, showtimeService } = buildApp();
+
+      const res = await request(app).get('/api/v1/showtimes/bookings').query({
+        pageSize: '150',
+        sortBy: 'customer_email',
+      });
+
+      expect(res.status).toBe(422);
+      expect(ErrorResponseSchema.parse(res.body).error.code).toBe('VALIDATION_ERROR');
+      expect(showtimeService.listBookings).not.toHaveBeenCalled();
+    });
+
+    it('GET /api/v1/showtimes/:id/bookings trả 200 khi hợp lệ và 422 khi UUID sai', async () => {
+      const { app, showtimeService } = buildApp();
+
+      const okRes = await request(app).get(`/api/v1/showtimes/${SHOWTIME_ID}/bookings`).query({ status: 'confirmed' });
+      expect(okRes.status).toBe(200);
+      expect(ShowtimeBookingListResponseSchema.parse(okRes.body).data[0].bookingCode).toBe('CNM-20261222-ABCD');
+      expect(showtimeService.listBookingsByShowtime).toHaveBeenCalledWith(
+        SHOWTIME_ID,
+        { page: 1, pageSize: 20, status: 'confirmed', sortBy: 'createdAt', sortDir: 'desc' },
+        {},
+      );
+
+      const badRes = await request(app).get('/api/v1/showtimes/khong-hop-le/bookings');
+      expect(badRes.status).toBe(422);
+      expect(showtimeService.listBookingsByShowtime).toHaveBeenCalledTimes(1);
+    });
+  });
+
   describe('Tương thích middleware scopeToCinema (#25)', () => {
     it('truyền req.scopedCinemaId xuống toàn bộ thao tác của showtimeService', async () => {
       const showtimeService = {
@@ -287,6 +432,12 @@ describe('Showtimes routes (tầng HTTP)', () => {
         create: vi.fn(async () => sampleShowtime),
         update: vi.fn(async () => sampleShowtime),
         remove: vi.fn(async () => undefined),
+        transitionStatus: vi.fn(async () => ({ ...sampleShowtime, status: 'on_sale' })),
+        listBookings: vi.fn(async () => ({ data: [], meta: { page: 1, pageSize: 20, total: 0, totalPages: 0 } })),
+        listBookingsByShowtime: vi.fn(async () => ({
+          data: [],
+          meta: { page: 1, pageSize: 20, total: 0, totalPages: 0 },
+        })),
       };
 
       const scopedApp = express();
@@ -309,12 +460,24 @@ describe('Showtimes routes (tầng HTTP)', () => {
         .patch(`/api/v1/showtimes/${SHOWTIME_ID}`)
         .send({ startsAt: '2026-12-22T15:00:00Z' })
         .expect(200);
+      await request(scopedApp).patch(`/api/v1/showtimes/${SHOWTIME_ID}/status`).send({ status: 'on_sale' }).expect(200);
+      await request(scopedApp).get('/api/v1/showtimes/bookings').expect(200);
+      await request(scopedApp).get(`/api/v1/showtimes/${SHOWTIME_ID}/bookings`).expect(200);
       await request(scopedApp).delete(`/api/v1/showtimes/${SHOWTIME_ID}`).expect(204);
 
       expect(showtimeService.list).toHaveBeenCalledWith(expect.any(Object), { scopedCinemaId: CINEMA_ID });
       expect(showtimeService.getById).toHaveBeenCalledWith(SHOWTIME_ID, { scopedCinemaId: CINEMA_ID });
       expect(showtimeService.create).toHaveBeenCalledWith(expect.any(Object), { scopedCinemaId: CINEMA_ID });
       expect(showtimeService.update).toHaveBeenCalledWith(SHOWTIME_ID, expect.any(Object), {
+        scopedCinemaId: CINEMA_ID,
+      });
+      expect(showtimeService.transitionStatus).toHaveBeenCalledWith(
+        SHOWTIME_ID,
+        { status: 'on_sale' },
+        { scopedCinemaId: CINEMA_ID },
+      );
+      expect(showtimeService.listBookings).toHaveBeenCalledWith(expect.any(Object), { scopedCinemaId: CINEMA_ID });
+      expect(showtimeService.listBookingsByShowtime).toHaveBeenCalledWith(SHOWTIME_ID, expect.any(Object), {
         scopedCinemaId: CINEMA_ID,
       });
       expect(showtimeService.remove).toHaveBeenCalledWith(SHOWTIME_ID, { scopedCinemaId: CINEMA_ID });

@@ -6,8 +6,10 @@ import { errorHandler, notFoundHandler } from './http/errors.js';
 import { createAdminUsersRouter } from './modules/admin-users/admin-users.routes.js';
 import { createAuditoriumsRouter } from './modules/auditoriums/auditoriums.routes.js';
 import { createAuthRouter } from './modules/auth/auth.routes.js';
+import { createGenresRouter, createMoviesRouter } from './modules/catalog/catalog.routes.js';
 import { createCinemasRouter } from './modules/cinemas/cinemas.routes.js';
 import { createConcessionsRouter, createPricingRulesRouter } from './modules/pricing/pricing.routes.js';
+import { createHoldsRouter, createShowtimeSeatsRouter } from './modules/seat-holds/seat-holds.routes.js';
 import { createShowtimesRouter } from './modules/showtimes/showtimes.routes.js';
 import { generateOpenApiDocument } from './openapi/document.js';
 
@@ -23,12 +25,20 @@ import { generateOpenApiDocument } from './openapi/document.js';
  * @param {ReturnType<import('./modules/auditoriums/auditoriums.service.js').createAuditoriumsService>} [options.auditoriumsService]
  * @param {ReturnType<import('./modules/cinemas/cinemas.service.js').createCinemasService>} [options.cinemasService]
  * @param {ReturnType<import('./modules/admin-users/admin-users.service.js').createAdminUsersService>} [options.adminUsersService]
+ * @param {ReturnType<import('./modules/catalog/genres.service.js').createGenresService>} [options.genresService]
+ * @param {ReturnType<import('./modules/catalog/movies.service.js').createMoviesService>} [options.moviesService]
  * @param {ReturnType<import('./modules/pricing/pricing-rules.service.js').createPricingRulesService>} [options.pricingRulesService]
  * @param {ReturnType<import('./modules/pricing/concessions.service.js').createConcessionsService>} [options.concessionsService]
  * @param {import('express').RequestHandler | import('express').RequestHandler[]} [options.requireAdmin]
  * @param {ReturnType<import('./modules/showtimes/showtime.service.js').createShowtimeService>} [options.showtimeService]
  * @param {import('express').RequestHandler | import('express').RequestHandler[]} [options.showtimeWriteGuard]
  *   Middleware xác thực/phân quyền tiêm vào các write routes của `/api/v1/showtimes` (bỏ trống sẽ fail-closed 401/403).
+ * @param {ReturnType<import('./modules/seat-holds/seat-holds.service.js').createSeatHoldsService>} [options.seatHoldsService]
+ * @param {{ verify: (token: string) => Promise<{ userId: string, role: string, cinemaId: string | null }> }} [options.accessTokens]
+ * @param {number} [options.seatHoldRateLimitMax]
+ * @param {number} [options.seatHoldRateLimitWindowMs]
+ * @param {number} [options.seatHoldNewSessionRateLimitMax]
+ * @param {boolean | number} [options.trustProxy=false]
  */
 export function createApp({
   logger = createLogger({ service: SERVICE_NAME }),
@@ -37,16 +47,25 @@ export function createApp({
   auditoriumsService,
   cinemasService,
   adminUsersService,
+  genresService,
+  moviesService,
   pricingRulesService,
   concessionsService,
   requireAdmin,
   showtimeService,
   showtimeWriteGuard,
+  seatHoldsService,
+  accessTokens,
+  seatHoldRateLimitMax,
+  seatHoldRateLimitWindowMs,
+  seatHoldNewSessionRateLimitMax,
+  trustProxy = false,
 } = {}) {
   const app = express();
   const openApiDocument = generateOpenApiDocument();
 
   app.disable('x-powered-by');
+  app.set('trust proxy', trustProxy);
   app.use(requestLogger({ logger }));
   app.use(express.json({ limit: '100kb' }));
 
@@ -74,11 +93,30 @@ export function createApp({
   if (adminUsersService) {
     app.use('/api/v1/admin/users', createAdminUsersRouter({ adminUsersService, requireAdmin }));
   }
+  if (genresService) {
+    app.use('/api/v1/genres', createGenresRouter({ genresService, requireAdmin }));
+  }
+  if (moviesService) {
+    app.use('/api/v1/movies', createMoviesRouter({ moviesService, requireAdmin }));
+  }
   if (pricingRulesService) {
     app.use('/api/v1/pricing-rules', createPricingRulesRouter({ pricingRulesService, requireAdmin }));
   }
   if (concessionsService) {
     app.use('/api/v1/concessions', createConcessionsRouter({ concessionsService, requireAdmin }));
+  }
+  if (seatHoldsService) {
+    app.use('/api/v1/showtimes', createShowtimeSeatsRouter({ seatHoldsService }));
+    app.use(
+      '/api/v1/holds',
+      createHoldsRouter({
+        seatHoldsService,
+        accessTokens,
+        rateLimitMax: seatHoldRateLimitMax,
+        rateLimitWindowMs: seatHoldRateLimitWindowMs,
+        newSessionRateLimitMax: seatHoldNewSessionRateLimitMax,
+      }),
+    );
   }
   if (showtimeService) {
     app.use('/api/v1/showtimes', createShowtimesRouter({ showtimeService, writeGuard: showtimeWriteGuard }));

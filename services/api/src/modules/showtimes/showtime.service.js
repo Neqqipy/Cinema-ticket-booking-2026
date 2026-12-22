@@ -1,5 +1,10 @@
 import { HttpError } from '../../http/errors.js';
-import { toShowtimeDto } from './showtime.dto.js';
+import { toShowtimeBookingDto, toShowtimeDto } from './showtime.dto.js';
+import {
+  assertShowtimeBookable,
+  assertValidShowtimeTransition,
+  shouldReleaseSeatHoldsOnTransition,
+} from './showtime.lifecycle.js';
 import { DEFAULT_CLEANING_MINUTES, computeShowtimeEndsAt } from './showtime.schedule.js';
 
 const PG_EXCLUSION_VIOLATION = '23P01';
@@ -31,6 +36,35 @@ const SORT_COLUMN_MAP = {
   createdAt: 'created_at',
   status: 'status',
 };
+
+/** Bảng ánh xạ whitelist cột sắp xếp đơn đặt chỗ sang cột PostgreSQL. */
+const BOOKING_SORT_COLUMN_MAP = {
+  createdAt: 'b.created_at',
+  totalAmountVnd: 'b.total_amount_vnd',
+  status: 'b.status',
+};
+
+const SHOWTIME_BOOKING_COLUMNS = [
+  'b.id',
+  'b.booking_code',
+  'b.showtime_id',
+  's.cinema_id',
+  's.auditorium_id',
+  'a.name as auditorium_name',
+  's.movie_id',
+  'm.title as movie_title',
+  's.starts_at as showtime_starts_at',
+  's.status as showtime_status',
+  'b.user_id',
+  'b.customer_name',
+  'b.customer_email',
+  'b.customer_phone',
+  'b.total_amount_vnd',
+  'b.status',
+  'b.checked_in_at',
+  'b.created_at',
+  'b.updated_at',
+];
 
 const showtimeNotFound = () => new HttpError(404, 'SHOWTIME_NOT_FOUND', 'Không tìm thấy suất chiếu');
 const auditoriumNotFound = () => new HttpError(404, 'AUDITORIUM_NOT_FOUND', 'Không tìm thấy phòng chiếu');
@@ -94,6 +128,30 @@ function applyListFilters(queryBuilder, filters, effectiveCinemaId) {
   if (filters.from) queryBuilder.where('starts_at', '>=', new Date(filters.from));
   if (filters.to) queryBuilder.where('starts_at', '<=', new Date(filters.to));
   return queryBuilder;
+}
+
+function escapeLikePattern(value) {
+  return value.replaceAll('\\', '\\\\').replaceAll('%', '\\%').replaceAll('_', '\\_');
+}
+
+function createBookingBaseQuery(db, filters, effectiveCinemaId) {
+  const query = db('bookings as b')
+    .join('showtimes as s', 's.id', 'b.showtime_id')
+    .join('movies as m', 'm.id', 's.movie_id')
+    .join('auditoriums as a', 'a.id', 's.auditorium_id');
+
+  if (effectiveCinemaId) query.where('s.cinema_id', effectiveCinemaId);
+  if (filters.showtimeId) query.where('b.showtime_id', filters.showtimeId);
+  if (filters.movieId) query.where('s.movie_id', filters.movieId);
+  if (filters.status) query.where('b.status', filters.status);
+  if (filters.bookingCode) {
+    const escapedPrefix = `${escapeLikePattern(filters.bookingCode.trim().toUpperCase())}%`;
+    query.whereRaw("b.booking_code ILIKE ? ESCAPE '\\'", [escapedPrefix]);
+  }
+  if (filters.from) query.where('b.created_at', '>=', new Date(filters.from));
+  if (filters.to) query.where('b.created_at', '<=', new Date(filters.to));
+
+  return query;
 }
 
 function validateAuditoriumRow(auditorium, { cinemaId, scopedCinemaId }) {
@@ -382,6 +440,152 @@ export function createShowtimeService({ db, cleaningMinutes = DEFAULT_CLEANING_M
         if (err?.code === PG_FOREIGN_KEY_VIOLATION) throw showtimeInUse();
         throw err;
       }
+    },
+
+    /**
+     * Chuyển trạng thái suất chiếu theo máy trạng thái hợp lệ (`draft -> on_sale -> started -> completed / cancelled`).
+     * Khi mở bán (`on_sale`) kiểm tra lại phòng chiếu đang hoạt động và phim chưa ngừng chiếu.
+     * Khi chuyển sang `started` hoặc `cancelled`, dọn toàn bộ `seat_holds` đang giữ tạm trong cùng giao dịch.
+     */
+    async transitionStatus(id, { status: targetStatus }, { scopedCinemaId } = {}) {
+      for (let attempt = 1; attempt <= MAX_CONCURRENT_RETRIES; attempt += 1) {
+        const outcome = await db.transaction(async (trx) => {
+          const preRead = await preReadShowtimeAuditorium(trx, id, scopedCinemaId);
+          if (!preRead) throw showtimeNotFound();
+
+          const lockedAuditoriums = await lockAuditoriumsInOrder(trx, [preRead.auditorium_id]);
+          const existing = await lockShowtimeRow(trx, id, scopedCinemaId, SHOWTIME_COLUMNS);
+          if (!existing) throw showtimeNotFound();
+
+          if (!lockedAuditoriums.has(existing.auditorium_id)) {
+            return { retry: true };
+          }
+
+          assertValidShowtimeTransition(existing.status, targetStatus);
+
+          if (targetStatus === 'on_sale') {
+            validateAuditoriumRow(lockedAuditoriums.get(existing.auditorium_id), { scopedCinemaId });
+            await loadValidatedMovie(trx, existing.movie_id);
+          }
+
+          const [row] = await trx('showtimes')
+            .where({ id: existing.id })
+            .update({ status: targetStatus })
+            .returning(SHOWTIME_COLUMNS);
+
+          if (shouldReleaseSeatHoldsOnTransition(targetStatus)) {
+            await trx('seat_holds').where({ showtime_id: existing.id }).del();
+          }
+
+          return { retry: false, row };
+        });
+
+        if (!outcome.retry) {
+          return toShowtimeDto(outcome.row);
+        }
+      }
+
+      throw concurrentModification();
+    },
+
+    /**
+     * Kiểm tra suất chiếu tồn tại và đang ở trạng thái mở bán (`on_sale`) trước khi giữ ghế hoặc tạo đơn đặt vé.
+     * Hỗ trợ nhận `trx` để các module đặt vé (TV3) gọi trực tiếp trong giao dịch CSDL.
+     */
+    async assertBookable(showtimeId, { trx } = {}) {
+      const executor = trx ?? db;
+      const row = await executor('showtimes').where({ id: showtimeId }).first(SHOWTIME_COLUMNS);
+      if (!row) throw showtimeNotFound();
+      assertShowtimeBookable(row);
+      return toShowtimeDto(row);
+    },
+
+    /**
+     * Lấy danh sách đơn đặt chỗ theo cụm rạp và bộ lọc (phân trang, sắp xếp whitelist, không N+1).
+     * Cô lập dữ liệu cứng theo `scopedCinemaId` của Manager.
+     */
+    async listBookings(filters, { scopedCinemaId } = {}) {
+      const { page, pageSize, sortBy, sortDir } = filters;
+      const scope = resolveEffectiveCinemaId(filters.cinemaId, scopedCinemaId);
+
+      if (scope.empty) {
+        return {
+          data: [],
+          meta: { page, pageSize, total: 0, totalPages: 0 },
+        };
+      }
+
+      const sortColumn = Object.hasOwn(BOOKING_SORT_COLUMN_MAP, sortBy)
+        ? BOOKING_SORT_COLUMN_MAP[sortBy]
+        : 'b.created_at';
+      const offset = (page - 1) * pageSize;
+
+      const countRow = await createBookingBaseQuery(db, filters, scope.cinemaId).count({ total: 'b.id' }).first();
+      const total = Number(countRow?.total ?? 0);
+      const totalPages = total === 0 ? 0 : Math.ceil(total / pageSize);
+
+      if (total === 0) {
+        return {
+          data: [],
+          meta: { page, pageSize, total: 0, totalPages: 0 },
+        };
+      }
+
+      const rows = await createBookingBaseQuery(db, filters, scope.cinemaId)
+        .select(SHOWTIME_BOOKING_COLUMNS)
+        .orderBy(sortColumn, sortDir)
+        .orderBy('b.id', 'asc')
+        .limit(pageSize)
+        .offset(offset);
+
+      if (rows.length === 0) {
+        return {
+          data: [],
+          meta: { page, pageSize, total, totalPages },
+        };
+      }
+
+      const bookingIds = rows.map((row) => row.id);
+      const seatRows = await db('booking_seats as bs')
+        .join('seats as st', 'st.id', 'bs.seat_id')
+        .whereIn('bs.booking_id', bookingIds)
+        .orderBy('st.row_label', 'asc')
+        .orderBy('st.seat_number', 'asc')
+        .select('bs.booking_id', 'st.row_label', 'st.seat_number');
+
+      const seatsByBookingId = new Map();
+      for (const seatRow of seatRows) {
+        const list = seatsByBookingId.get(seatRow.booking_id) ?? [];
+        list.push(`${seatRow.row_label}${seatRow.seat_number}`);
+        seatsByBookingId.set(seatRow.booking_id, list);
+      }
+
+      return {
+        data: rows.map((row) => toShowtimeBookingDto(row, seatsByBookingId.get(row.id) ?? [])),
+        meta: { page, pageSize, total, totalPages },
+      };
+    },
+
+    /**
+     * Lấy danh sách đơn đặt chỗ thuộc một suất chiếu cụ thể.
+     * Trả `404` nếu suất chiếu không tồn tại hoặc nằm ngoài `scopedCinemaId` của Manager.
+     */
+    async listBookingsByShowtime(showtimeId, filters, { scopedCinemaId } = {}) {
+      const showtimeQuery = db('showtimes').where({ id: showtimeId });
+      if (scopedCinemaId) {
+        showtimeQuery.andWhere({ cinema_id: scopedCinemaId });
+      }
+      const showtime = await showtimeQuery.first('id', 'cinema_id');
+      if (!showtime) throw showtimeNotFound();
+
+      return this.listBookings(
+        {
+          ...filters,
+          showtimeId: showtime.id,
+          cinemaId: showtime.cinema_id,
+        },
+        { scopedCinemaId },
+      );
     },
   };
 }
