@@ -73,6 +73,10 @@ export function generateOpenApiDocument() {
         name: 'Seat Holds',
         description: 'Truy vấn trạng thái sơ đồ ghế trực tiếp và giữ ghế tạm thời theo TTL',
       },
+      {
+        name: 'Analytics',
+        description: 'Thống kê doanh thu, số vé bán và tỉ lệ lấp đầy ghế theo phim, cụm rạp và thời gian',
+      },
     ],
   });
 }

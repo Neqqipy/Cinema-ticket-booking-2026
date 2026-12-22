@@ -6,6 +6,7 @@ import { SERVICE_NAME, loadEnv } from './config/env.js';
 import { createDb } from './db/knex.js';
 import { createAccessGuards } from './http/rbac.js';
 import { createAdminUsersService } from './modules/admin-users/admin-users.service.js';
+import { createAnalyticsService } from './modules/analytics/analytics.service.js';
 import { createAuditoriumsService } from './modules/auditoriums/auditoriums.service.js';
 import { createAuthService } from './modules/auth/auth.service.js';
 import { createAccessTokenService } from './modules/auth/tokens.js';
@@ -61,8 +62,9 @@ const seatHoldsService = createSeatHoldsService({
   ttlSeconds: env.SEAT_HOLD_TTL_SECONDS,
   maxSeatsPerSession: env.SEAT_HOLD_MAX_SEATS,
 });
-// RBAC (#25): Admin toàn chuỗi; Manager thao tác suất chiếu trong cụm rạp được phân công (scopeToCinema).
-const { requireAdmin, showtimeWriteGuard } = createAccessGuards(accessTokens);
+const analyticsService = createAnalyticsService({ db });
+// RBAC (#25): Admin toàn chuỗi; Manager giới hạn theo cụm rạp được phân công (scopeToCinema).
+const { requireAdmin, showtimeWriteGuard, analyticsGuard } = createAccessGuards(accessTokens);
 
 const server = createApp({
   logger,
@@ -82,6 +84,8 @@ const server = createApp({
   accessTokens,
   seatHoldRateLimitMax: env.SEAT_HOLD_RATE_LIMIT_MAX,
   seatHoldRateLimitWindowMs: env.SEAT_HOLD_RATE_LIMIT_WINDOW_MS,
+  analyticsService,
+  analyticsGuard,
   trustProxy: env.TRUST_PROXY,
 }).listen(env.API_PORT, (err) => {
   if (err) throw err;

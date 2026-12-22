@@ -4,6 +4,7 @@ import { createLogger, requestLogger } from '@cinema/observability';
 import { SERVICE_NAME } from './config/env.js';
 import { errorHandler, notFoundHandler } from './http/errors.js';
 import { createAdminUsersRouter } from './modules/admin-users/admin-users.routes.js';
+import { createAnalyticsRouter } from './modules/analytics/analytics.routes.js';
 import { createAuditoriumsRouter } from './modules/auditoriums/auditoriums.routes.js';
 import { createAuthRouter } from './modules/auth/auth.routes.js';
 import { createGenresRouter, createMoviesRouter } from './modules/catalog/catalog.routes.js';
@@ -38,6 +39,9 @@ import { generateOpenApiDocument } from './openapi/document.js';
  * @param {number} [options.seatHoldRateLimitMax]
  * @param {number} [options.seatHoldRateLimitWindowMs]
  * @param {number} [options.seatHoldNewSessionRateLimitMax]
+ * @param {ReturnType<import('./modules/analytics/analytics.service.js').createAnalyticsService>} [options.analyticsService]
+ * @param {import('express').RequestHandler | import('express').RequestHandler[]} [options.analyticsGuard]
+ *   Middleware xác thực/phân quyền tiêm vào `/api/v1/analytics/*` (bỏ trống sẽ fail-closed 401/403).
  * @param {boolean | number} [options.trustProxy=false]
  */
 export function createApp({
@@ -59,6 +63,8 @@ export function createApp({
   seatHoldRateLimitMax,
   seatHoldRateLimitWindowMs,
   seatHoldNewSessionRateLimitMax,
+  analyticsService,
+  analyticsGuard,
   trustProxy = false,
 } = {}) {
   const app = express();
@@ -120,6 +126,9 @@ export function createApp({
   }
   if (showtimeService) {
     app.use('/api/v1/showtimes', createShowtimesRouter({ showtimeService, writeGuard: showtimeWriteGuard }));
+  }
+  if (analyticsService) {
+    app.use('/api/v1/analytics', createAnalyticsRouter({ analyticsService, guard: analyticsGuard }));
   }
 
   app.use(notFoundHandler);
