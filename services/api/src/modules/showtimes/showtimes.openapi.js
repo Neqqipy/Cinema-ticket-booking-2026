@@ -1,11 +1,16 @@
 import {
   ErrorResponseSchema,
+  ShowtimeBookingDtoSchema,
+  ShowtimeBookingListResponseSchema,
   ShowtimeDetailResponseSchema,
   ShowtimeDtoSchema,
   ShowtimeListResponseSchema,
   createShowtimeBodySchema,
+  listBookingsForShowtimeQuerySchema,
+  listShowtimeBookingsQuerySchema,
   listShowtimesQuerySchema,
   showtimeIdParamsSchema,
+  transitionShowtimeStatusBodySchema,
   updateShowtimeBodySchema,
 } from '@cinema/shared-schemas';
 
@@ -27,8 +32,11 @@ export function registerShowtimeOpenApi(registry) {
   registry.register('Showtime', ShowtimeDtoSchema);
   registry.register('CreateShowtimeRequest', createShowtimeBodySchema);
   registry.register('UpdateShowtimeRequest', updateShowtimeBodySchema);
+  registry.register('TransitionShowtimeStatusRequest', transitionShowtimeStatusBodySchema);
   registry.register('ShowtimeDetailResponse', ShowtimeDetailResponseSchema);
   registry.register('ShowtimeListResponse', ShowtimeListResponseSchema);
+  registry.register('ShowtimeBooking', ShowtimeBookingDtoSchema);
+  registry.register('ShowtimeBookingListResponse', ShowtimeBookingListResponseSchema);
 
   registry.registerPath({
     method: 'get',
@@ -178,6 +186,100 @@ export function registerShowtimeOpenApi(registry) {
       404: jsonError('Không tìm thấy suất chiếu'),
       409: jsonError('Không thể xóa suất chiếu không ở trạng thái nháp hoặc xung đột đồng thời'),
       422: jsonError('Mã suất chiếu không hợp lệ'),
+      500: jsonError('Lỗi nội bộ hệ thống'),
+    },
+  });
+
+  registry.registerPath({
+    method: 'patch',
+    path: '/api/v1/showtimes/{id}/status',
+    operationId: 'transitionShowtimeStatus',
+    tags: ['Showtimes'],
+    summary: 'Chuyển trạng thái vòng đời suất chiếu',
+    description:
+      'Chuyển trạng thái suất chiếu theo máy trạng thái hợp lệ (`draft -> on_sale -> started -> completed` và nhánh hủy `draft/on_sale -> cancelled`). Chặn chuyển ngược hoặc sai quy trình bằng `422`. Khi chuyển sang `started` hoặc `cancelled`, hệ thống giải phóng toàn bộ ghế đang giữ tạm.',
+    request: {
+      params: showtimeIdParamsSchema,
+      body: {
+        required: true,
+        content: {
+          'application/json': {
+            schema: transitionShowtimeStatusBodySchema,
+          },
+        },
+      },
+    },
+    responses: {
+      200: {
+        description: 'Chuyển trạng thái suất chiếu thành công',
+        content: {
+          'application/json': {
+            schema: ShowtimeDetailResponseSchema,
+          },
+        },
+      },
+      400: jsonError('JSON gửi lên sai cú pháp'),
+      401: jsonError('Chưa xác thực hoặc Access Token không hợp lệ'),
+      403: jsonError('Không đủ quyền thực hiện thao tác này'),
+      404: jsonError('Không tìm thấy suất chiếu'),
+      409: jsonError('Xung đột cập nhật đồng thời'),
+      422: jsonError('Bước chuyển trạng thái bất hợp lệ hoặc điều kiện mở bán không thỏa mãn'),
+      500: jsonError('Lỗi nội bộ hệ thống'),
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: '/api/v1/showtimes/bookings',
+    operationId: 'listShowtimeBookings',
+    tags: ['Showtimes'],
+    summary: 'Xem danh sách đơn đặt chỗ theo cụm rạp và bộ lọc',
+    description:
+      'Trả về danh sách đơn đặt chỗ phân trang (`pageSize <= 100`) kèm thông tin suất chiếu và danh sách ghế cho Manager/Admin. Tự động cô lập cứng theo cụm rạp phụ trách (`scopeToCinema`).',
+    request: {
+      query: listShowtimeBookingsQuerySchema,
+    },
+    responses: {
+      200: {
+        description: 'Danh sách đơn đặt chỗ kèm thông tin phân trang',
+        content: {
+          'application/json': {
+            schema: ShowtimeBookingListResponseSchema,
+          },
+        },
+      },
+      401: jsonError('Chưa xác thực hoặc Access Token không hợp lệ'),
+      403: jsonError('Không đủ quyền thực hiện thao tác này'),
+      422: jsonError('Tham số lọc hoặc phân trang không hợp lệ'),
+      500: jsonError('Lỗi nội bộ hệ thống'),
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: '/api/v1/showtimes/{id}/bookings',
+    operationId: 'listBookingsByShowtime',
+    tags: ['Showtimes'],
+    summary: 'Xem danh sách đơn đặt chỗ theo một suất chiếu cụ thể',
+    description:
+      'Trả về danh sách đơn đặt chỗ phân trang thuộc một suất chiếu cụ thể cho Manager/Admin; trả `404` nếu suất chiếu không tồn tại hoặc nằm ngoài cụm rạp được phân công.',
+    request: {
+      params: showtimeIdParamsSchema,
+      query: listBookingsForShowtimeQuerySchema,
+    },
+    responses: {
+      200: {
+        description: 'Danh sách đơn đặt chỗ của suất chiếu',
+        content: {
+          'application/json': {
+            schema: ShowtimeBookingListResponseSchema,
+          },
+        },
+      },
+      401: jsonError('Chưa xác thực hoặc Access Token không hợp lệ'),
+      403: jsonError('Không đủ quyền thực hiện thao tác này'),
+      404: jsonError('Không tìm thấy suất chiếu'),
+      422: jsonError('Mã suất chiếu hoặc tham số lọc không hợp lệ'),
       500: jsonError('Lỗi nội bộ hệ thống'),
     },
   });
