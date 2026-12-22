@@ -145,3 +145,9 @@ export {
   UpdateGenreBodySchema,
   UpdateMovieBodySchema,
 } from './catalog.js';
+export {
+  DEFAULT_MAX_SEATS_PER_SELECTION,
+  SEAT_RULE_CODES,
+  expandCoupleSeatSelection,
+  validateSeatSelection,
+} from './seat-rules.js';
