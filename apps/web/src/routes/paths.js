@@ -3,6 +3,7 @@ import { AREA_ROLES, hasAnyRole, ROLES } from '@/features/auth/roles';
 export const PATHS = Object.freeze({
   home: '/',
   showtimes: '/showtimes',
+  showtimeSeats: '/showtimes/:showtimeId/seats',
   bookingLookup: '/booking-lookup',
   login: '/login',
   register: '/register',
@@ -97,6 +98,10 @@ export function sanitizeRedirectPath(value) {
   }
 
   return `${parsed.pathname}${parsed.search}${parsed.hash}`;
+}
+
+export function buildShowtimeSeatsPath(showtimeId) {
+  return `/showtimes/${encodeURIComponent(showtimeId)}/seats`;
 }
 
 export function buildLoginPath(location) {

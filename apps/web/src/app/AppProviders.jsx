@@ -2,6 +2,8 @@ import { useEffect } from 'react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { ThemeProvider } from '@/contexts/ThemeContext';
 import { AuthProvider } from '@/features/auth/AuthProvider';
+import { useAuth } from '@/features/auth/auth-context';
+import { BookingProvider } from '@/features/booking/BookingProvider';
 
 /**
  * Khi phiên kết thúc, xóa toàn bộ cache TanStack Query để dữ liệu cá nhân của tài khoản cũ
@@ -20,13 +22,20 @@ function useClearQueryCacheOnSignOut(authStore, queryClient) {
   }, [authStore, queryClient]);
 }
 
+function BookingWithAuth({ children }) {
+  const { user } = useAuth();
+  return <BookingProvider user={user}>{children}</BookingProvider>;
+}
+
 export function AppProviders({ authStore, queryClient, defaultTheme, children }) {
   useClearQueryCacheOnSignOut(authStore, queryClient);
 
   return (
     <ThemeProvider defaultTheme={defaultTheme}>
       <QueryClientProvider client={queryClient}>
-        <AuthProvider store={authStore}>{children}</AuthProvider>
+        <AuthProvider store={authStore}>
+          <BookingWithAuth>{children}</BookingWithAuth>
+        </AuthProvider>
       </QueryClientProvider>
     </ThemeProvider>
   );
