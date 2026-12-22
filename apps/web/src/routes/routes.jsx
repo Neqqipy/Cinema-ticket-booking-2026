@@ -248,12 +248,7 @@ export function createAppRoutes(authStore) {
                     title: 'Cụm rạp & phòng chiếu',
                     description: 'Quản lý danh sách cụm rạp, phòng chiếu và cấu hình sơ đồ ghế.',
                   },
-                  lazy: lazyPlaceholder({
-                    areaLabel: 'Quản trị viên · Admin',
-                    title: 'Quản lý cụm rạp và sơ đồ ghế',
-                    description: 'Thiết lập cụm rạp, phòng chiếu 2D/3D/IMAX và phân loại ghế thường, VIP, ghế đôi.',
-                    allowedSummary: 'Quản trị viên (admin).',
-                  }),
+                  lazy: lazyComponent(() => import('@/pages/AdminCinemasPage'), 'AdminCinemasPage'),
                 },
                 {
                   path: 'movies',
