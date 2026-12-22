@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { createApp } from '../src/app.js';
 import { HttpError } from '../src/http/errors.js';
 import { createAccessGuards } from '../src/http/rbac.js';
+import { signQrTicket } from '../src/modules/check-in/qr-signature.js';
 
 const CINEMA_A = '11111111-1111-4111-8111-111111111111';
 const SHOWTIME_ID = '22222222-2222-4222-8222-222222222222';
@@ -10,6 +11,7 @@ const STAFF_A = '33333333-3333-4333-8333-333333333333';
 const STAFF_B = '44444444-4444-4444-8444-444444444444';
 const MANAGER_A = '55555555-5555-4555-8555-555555555555';
 const ADMIN_ID = '66666666-6666-4666-8666-666666666666';
+const TEST_QR_SECRET = 'route-test-qr-hmac-secret-0123456789abcdef';
 
 const PRINCIPALS = {
   staffA: { userId: STAFF_A, role: 'staff', cinemaId: CINEMA_A },
@@ -29,6 +31,7 @@ const accessTokens = {
 };
 
 const bearer = (key) => ({ Authorization: `Bearer ${key}.payload.sig` });
+const signed = (bookingCode, showtimeId = null) => signQrTicket({ bookingCode, showtimeId, secret: TEST_QR_SECRET });
 
 function createMockService() {
   return {
@@ -83,8 +86,9 @@ describe('/api/v1/staff check-in & attendees routes', () => {
   it('mặc định fail-closed khi không truyền staffCheckInGuard', async () => {
     const checkInService = createMockService();
     const app = createApp({ checkInService });
+    const ticket = signed('CVN-2026-0001');
 
-    await request(app).post('/api/v1/staff/check-in').send({ bookingCode: 'CVN-2026-0001' }).expect(401);
+    await request(app).post('/api/v1/staff/check-in').send({ qrPayload: ticket.qrPayload }).expect(401);
     await request(app).get(`/api/v1/staff/showtimes/${SHOWTIME_ID}/attendees`).expect(401);
     expect(checkInService.checkIn).not.toHaveBeenCalled();
   });
@@ -92,36 +96,42 @@ describe('/api/v1/staff check-in & attendees routes', () => {
   it('chặn customer (403 FORBIDDEN) và staff thiếu cinemaId (403 CINEMA_SCOPE_REQUIRED)', async () => {
     const checkInService = createMockService();
     const app = buildTestApp({ checkInService });
+    const ticket = signed('CVN-2026-0001');
 
     const customerRes = await request(app)
       .post('/api/v1/staff/check-in')
       .set(bearer('customer'))
-      .send({ bookingCode: 'CVN-2026-0001' });
+      .send({ qrPayload: ticket.qrPayload });
     expect(customerRes.status).toBe(403);
     expect(customerRes.body.error.code).toBe('FORBIDDEN');
 
     const noCinemaRes = await request(app)
       .post('/api/v1/staff/check-in')
       .set(bearer('staffNoCinema'))
-      .send({ bookingCode: 'CVN-2026-0001' });
+      .send({ qrPayload: ticket.qrPayload });
     expect(noCinemaRes.status).toBe(403);
     expect(noCinemaRes.body.error.code).toBe('CINEMA_SCOPE_REQUIRED');
 
     expect(checkInService.checkIn).not.toHaveBeenCalled();
   });
 
-  it('cho phép staff, manager và admin soát vé kèm Cache-Control: no-store', async () => {
+  it('cho phép staff, manager và admin soát vé đã ký kèm Cache-Control: no-store', async () => {
     const checkInService = createMockService();
     const app = buildTestApp({ checkInService });
+    const t1 = signed('cvn-2026-0001');
+    const t2 = signed('cvn-2026-0002', SHOWTIME_ID);
+    const t3 = signed('cvn-2026-0003');
 
     const staffRes = await request(app)
       .post('/api/v1/staff/check-in')
       .set(bearer('staffA'))
-      .send({ bookingCode: 'cvn-2026-0001' });
+      .send({ bookingCode: 'cvn-2026-0001', signature: t1.signature });
     expect(staffRes.status).toBe(200);
     expect(staffRes.headers['cache-control']).toBe('no-store');
     expect(checkInService.checkIn).toHaveBeenLastCalledWith({
       bookingCode: 'CVN-2026-0001',
+      showtimeId: null,
+      signature: t1.signature,
       staffUserId: STAFF_A,
       scopedCinemaId: CINEMA_A,
     });
@@ -129,10 +139,12 @@ describe('/api/v1/staff check-in & attendees routes', () => {
     await request(app)
       .post('/api/v1/staff/check-in')
       .set(bearer('managerA'))
-      .send({ qrPayload: '{"bookingCode":"cvn-2026-0002"}' })
+      .send({ qrPayload: t2.qrPayload })
       .expect(200);
     expect(checkInService.checkIn).toHaveBeenLastCalledWith({
       bookingCode: 'CVN-2026-0002',
+      showtimeId: SHOWTIME_ID,
+      signature: t2.signature,
       staffUserId: MANAGER_A,
       scopedCinemaId: CINEMA_A,
     });
@@ -140,20 +152,32 @@ describe('/api/v1/staff check-in & attendees routes', () => {
     await request(app)
       .post('/api/v1/staff/check-in')
       .set(bearer('admin'))
-      .send({ bookingCode: 'CVN-2026-0003' })
+      .send({ qrPayload: t3.qrPayload })
       .expect(200);
     expect(checkInService.checkIn).toHaveBeenLastCalledWith({
       bookingCode: 'CVN-2026-0003',
+      showtimeId: null,
+      signature: t3.signature,
       staffUserId: ADMIN_ID,
       scopedCinemaId: undefined,
     });
   });
 
-  it('trả 422 khi payload soát vé thiếu hoặc sai định dạng', async () => {
+  it('trả 422 khi gửi bookingCode trần thiếu chữ ký hoặc payload QR sai định dạng', async () => {
     const checkInService = createMockService();
     const app = buildTestApp({ checkInService });
 
     await request(app).post('/api/v1/staff/check-in').set(bearer('staffA')).send({}).expect(422);
+    await request(app)
+      .post('/api/v1/staff/check-in')
+      .set(bearer('staffA'))
+      .send({ bookingCode: 'CVN-2026-0001' })
+      .expect(422);
+    await request(app)
+      .post('/api/v1/staff/check-in')
+      .set(bearer('staffA'))
+      .send({ qrPayload: '{"bookingCode":"CVN-2026-0001"}' })
+      .expect(422);
     await request(app)
       .post('/api/v1/staff/check-in')
       .set(bearer('staffA'))
@@ -169,18 +193,18 @@ describe('/api/v1/staff check-in & attendees routes', () => {
     await request(app)
       .post('/api/v1/staff/check-in')
       .set(bearer('staffA'))
-      .send({ bookingCode: 'CVN-2026-0001' })
+      .send({ qrPayload: signed('CVN-2026-0001').qrPayload })
       .expect(200);
     await request(app)
       .post('/api/v1/staff/check-in')
       .set(bearer('staffA'))
-      .send({ bookingCode: 'CVN-2026-0002' })
+      .send({ qrPayload: signed('CVN-2026-0002').qrPayload })
       .expect(200);
 
     const limited = await request(app)
       .post('/api/v1/staff/check-in')
       .set(bearer('staffA'))
-      .send({ bookingCode: 'CVN-2026-0003' });
+      .send({ qrPayload: signed('CVN-2026-0003').qrPayload });
     expect(limited.status).toBe(429);
     expect(limited.body.error.code).toBe('CHECK_IN_RATE_LIMITED');
     expect(limited.headers['retry-after']).toBeDefined();
@@ -188,7 +212,7 @@ describe('/api/v1/staff check-in & attendees routes', () => {
     await request(app)
       .post('/api/v1/staff/check-in')
       .set(bearer('staffB'))
-      .send({ bookingCode: 'CVN-2026-0004' })
+      .send({ qrPayload: signed('CVN-2026-0004').qrPayload })
       .expect(200);
   });
 

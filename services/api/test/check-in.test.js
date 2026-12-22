@@ -5,7 +5,84 @@ import {
   toAttendeeSummaryDto,
   toCheckInTicketDto,
 } from '../src/modules/check-in/check-in.dto.js';
-import { resolveCheckInRejectionError } from '../src/modules/check-in/check-in.service.js';
+import { createCheckInService, resolveCheckInRejectionError } from '../src/modules/check-in/check-in.service.js';
+import { signQrTicket, verifyQrTicketSignature } from '../src/modules/check-in/qr-signature.js';
+
+const TEST_QR_SECRET = 'unit-test-qr-hmac-secret-0123456789abcdef';
+
+describe('qr-signature (HMAC-SHA256 + timingSafeEqual)', () => {
+  it('ký và xác thực thành công mã QR gọn không kèm showtimeId', () => {
+    const signed = signQrTicket({ bookingCode: 'cvn-2026-0001', secret: TEST_QR_SECRET });
+    expect(signed.bookingCode).toBe('CVN-2026-0001');
+    expect(signed.qrPayload).toBe(`CVN-2026-0001.${signed.signature}`);
+    expect(
+      verifyQrTicketSignature({
+        bookingCode: 'CVN-2026-0001',
+        signature: signed.signature,
+        secret: TEST_QR_SECRET,
+      }),
+    ).toBe(true);
+  });
+
+  it('ký và xác thực thành công payload JSON kèm showtimeId', () => {
+    const showtimeId = '550e8400-e29b-41d4-a716-446655440000';
+    const signed = signQrTicket({ bookingCode: 'CVN-2026-0002', showtimeId, secret: TEST_QR_SECRET });
+    expect(
+      verifyQrTicketSignature({
+        bookingCode: 'CVN-2026-0002',
+        showtimeId,
+        signature: signed.signature,
+        secret: TEST_QR_SECRET,
+      }),
+    ).toBe(true);
+    expect(
+      verifyQrTicketSignature({
+        bookingCode: 'CVN-2026-0002',
+        showtimeId: '660e8400-e29b-41d4-a716-446655440000',
+        signature: signed.signature,
+        secret: TEST_QR_SECRET,
+      }),
+    ).toBe(false);
+  });
+
+  it('từ chối chữ ký bị sửa đổi, sai khóa bí mật hoặc sai độ dài hex', () => {
+    const signed = signQrTicket({ bookingCode: 'CVN-2026-0003', secret: TEST_QR_SECRET });
+    const tamperedSig = `${signed.signature[0] === 'a' ? 'b' : 'a'}${signed.signature.slice(1)}`;
+    expect(
+      verifyQrTicketSignature({ bookingCode: 'CVN-2026-0003', signature: tamperedSig, secret: TEST_QR_SECRET }),
+    ).toBe(false);
+    expect(
+      verifyQrTicketSignature({
+        bookingCode: 'CVN-2026-0003',
+        signature: signed.signature,
+        secret: 'another-valid-secret-0123456789abcdef',
+      }),
+    ).toBe(false);
+    expect(verifyQrTicketSignature({ bookingCode: 'CVN-2026-0003', signature: 'abcd', secret: TEST_QR_SECRET })).toBe(
+      false,
+    );
+  });
+
+  it('fail-closed khi khởi tạo service thiếu hoặc ngắn hơn 32 byte secret', () => {
+    expect(() => createCheckInService({ db: {}, qrHmacSecret: 'too-short' })).toThrow(/tối thiểu 32 byte/);
+  });
+
+  it('checkIn() từ chối chữ ký sai bằng 401 INVALID_QR_SIGNATURE trước khi truy vấn CSDL', async () => {
+    const mockDb = {
+      transaction: () => {
+        throw new Error('should not query db');
+      },
+    };
+    const service = createCheckInService({ db: mockDb, qrHmacSecret: TEST_QR_SECRET });
+    await expect(
+      service.checkIn({
+        bookingCode: 'CVN-2026-0001',
+        signature: 'f'.repeat(64),
+        staffUserId: '11111111-1111-4111-8111-111111111111',
+      }),
+    ).rejects.toMatchObject({ status: 401, code: 'INVALID_QR_SIGNATURE' });
+  });
+});
 
 describe('resolveCheckInRejectionError()', () => {
   it('trả 404 BOOKING_NOT_FOUND khi không tìm thấy vé', () => {

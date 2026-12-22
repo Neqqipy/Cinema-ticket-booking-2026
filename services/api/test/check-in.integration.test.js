@@ -6,8 +6,14 @@ import { NGUYEN_VAN_CU_SLUG } from '../src/db/seeds/02_cinemas_auditoriums_seats
 import { createAccessGuards } from '../src/http/rbac.js';
 import { createAccessTokenService } from '../src/modules/auth/tokens.js';
 import { createCheckInService } from '../src/modules/check-in/check-in.service.js';
+import { signQrTicket } from '../src/modules/check-in/qr-signature.js';
 
 const DB_URL = process.env.TEST_CORE_DATABASE_URL;
+const TEST_QR_SECRET = 'integration-test-qr-hmac-secret-0123456789abcdef';
+
+const qrBody = (bookingCode, showtimeId = null) => ({
+  qrPayload: signQrTicket({ bookingCode, showtimeId, secret: TEST_QR_SECRET }).qrPayload,
+});
 
 describe.skipIf(!DB_URL)('Staff Check-in & Attendees API (PostgreSQL 17)', () => {
   let db;
@@ -143,7 +149,7 @@ describe.skipIf(!DB_URL)('Staff Check-in & Attendees API (PostgreSQL 17)', () =>
 
     const { staffCheckInGuard } = createAccessGuards(accessTokens);
     app = createApp({
-      checkInService: createCheckInService({ db }),
+      checkInService: createCheckInService({ db, qrHmacSecret: TEST_QR_SECRET }),
       staffCheckInGuard,
       checkInRateLimitMax: 100,
       checkInRateLimitWindowMs: 60000,
@@ -171,10 +177,7 @@ describe.skipIf(!DB_URL)('Staff Check-in & Attendees API (PostgreSQL 17)', () =>
       concession: fixtures.concession ? { ...fixtures.concession, quantity: 1 } : null,
     });
 
-    const first = await request(app)
-      .post('/api/v1/staff/check-in')
-      .set(auth('staff'))
-      .send({ bookingCode: 'cvn-ci-0001' });
+    const first = await request(app).post('/api/v1/staff/check-in').set(auth('staff')).send(qrBody('cvn-ci-0001'));
 
     expect(first.status).toBe(200);
     expect(first.headers['cache-control']).toBe('no-store');
@@ -188,13 +191,36 @@ describe.skipIf(!DB_URL)('Staff Check-in & Attendees API (PostgreSQL 17)', () =>
     const second = await request(app)
       .post('/api/v1/staff/check-in')
       .set(auth('staff'))
-      .send({ qrPayload: '{"bookingCode":"CVN-CI-0001"}' });
+      .send(qrBody('CVN-CI-0001', showtime.id));
 
     expect(second.status).toBe(409);
     expect(second.body.error.code).toBe('ALREADY_CHECKED_IN');
     expect(second.body.error.details).toEqual(
       expect.arrayContaining([{ field: 'checkedInAt', message: first.body.data.checkedInAt }]),
     );
+  });
+
+  it('từ chối mã QR sai chữ ký HMAC (401 INVALID_QR_SIGNATURE) và không cập nhật CSDL', async () => {
+    const showtime = await seedShowtime({
+      auditoriumId: fixtures.nvcAud.id,
+      cinemaId: fixtures.nvcCinema.id,
+      startsAt: '2027-06-10T15:00:00Z',
+    });
+    await seedBooking({
+      showtimeId: showtime.id,
+      bookingCode: 'CVN-CI-BADSIG',
+      seatIds: [fixtures.nvcSeats[0].id],
+    });
+
+    const res = await request(app)
+      .post('/api/v1/staff/check-in')
+      .set(auth('staff'))
+      .send({ bookingCode: 'CVN-CI-BADSIG', signature: 'f'.repeat(64) });
+    expect(res.status).toBe(401);
+    expect(res.body.error.code).toBe('INVALID_QR_SIGNATURE');
+
+    const row = await db('bookings').where({ booking_code: 'CVN-CI-BADSIG' }).first('checked_in_at');
+    expect(row.checked_in_at).toBeNull();
   });
 
   it('2 request quét cùng 1 mã vé đồng thời chỉ đúng 1 request 200 và 1 request 409', async () => {
@@ -209,9 +235,10 @@ describe.skipIf(!DB_URL)('Staff Check-in & Attendees API (PostgreSQL 17)', () =>
       seatIds: [fixtures.nvcSeats[0].id],
     });
 
+    const payload = qrBody('CVN-CI-RACE');
     const [resA, resB] = await Promise.all([
-      request(app).post('/api/v1/staff/check-in').set(auth('staff')).send({ bookingCode: 'CVN-CI-RACE' }),
-      request(app).post('/api/v1/staff/check-in').set(auth('manager')).send({ bookingCode: 'CVN-CI-RACE' }),
+      request(app).post('/api/v1/staff/check-in').set(auth('staff')).send(payload),
+      request(app).post('/api/v1/staff/check-in').set(auth('manager')).send(payload),
     ]);
 
     const statuses = [resA.status, resB.status].sort((a, b) => a - b);
@@ -232,10 +259,7 @@ describe.skipIf(!DB_URL)('Staff Check-in & Attendees API (PostgreSQL 17)', () =>
       seatIds: [fixtures.otherSeats[0].id],
     });
 
-    const denied = await request(app)
-      .post('/api/v1/staff/check-in')
-      .set(auth('staff'))
-      .send({ bookingCode: 'CVN-CI-OTHER' });
+    const denied = await request(app).post('/api/v1/staff/check-in').set(auth('staff')).send(qrBody('CVN-CI-OTHER'));
     expect(denied.status).toBe(404);
     expect(denied.body.error.code).toBe('BOOKING_NOT_FOUND');
 
@@ -247,7 +271,7 @@ describe.skipIf(!DB_URL)('Staff Check-in & Attendees API (PostgreSQL 17)', () =>
     const adminCheckIn = await request(app)
       .post('/api/v1/staff/check-in')
       .set(auth('admin'))
-      .send({ bookingCode: 'CVN-CI-OTHER' });
+      .send(qrBody('CVN-CI-OTHER'));
     expect(adminCheckIn.status).toBe(200);
   });
 
@@ -276,7 +300,7 @@ describe.skipIf(!DB_URL)('Staff Check-in & Attendees API (PostgreSQL 17)', () =>
       ['CVN-SHOW-CXL', 'SHOWTIME_CANCELLED'],
     ];
     for (const [code, expectedCode] of cases) {
-      const res = await request(app).post('/api/v1/staff/check-in').set(auth('staff')).send({ bookingCode: code });
+      const res = await request(app).post('/api/v1/staff/check-in').set(auth('staff')).send(qrBody(code));
       expect(res.status, code).toBe(409);
       expect(res.body.error.code, code).toBe(expectedCode);
     }
