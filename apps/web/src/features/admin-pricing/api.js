@@ -21,6 +21,16 @@ export function formatShortTime(timeStr) {
   return String(timeStr).slice(0, 5);
 }
 
+const TRAILING_TIME_RANGE_REGEX = /\s*\(\s*\d{1,2}:\d{2}(?::\d{2})?\s*[-–]\s*\d{1,2}:\d{2}(?::\d{2})?\s*\)\s*$/;
+
+export function formatPricingRuleDisplayName(name) {
+  if (!name) {
+    return '';
+  }
+  const cleaned = String(name).replace(TRAILING_TIME_RANGE_REGEX, '').trim();
+  return cleaned || String(name).trim();
+}
+
 export function fetchPricingRules(params = {}, signal) {
   const { page = 1, pageSize = 10, format, seatType, dayType, isActive, sortBy, sortDir } = params;
   return apiRequest('/pricing-rules', {

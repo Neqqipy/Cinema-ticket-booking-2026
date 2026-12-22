@@ -9,7 +9,7 @@ import { AdminPricingPage } from '@/pages/AdminPricingPage';
 
 const RULE_1 = {
   id: '66666666-6666-4666-8666-666666666601',
-  name: '2D · VIP · Ngày thường · Tối',
+  name: '2D · VIP · Ngày thường · Tối (17:00-22:00)',
   format: '2D',
   seatType: 'vip',
   dayType: 'weekday',
@@ -114,6 +114,8 @@ describe('AdminPricingPage (#29)', () => {
     renderPage();
 
     expect(await screen.findByText('2D · VIP · Ngày thường · Tối')).toBeInTheDocument();
+    expect(screen.queryByText(/\(17:00-22:00\)/)).not.toBeInTheDocument();
+    expect(screen.getByText('17:00 - 22:00')).toBeInTheDocument();
     expect(screen.getByText(/95\.000 ₫/)).toBeInTheDocument();
     expect(screen.getByText(/Hiển thị/i)).toHaveTextContent('Hiển thị 1 - 1 trên 1 mục');
 

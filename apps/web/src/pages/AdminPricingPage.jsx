@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/dialog';
 import { useToast } from '@/components/ui/toast-context';
 import {
+  formatPricingRuleDisplayName,
   formatShortTime,
   useConcessionsQuery,
   useCreateConcessionMutation,
@@ -175,7 +176,7 @@ export function AdminPricingPage() {
         sortable: true,
         render: (row) => (
           <div className="flex flex-col gap-0.5">
-            <span className="font-semibold text-foreground">{row.name}</span>
+            <span className="font-semibold text-foreground">{formatPricingRuleDisplayName(row.name)}</span>
             <span className="font-mono text-xs text-muted-foreground">{row.timeSlot}</span>
           </div>
         ),
