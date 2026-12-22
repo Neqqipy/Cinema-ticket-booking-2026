@@ -59,13 +59,7 @@ export function createAppRoutes(authStore) {
             },
             {
               path: 'showtimes',
-              lazy: lazyPlaceholder({
-                areaLabel: 'Công khai · Khách',
-                title: 'Lịch chiếu theo rạp và ngày',
-                description:
-                  'Tra cứu suất chiếu đang mở bán theo cụm rạp, ngày chiếu, định dạng 2D/3D/IMAX và khung giờ.',
-                allowedSummary: 'Mọi người dùng (Khách vãng lai và tài khoản đã đăng nhập).',
-              }),
+              lazy: lazyComponent(() => import('@/pages/ShowtimesDiscoveryPage'), 'ShowtimesDiscoveryPage'),
             },
             {
               path: 'booking-lookup',

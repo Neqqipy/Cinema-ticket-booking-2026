@@ -1,14 +1,18 @@
-import { Link, useLoaderData, useSearchParams } from 'react-router';
-import { CalendarDays, Clock, MapPin, Sparkles, Star, Ticket } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { Link, useLoaderData, useNavigate, useSearchParams } from 'react-router';
+import { CalendarDays, Sparkles, Star, Ticket } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
-import { Separator } from '@/components/ui/separator';
-import { filterMovies, FORMAT_OPTIONS } from '@/features/catalog/movie-filters';
-import { formatCurrency, formatDate, formatNumber, formatTime } from '@/lib/intl';
+import { Skeleton } from '@/components/ui/skeleton';
+import { useMoviesSearchQuery, usePublicShowtimesQuery } from '@/features/catalog/catalog-api';
+import { filterMovies, FORMAT_OPTIONS, MOVIE_STATUS_TABS } from '@/features/catalog/movie-filters';
+import { MovieAutocompleteSearch } from '@/features/catalog/MovieAutocompleteSearch';
+import { MoviePosterCard } from '@/features/catalog/MoviePosterCard';
+import { formatCurrency, formatDate, formatTime } from '@/lib/intl';
 import { PATHS } from '@/routes/paths';
 
-const SAMPLE_SHOWTIMES = [
+const FALLBACK_SHOWTIMES = [
   {
     id: 'st-1',
     title: 'DUNE: HÀNH TINH CÁT 2',
@@ -25,7 +29,7 @@ const SAMPLE_SHOWTIMES = [
   },
 ];
 
-const SAMPLE_MOVIES = [
+const FALLBACK_MOVIES = [
   {
     id: 'm-1',
     title: 'DUNE: HÀNH TINH CÁT 2',
@@ -77,9 +81,56 @@ const SAMPLE_MOVIES = [
 ];
 
 export function HomePage() {
-  const filters = useLoaderData();
+  const loaderFilters = useLoaderData();
+  const filters = useMemo(() => loaderFilters ?? { query: '', format: 'all' }, [loaderFilters]);
   const [searchParams, setSearchParams] = useSearchParams();
-  const visibleMovies = filterMovies(SAMPLE_MOVIES, filters);
+  const navigate = useNavigate();
+  const [activeStatus, setActiveStatus] = useState('now_showing');
+
+  const moviesQuery = useMoviesSearchQuery({
+    q: filters.query,
+    status: activeStatus,
+    format: filters.format,
+    page: 1,
+    pageSize: 12,
+  });
+
+  const showtimesQuery = usePublicShowtimesQuery({ pageSize: 100 });
+
+  const hasLiveMovies = moviesQuery.isSuccess && Array.isArray(moviesQuery.data?.data);
+  const visibleMovies = useMemo(() => {
+    if (hasLiveMovies) {
+      const liveMovies = moviesQuery.data.data;
+      const liveShowtimes = showtimesQuery.data?.data ?? [];
+      if (filters.format !== 'all' && showtimesQuery.isSuccess && liveShowtimes.length > 0) {
+        const targetFormat = filters.format.toLowerCase();
+        const matchingMovieIds = new Set(
+          liveShowtimes.filter((st) => String(st.format ?? '').toLowerCase() === targetFormat).map((st) => st.movieId),
+        );
+        return liveMovies.filter((m) => matchingMovieIds.has(m.id));
+      }
+      return liveMovies;
+    }
+    if (activeStatus === 'coming_soon') {
+      return [];
+    }
+    return filterMovies(FALLBACK_MOVIES, filters);
+  }, [activeStatus, filters, hasLiveMovies, moviesQuery.data, showtimesQuery.data, showtimesQuery.isSuccess]);
+
+  const featuredShowtimes = useMemo(() => {
+    const liveShowtimes = showtimesQuery.data?.data ?? [];
+    if (liveShowtimes.length === 0) {
+      return FALLBACK_SHOWTIMES;
+    }
+    const movieTitleById = new Map((moviesQuery.data?.data ?? []).map((m) => [m.id, m.title]));
+    return liveShowtimes.slice(0, 3).map((st) => ({
+      id: st.id,
+      title: movieTitleById.get(st.movieId) ?? `Suất chiếu ${st.format}`,
+      cinema: `Định dạng ${st.format}`,
+      room: 'Đang mở bán',
+      startsAt: st.startsAt,
+    }));
+  }, [showtimesQuery.data, moviesQuery.data]);
 
   const handleSelectFormat = (nextFormat) => {
     const nextParams = new URLSearchParams(searchParams);
@@ -93,6 +144,18 @@ export function HomePage() {
 
   const handleResetFilters = () => {
     setSearchParams({}, { replace: true });
+  };
+
+  const handleAutocompleteSelect = (movie) => {
+    navigate(`${PATHS.showtimes}?q=${encodeURIComponent(movie.title)}`);
+  };
+
+  const handleAutocompleteSubmit = (query) => {
+    if (!query) {
+      navigate(PATHS.showtimes);
+      return;
+    }
+    navigate(`${PATHS.showtimes}?q=${encodeURIComponent(query)}`);
   };
 
   return (
@@ -133,6 +196,15 @@ export function HomePage() {
               </p>
             </div>
 
+            {/* Thanh tìm kiếm phim gợi ý tự động (Autocomplete) */}
+            <div className="max-w-xl pt-1">
+              <MovieAutocompleteSearch
+                initialValue={filters.query}
+                onSelectMovie={handleAutocompleteSelect}
+                onSubmitQuery={handleAutocompleteSubmit}
+              />
+            </div>
+
             <div className="flex flex-col gap-3 pt-1 sm:flex-row sm:flex-wrap sm:items-center">
               <Button
                 asChild
@@ -164,11 +236,11 @@ export function HomePage() {
                 Suất đang mở bán (On Sale)
               </CardTitle>
               <span className="font-mono text-xs text-muted-foreground">
-                {formatDate(SAMPLE_SHOWTIMES[0].startsAt)}
+                {formatDate(featuredShowtimes[0].startsAt)}
               </span>
             </CardHeader>
             <CardContent className="space-y-2.5">
-              {SAMPLE_SHOWTIMES.map((showtime) => (
+              {featuredShowtimes.map((showtime) => (
                 <div
                   key={showtime.id}
                   className="flex items-center justify-between gap-3 rounded-lg border border-border bg-secondary/40 p-3"
@@ -190,12 +262,39 @@ export function HomePage() {
       </section>
 
       <section id="phim-dang-chieu" aria-labelledby="now-showing-heading" className="space-y-5">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-          <div>
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
+          <div className="space-y-2">
             <p className="text-xs font-bold tracking-wider text-warning uppercase">Danh mục phim · CineVN</p>
-            <h2 id="now-showing-heading" className="text-2xl font-extrabold tracking-tight text-foreground">
-              PHIM ĐANG CHIẾU
-            </h2>
+            <div className="flex flex-wrap items-center gap-3">
+              <h2 id="now-showing-heading" className="text-2xl font-extrabold tracking-tight text-foreground">
+                {activeStatus === 'now_showing' ? 'PHIM ĐANG CHIẾU' : 'PHIM SẮP CHIẾU'}
+              </h2>
+              <div
+                role="tablist"
+                aria-label="Trạng thái chiếu phim"
+                className="inline-flex rounded-lg bg-secondary p-1"
+              >
+                {MOVIE_STATUS_TABS.map((tab) => {
+                  const selected = activeStatus === tab.value;
+                  return (
+                    <button
+                      key={tab.value}
+                      type="button"
+                      role="tab"
+                      aria-selected={selected}
+                      onClick={() => setActiveStatus(tab.value)}
+                      className={
+                        selected
+                          ? 'rounded-md bg-card px-3 py-1 text-xs font-bold text-foreground shadow-xs cursor-pointer'
+                          : 'rounded-md px-3 py-1 text-xs font-semibold text-muted-foreground hover:text-foreground cursor-pointer'
+                      }
+                    >
+                      {tab.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Lọc theo định dạng chiếu">
@@ -218,11 +317,25 @@ export function HomePage() {
           </div>
         </div>
 
-        {visibleMovies.length === 0 ? (
+        {moviesQuery.isLoading && !hasLiveMovies && visibleMovies.length === 0 ? (
+          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
+            {[0, 1, 2, 3].map((idx) => (
+              <Card key={idx} className="overflow-hidden rounded-2xl">
+                <Skeleton className="aspect-[2/3] w-full rounded-none" />
+                <div className="space-y-2 p-4">
+                  <Skeleton className="h-4 w-3/4" />
+                  <Skeleton className="h-3 w-1/2" />
+                </div>
+              </Card>
+            ))}
+          </div>
+        ) : visibleMovies.length === 0 ? (
           <Card className="p-8 text-center">
             <CardHeader>
               <CardTitle className="text-lg">Không tìm thấy phim phù hợp</CardTitle>
-              <CardDescription>Thử thay đổi từ khóa tìm kiếm hoặc chọn lại định dạng chiếu.</CardDescription>
+              <CardDescription>
+                Thử thay đổi từ khóa tìm kiếm, tab trạng thái hoặc chọn lại định dạng chiếu.
+              </CardDescription>
             </CardHeader>
             <CardFooter className="justify-center">
               <Button type="button" variant="outline" size="sm" onClick={handleResetFilters}>
@@ -232,76 +345,8 @@ export function HomePage() {
           </Card>
         ) : (
           <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">
-            {visibleMovies.map((movie) => (
-              <Card
-                key={movie.id}
-                className="group flex flex-col overflow-hidden rounded-2xl transition duration-200 hover:-translate-y-1 hover:border-rose-300 hover:shadow-md dark:bg-[#141115]/95 dark:hover:border-rose-500/50"
-              >
-                <div
-                  className={`relative flex h-44 flex-col justify-between bg-gradient-to-br p-3.5 text-white ${movie.posterGradient}`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="rounded-full bg-black/55 px-2.5 py-0.5 text-xs font-semibold backdrop-blur-xs">
-                      {movie.format}
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between gap-2">
-                    <Badge variant="default" className="rounded-md bg-rose-600">
-                      {movie.rating}
-                    </Badge>
-                    <span className="inline-flex items-center gap-1 rounded-md bg-black/55 px-2 py-0.5 text-xs font-bold text-amber-300">
-                      <Star className="size-3 fill-amber-300" aria-hidden="true" />
-                      {formatNumber(movie.score, 1)}
-                    </span>
-                  </div>
-                </div>
-
-                {/* Ticket perforation divider */}
-                <div
-                  className="relative flex items-center justify-between bg-card px-3 dark:bg-[#141115]"
-                  aria-hidden="true"
-                >
-                  <span className="-ml-5 size-4 rounded-full border border-border bg-background dark:border-white/10 dark:bg-[#09090b]" />
-                  <span className="mx-1 w-full border-b border-dashed border-border dark:border-white/15" />
-                  <span className="-mr-5 size-4 rounded-full border border-border bg-background dark:border-white/10 dark:bg-[#09090b]" />
-                </div>
-
-                <CardHeader className="pt-3 pb-3">
-                  <div className="flex items-center justify-between gap-2 text-xs">
-                    <span className="truncate font-bold text-warning">{movie.genre}</span>
-                    <span className="inline-flex shrink-0 items-center gap-1 text-muted-foreground">
-                      <Clock className="size-3.5" aria-hidden="true" />
-                      {movie.durationMinutes}P
-                    </span>
-                  </div>
-                  <CardTitle className="line-clamp-1 transition-colors group-hover:text-rose-500 dark:group-hover:text-rose-400">
-                    {movie.title}
-                  </CardTitle>
-                  <CardDescription className="flex items-center gap-1 text-xs">
-                    <MapPin className="size-3.5 shrink-0 text-primary" aria-hidden="true" />
-                    <span className="truncate">{movie.cinema}</span>
-                  </CardDescription>
-                </CardHeader>
-
-                <Separator />
-
-                <CardFooter className="mt-auto justify-between gap-2 pt-4">
-                  <div>
-                    <p className="text-xs text-muted-foreground">Giá vé từ</p>
-                    <p className="font-mono text-sm font-bold text-foreground">{formatCurrency(movie.priceVnd)}</p>
-                  </div>
-                  <Button
-                    asChild
-                    size="sm"
-                    className="rounded-lg bg-gradient-to-r from-rose-600 to-red-700 font-bold text-white shadow-sm transition group-hover:scale-105"
-                  >
-                    <Link to={PATHS.showtimes}>
-                      <Ticket className="size-3.5" aria-hidden="true" />
-                      <span>Đặt vé</span>
-                    </Link>
-                  </Button>
-                </CardFooter>
-              </Card>
+            {visibleMovies.map((movie, index) => (
+              <MoviePosterCard key={movie.id} movie={movie} index={index} priority={index < 2} />
             ))}
           </div>
         )}
