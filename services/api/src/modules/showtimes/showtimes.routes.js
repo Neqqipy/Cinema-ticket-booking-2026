@@ -14,7 +14,8 @@ import { validateBody, validateParams, validateQuery } from '../../http/validate
 /**
  * Guard mặc định theo nguyên tắc fail-closed cho các write routes của `/api/v1/showtimes`:
  * - Chưa xác thực (`req.auth` trống) -> trả `401 AUTH_REQUIRED` kèm header `WWW-Authenticate`.
- * - Đã xác thực nhưng chưa tiêm authorization guard (chờ RBAC từ Issue #25) -> trả `403 FORBIDDEN`.
+ * - Đã xác thực nhưng chưa tiêm authorization guard -> trả `403 FORBIDDEN`.
+ * `server.js` tiêm guard RBAC thật qua `createAccessGuards` (`src/http/rbac.js`, Issue #25).
  */
 export function defaultFailClosedWriteGuard(req, res, next) {
   if (!req.auth) {

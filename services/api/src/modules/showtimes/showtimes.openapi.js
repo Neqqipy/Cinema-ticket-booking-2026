@@ -24,6 +24,14 @@ const jsonError = (description) => ({
 });
 
 /**
+ * Lỗi 403 của các route ghi và danh sách đặt chỗ (guard `authorize('admin', 'manager')` + `scopeToCinema()`).
+ */
+const forbiddenError = jsonError(
+  'Không đủ quyền: `FORBIDDEN` khi vai trò không phải Admin hoặc Manager; ' +
+    '`CINEMA_SCOPE_REQUIRED` khi tài khoản Manager chưa được phân công cụm rạp',
+);
+
+/**
  * Đăng ký toàn bộ schema và endpoint `/api/v1/showtimes` vào OpenAPI 3.1 registry dùng chung.
  *
  * @param {import('@cinema/shared-schemas').OpenAPIRegistry} registry
@@ -120,7 +128,7 @@ export function registerShowtimeOpenApi(registry) {
       },
       400: jsonError('JSON gửi lên sai cú pháp'),
       401: jsonError('Chưa xác thực hoặc Access Token không hợp lệ'),
-      403: jsonError('Không đủ quyền thực hiện thao tác này'),
+      403: forbiddenError,
       404: jsonError('Không tìm thấy phim hoặc phòng chiếu'),
       409: jsonError('Trùng khung giờ chiếu trong cùng phòng chiếu'),
       422: jsonError('Dữ liệu đầu vào không hợp lệ'),
@@ -158,7 +166,7 @@ export function registerShowtimeOpenApi(registry) {
       },
       400: jsonError('JSON gửi lên sai cú pháp'),
       401: jsonError('Chưa xác thực hoặc Access Token không hợp lệ'),
-      403: jsonError('Không đủ quyền thực hiện thao tác này'),
+      403: forbiddenError,
       404: jsonError('Không tìm thấy suất chiếu, phim hoặc phòng chiếu'),
       409: jsonError('Suất chiếu không ở trạng thái cho phép sửa, trùng khung giờ hoặc xung đột cập nhật đồng thời'),
       422: jsonError('Dữ liệu cập nhật không hợp lệ'),
@@ -182,7 +190,7 @@ export function registerShowtimeOpenApi(registry) {
         description: 'Xóa suất chiếu thành công',
       },
       401: jsonError('Chưa xác thực hoặc Access Token không hợp lệ'),
-      403: jsonError('Không đủ quyền thực hiện thao tác này'),
+      403: forbiddenError,
       404: jsonError('Không tìm thấy suất chiếu'),
       409: jsonError('Không thể xóa suất chiếu không ở trạng thái nháp hoặc xung đột đồng thời'),
       422: jsonError('Mã suất chiếu không hợp lệ'),
@@ -220,7 +228,7 @@ export function registerShowtimeOpenApi(registry) {
       },
       400: jsonError('JSON gửi lên sai cú pháp'),
       401: jsonError('Chưa xác thực hoặc Access Token không hợp lệ'),
-      403: jsonError('Không đủ quyền thực hiện thao tác này'),
+      403: forbiddenError,
       404: jsonError('Không tìm thấy suất chiếu'),
       409: jsonError('Xung đột cập nhật đồng thời'),
       422: jsonError('Bước chuyển trạng thái bất hợp lệ hoặc điều kiện mở bán không thỏa mãn'),
@@ -249,7 +257,7 @@ export function registerShowtimeOpenApi(registry) {
         },
       },
       401: jsonError('Chưa xác thực hoặc Access Token không hợp lệ'),
-      403: jsonError('Không đủ quyền thực hiện thao tác này'),
+      403: forbiddenError,
       422: jsonError('Tham số lọc hoặc phân trang không hợp lệ'),
       500: jsonError('Lỗi nội bộ hệ thống'),
     },
@@ -277,7 +285,7 @@ export function registerShowtimeOpenApi(registry) {
         },
       },
       401: jsonError('Chưa xác thực hoặc Access Token không hợp lệ'),
-      403: jsonError('Không đủ quyền thực hiện thao tác này'),
+      403: forbiddenError,
       404: jsonError('Không tìm thấy suất chiếu'),
       422: jsonError('Mã suất chiếu hoặc tham số lọc không hợp lệ'),
       500: jsonError('Lỗi nội bộ hệ thống'),
