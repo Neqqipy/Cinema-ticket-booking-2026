@@ -52,4 +52,23 @@ describe('loadEnv (api)', () => {
     expect(loadEnv({ ...exampleEnv, REFRESH_COOKIE_SECURE: 'false' }).REFRESH_COOKIE_SECURE).toBe(false);
     expect(() => loadEnv({ ...exampleEnv, REFRESH_COOKIE_SECURE: 'yes' })).toThrow(/REFRESH_COOKIE_SECURE/);
   });
+
+  it('kiểm chứng cấu hình TTL, giới hạn ghế và rate limit giữ ghế (có mặc định an toàn)', () => {
+    const {
+      SEAT_HOLD_TTL_SECONDS: _ttl,
+      SEAT_HOLD_MAX_SEATS: _max,
+      SEAT_HOLD_RATE_LIMIT_MAX: _rlMax,
+      SEAT_HOLD_RATE_LIMIT_WINDOW_MS: _rlWin,
+      ...withoutHoldConfig
+    } = exampleEnv;
+
+    const defaults = loadEnv(withoutHoldConfig);
+    expect(defaults.SEAT_HOLD_TTL_SECONDS).toBe(420);
+    expect(defaults.SEAT_HOLD_MAX_SEATS).toBe(8);
+    expect(defaults.SEAT_HOLD_RATE_LIMIT_MAX).toBe(20);
+    expect(defaults.SEAT_HOLD_RATE_LIMIT_WINDOW_MS).toBe(60000);
+
+    expect(() => loadEnv({ ...exampleEnv, SEAT_HOLD_TTL_SECONDS: '30' })).toThrow(/SEAT_HOLD_TTL_SECONDS/);
+    expect(() => loadEnv({ ...exampleEnv, SEAT_HOLD_MAX_SEATS: '0' })).toThrow(/SEAT_HOLD_MAX_SEATS/);
+  });
 });
