@@ -117,6 +117,8 @@ export function assertOwnership(
  * - `requireAdmin`: API quản trị toàn chuỗi (cụm rạp, phòng chiếu, phim, bảng giá, tài khoản quản trị).
  * - `showtimeWriteGuard`: thao tác ghi và danh sách đặt chỗ của suất chiếu cho Admin và Manager,
  *   Manager bị giới hạn trong cụm rạp được phân công.
+ * - `staffCheckInGuard`: soát vé check-in và danh sách khán giả cho Staff, Manager và Admin,
+ *   Staff/Manager bị giới hạn trong cụm rạp được phân công.
  *
  * @param {{ verify: (token: string) => Promise<{ userId: string, role: string, cinemaId: string | null }> }} accessTokens
  */
@@ -125,5 +127,6 @@ export function createAccessGuards(accessTokens) {
   return {
     requireAdmin: [requireAuth, authorize('admin')],
     showtimeWriteGuard: [requireAuth, authorize('admin', 'manager'), scopeToCinema()],
+    staffCheckInGuard: [requireAuth, authorize('staff', 'manager', 'admin'), scopeToCinema()],
   };
 }
