@@ -50,6 +50,14 @@ export function generateOpenApiDocument() {
         description: 'Quản lý tài khoản người dùng dành cho quản trị viên',
       },
       {
+        name: 'Genres',
+        description: 'Quản lý danh mục thể loại phim',
+      },
+      {
+        name: 'Movies',
+        description: 'Quản lý phim, gợi ý autocomplete và tìm kiếm đa tiêu chí',
+      },
+      {
         name: 'Pricing Rules',
         description: 'Quản lý bảng giá vé theo định dạng phòng chiếu, loại ghế, loại ngày và khung giờ',
       },
