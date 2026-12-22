@@ -176,3 +176,18 @@ export {
   releaseSeatHoldQuerySchema,
   showtimeSeatsQuerySchema,
 } from './seat-holds.js';
+export {
+  AttendeeItemDtoSchema,
+  AttendeeSummarySchema,
+  CHECK_IN_DEFAULT_RATE_LIMIT_MAX,
+  CHECK_IN_DEFAULT_RATE_LIMIT_WINDOW_MS,
+  CHECK_IN_SORT_FIELDS,
+  CheckInConcessionItemSchema,
+  CheckInResponseSchema,
+  CheckInTicketDtoSchema,
+  QR_PAYLOAD_MAX_LENGTH,
+  ShowtimeAttendeesResponseSchema,
+  checkInRequestBodySchema,
+  listAttendeesQuerySchema,
+  parseBookingCodeInput,
+} from './check-in.js';
