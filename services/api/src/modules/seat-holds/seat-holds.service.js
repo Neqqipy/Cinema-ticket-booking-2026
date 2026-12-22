@@ -181,6 +181,27 @@ export function createSeatHoldsService({
           throw new HttpError(409, 'SHOWTIME_NOT_AVAILABLE', 'Suất chiếu không còn mở bán hoặc đã bắt đầu');
         }
 
+        // Chỉ chấp nhận holdToken do server cấp và đang còn hiệu lực trên đúng suất chiếu này
+        // để chặn client tự bịa token ngẫu nhiên nhằm lách giới hạn phiên mới (limitNewSession).
+        if (holdToken) {
+          const sessionQuery = trx('seat_holds')
+            .where({ showtime_id: showtimeId, hold_token: token })
+            .andWhere('expires_at', '>', currentTime);
+          if (userId) {
+            sessionQuery.andWhere((qb) => qb.whereNull('user_id').orWhere('user_id', userId));
+          } else {
+            sessionQuery.whereNull('user_id');
+          }
+          const existingSession = await sessionQuery.first('id');
+          if (!existingSession) {
+            throw new HttpError(
+              409,
+              'HOLD_SESSION_NOT_FOUND',
+              'Phiên giữ ghế không tồn tại hoặc đã hết hạn, vui lòng chọn lại ghế',
+            );
+          }
+        }
+
         if (lockedSeats.length !== uniqueSeatIds.length) {
           const foundSet = new Set(lockedSeats.map((s) => s.id));
           const missing = uniqueSeatIds.filter((id) => !foundSet.has(id));

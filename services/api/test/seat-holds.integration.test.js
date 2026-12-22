@@ -266,4 +266,41 @@ describe.skipIf(!DB_URL)('Seat status & TTL holds API (PostgreSQL 17)', () => {
     // Khôi phục is_active cho A2
     await db('seats').where({ id: seatA2.id }).update({ is_active: true });
   });
+
+  it('từ chối holdToken tự bịa hoặc đã hết hạn bằng 409 HOLD_SESSION_NOT_FOUND và không tạo bản ghi giữ ghế', async () => {
+    const seatA1 = rowASeats[0];
+
+    // 1. Token ngẫu nhiên chưa từng được server cấp
+    const forgedToken = 'ffffffffffffffffffffffffffffffff';
+    const forgedRes = await request(app)
+      .post('/api/v1/holds')
+      .send({ showtimeId: onSaleShowtime.id, seatIds: [seatA1.id], holdToken: forgedToken });
+
+    expect(forgedRes.status).toBe(409);
+    expect(forgedRes.body.error.code).toBe('HOLD_SESSION_NOT_FOUND');
+    expect(() => ErrorResponseSchema.parse(forgedRes.body)).not.toThrow();
+
+    // 2. Token đã tồn tại nhưng quá hạn expires_at
+    const expiredToken = 'eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee';
+    await db('seat_holds').insert({
+      showtime_id: onSaleShowtime.id,
+      seat_id: seatA1.id,
+      hold_token: expiredToken,
+      expires_at: new Date(Date.now() - 10_000),
+    });
+
+    const expiredRes = await request(app)
+      .post('/api/v1/holds')
+      .send({ showtimeId: onSaleShowtime.id, seatIds: [seatA1.id], holdToken: expiredToken });
+
+    expect(expiredRes.status).toBe(409);
+    expect(expiredRes.body.error.code).toBe('HOLD_SESSION_NOT_FOUND');
+    expect(() => ErrorResponseSchema.parse(expiredRes.body)).not.toThrow();
+
+    // Không có hold còn hạn nào được tạo cho A1
+    const activeHolds = await db('seat_holds')
+      .where({ showtime_id: onSaleShowtime.id, seat_id: seatA1.id })
+      .andWhere('expires_at', '>', new Date());
+    expect(activeHolds).toHaveLength(0);
+  });
 });

@@ -97,7 +97,9 @@ export function registerSeatHoldsOpenApi(registry) {
       },
       401: jsonError('Header Authorization Bearer không hợp lệ'),
       404: jsonError('Không tìm thấy suất chiếu hoặc ghế'),
-      409: jsonError('Ghế đã bán, đang được người khác giữ, bảo trì hoặc suất chiếu không còn mở bán'),
+      409: jsonError(
+        'Ghế đã bán, đang được người khác giữ, bảo trì, suất chiếu không còn mở bán hoặc phiên giữ ghế không tồn tại/đã hết hạn',
+      ),
       422: jsonError('Dữ liệu đầu vào hoặc quy tắc chọn ghế BR-01 không hợp lệ'),
       429: jsonError('Vượt quá giới hạn tần suất yêu cầu giữ ghế'),
       500: jsonError('Lỗi nội bộ hệ thống'),
