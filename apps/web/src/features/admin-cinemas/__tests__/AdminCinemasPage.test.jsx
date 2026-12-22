@@ -30,6 +30,18 @@ const AUDITORIUM_1 = {
   updatedAt: '2026-12-20T10:00:00.000Z',
 };
 
+const AUDITORIUM_2 = {
+  id: '22222222-2222-4222-8222-222222222209',
+  cinemaId: CINEMA_1.id,
+  name: 'Phòng 2 - 2D',
+  format: '2D',
+  rowCount: 2,
+  colCount: 2,
+  isActive: true,
+  createdAt: '2026-12-20T10:00:00.000Z',
+  updatedAt: '2026-12-20T10:00:00.000Z',
+};
+
 const INITIAL_SEATS = [
   {
     id: '33333333-3333-4333-8333-333333333301',
@@ -103,7 +115,7 @@ describe('AdminCinemasPage', () => {
 
   beforeEach(() => {
     cinemasDb = [CINEMA_1];
-    auditoriumsDb = [AUDITORIUM_1];
+    auditoriumsDb = [AUDITORIUM_1, AUDITORIUM_2];
     seatsDb = [...INITIAL_SEATS];
 
     authStore.setSession({
@@ -117,9 +129,11 @@ describe('AdminCinemasPage', () => {
       const body = init.body ? JSON.parse(init.body) : null;
 
       if (url.pathname.endsWith('/cinemas') && method === 'GET') {
+        const city = url.searchParams.get('city');
+        const filtered = city ? cinemasDb.filter((c) => c.city === city) : cinemasDb;
         return jsonResponse({
-          data: cinemasDb,
-          meta: { page: 1, pageSize: 10, total: cinemasDb.length, totalPages: 1 },
+          data: filtered,
+          meta: { page: 1, pageSize: 10, total: filtered.length, totalPages: filtered.length > 0 ? 1 : 0 },
         });
       }
 
@@ -142,7 +156,7 @@ describe('AdminCinemasPage', () => {
 
       if (url.pathname.endsWith('/auditoriums') && method === 'GET') {
         const cinemaId = url.searchParams.get('cinemaId');
-        const list = auditoriumsDb.filter((a) => a.cinemaId === cinemaId);
+        const list = cinemaId ? auditoriumsDb.filter((a) => a.cinemaId === cinemaId) : auditoriumsDb;
         return jsonResponse({
           data: list,
           meta: { page: 1, pageSize: 100, total: list.length, totalPages: 1 },
@@ -203,6 +217,11 @@ describe('AdminCinemasPage', () => {
     renderPage();
 
     expect(await screen.findByText('CineVN Landmark 81')).toBeInTheDocument();
+    // Kiểm chứng footer phân trang hiển thị đúng tổng số bản ghi (totalItems)
+    expect(screen.getByText(/Hiển thị/i)).toHaveTextContent('Hiển thị 1 - 1 trên 1 mục');
+    expect(screen.queryByText('Không có mục nào')).not.toBeInTheDocument();
+    // Kiểm chứng bộ lọc Thành phố có mặt trong toolbar
+    expect(screen.getByLabelText('Thành phố')).toBeInTheDocument();
 
     // Xác nhận gửi Bearer token từ authStore
     const firstCallHeaders = fetchMock.mock.calls[0][1].headers;
@@ -288,6 +307,11 @@ describe('AdminCinemasPage', () => {
     renderPage();
 
     expect(await screen.findByText('CineVN Landmark 81')).toBeInTheDocument();
+    // Kiểm chứng footer phân trang hiển thị đúng tổng số bản ghi (totalItems)
+    expect(screen.getByText(/Hiển thị/i)).toHaveTextContent('Hiển thị 1 - 1 trên 1 mục');
+    expect(screen.queryByText('Không có mục nào')).not.toBeInTheDocument();
+    // Kiểm chứng bộ lọc Thành phố có mặt trong toolbar
+    expect(screen.getByLabelText('Thành phố')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /Xóa cụm rạp CineVN Landmark 81/i }));
 
     const confirmDialog = await screen.findByRole('dialog');
@@ -301,5 +325,23 @@ describe('AdminCinemasPage', () => {
       expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'DELETE')).toBe(true);
     });
     expect(await screen.findByText('Đã xóa cụm rạp')).toBeInTheDocument();
+  });
+
+  it('cảnh báo xác nhận trước khi đổi phòng chiếu nếu sơ đồ ghế đang có thay đổi chưa lưu', async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    expect(await screen.findByRole('button', { name: /Ghế A1 - Thường/i })).toBeInTheDocument();
+    // Sửa ghế A1 -> tạo bản nháp chưa lưu
+    await user.click(screen.getByRole('button', { name: /Ghế A1 - Thường/i }));
+    expect(screen.getByText('Chưa lưu')).toBeInTheDocument();
+
+    // Bấm chuyển sang Phòng 2 - 2D -> phải bật hộp thoại xác nhận mất bản nháp
+    await user.click(screen.getByRole('button', { name: /^Sơ đồ ghế$/i }));
+    const confirmDialog = await screen.findByRole('dialog');
+    expect(within(confirmDialog).getByText(/Bỏ thay đổi sơ đồ ghế chưa lưu/i)).toBeInTheDocument();
+
+    await user.click(within(confirmDialog).getByRole('button', { name: /Bỏ thay đổi và chuyển/i }));
+    expect(await screen.findByText('Sơ đồ ghế: Phòng 2 - 2D')).toBeInTheDocument();
   });
 });
