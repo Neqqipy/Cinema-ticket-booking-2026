@@ -559,4 +559,46 @@ describe('createShowtimeService (unit nghiệp vụ, thứ tự khóa & retry st
       ),
     ).rejects.toMatchObject({ status: 404, code: 'SHOWTIME_NOT_FOUND' });
   });
+
+  it('listBookings trả rỗng sớm trước query booking_seats khi rows rỗng và chặn prototype key trong sortBy', async () => {
+    const createBookingChain = ({ firstResult, selectResult } = {}) => {
+      const chain = {
+        join: vi.fn(() => chain),
+        where: vi.fn(() => chain),
+        whereRaw: vi.fn(() => chain),
+        count: vi.fn(() => chain),
+        select: vi.fn(() => chain),
+        orderBy: vi.fn(() => chain),
+        limit: vi.fn(() => chain),
+        first: vi.fn(async () => firstResult),
+        offset: vi.fn(async () => selectResult ?? []),
+      };
+      return chain;
+    };
+
+    const countChain = createBookingChain({ firstResult: { total: '1' } });
+    const rowsChain = createBookingChain({ selectResult: [] });
+    const bookingQueue = [countChain, rowsChain];
+    const db = vi.fn((tableName) => {
+      if (tableName === 'bookings as b') {
+        return bookingQueue.shift() ?? createBookingChain();
+      }
+      throw new Error(`Không được truy vấn bảng thừa: ${tableName}`);
+    });
+
+    const result = await createShowtimeService({ db }).listBookings({
+      page: 2,
+      pageSize: 20,
+      sortBy: 'toString',
+      sortDir: 'desc',
+    });
+
+    expect(result).toEqual({
+      data: [],
+      meta: { page: 2, pageSize: 20, total: 1, totalPages: 1 },
+    });
+    expect(rowsChain.orderBy).toHaveBeenNthCalledWith(1, 'b.created_at', 'desc');
+    expect(db).toHaveBeenCalledTimes(2);
+    expect(db).not.toHaveBeenCalledWith('booking_seats as bs');
+  });
 });

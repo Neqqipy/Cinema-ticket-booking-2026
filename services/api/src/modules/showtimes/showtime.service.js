@@ -515,7 +515,9 @@ export function createShowtimeService({ db, cleaningMinutes = DEFAULT_CLEANING_M
         };
       }
 
-      const sortColumn = BOOKING_SORT_COLUMN_MAP[sortBy] ?? 'b.created_at';
+      const sortColumn = Object.hasOwn(BOOKING_SORT_COLUMN_MAP, sortBy)
+        ? BOOKING_SORT_COLUMN_MAP[sortBy]
+        : 'b.created_at';
       const offset = (page - 1) * pageSize;
 
       const countRow = await createBookingBaseQuery(db, filters, scope.cinemaId).count({ total: 'b.id' }).first();
@@ -535,6 +537,13 @@ export function createShowtimeService({ db, cleaningMinutes = DEFAULT_CLEANING_M
         .orderBy('b.id', 'asc')
         .limit(pageSize)
         .offset(offset);
+
+      if (rows.length === 0) {
+        return {
+          data: [],
+          meta: { page, pageSize, total, totalPages },
+        };
+      }
 
       const bookingIds = rows.map((row) => row.id);
       const seatRows = await db('booking_seats as bs')
