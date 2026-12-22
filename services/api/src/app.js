@@ -6,6 +6,7 @@ import { errorHandler, notFoundHandler } from './http/errors.js';
 import { createAdminUsersRouter } from './modules/admin-users/admin-users.routes.js';
 import { createAuditoriumsRouter } from './modules/auditoriums/auditoriums.routes.js';
 import { createAuthRouter } from './modules/auth/auth.routes.js';
+import { createGenresRouter, createMoviesRouter } from './modules/catalog/catalog.routes.js';
 import { createCinemasRouter } from './modules/cinemas/cinemas.routes.js';
 import { createConcessionsRouter, createPricingRulesRouter } from './modules/pricing/pricing.routes.js';
 import { createShowtimesRouter } from './modules/showtimes/showtimes.routes.js';
@@ -23,6 +24,8 @@ import { generateOpenApiDocument } from './openapi/document.js';
  * @param {ReturnType<import('./modules/auditoriums/auditoriums.service.js').createAuditoriumsService>} [options.auditoriumsService]
  * @param {ReturnType<import('./modules/cinemas/cinemas.service.js').createCinemasService>} [options.cinemasService]
  * @param {ReturnType<import('./modules/admin-users/admin-users.service.js').createAdminUsersService>} [options.adminUsersService]
+ * @param {ReturnType<import('./modules/catalog/genres.service.js').createGenresService>} [options.genresService]
+ * @param {ReturnType<import('./modules/catalog/movies.service.js').createMoviesService>} [options.moviesService]
  * @param {ReturnType<import('./modules/pricing/pricing-rules.service.js').createPricingRulesService>} [options.pricingRulesService]
  * @param {ReturnType<import('./modules/pricing/concessions.service.js').createConcessionsService>} [options.concessionsService]
  * @param {import('express').RequestHandler | import('express').RequestHandler[]} [options.requireAdmin]
@@ -37,6 +40,8 @@ export function createApp({
   auditoriumsService,
   cinemasService,
   adminUsersService,
+  genresService,
+  moviesService,
   pricingRulesService,
   concessionsService,
   requireAdmin,
@@ -73,6 +78,12 @@ export function createApp({
   }
   if (adminUsersService) {
     app.use('/api/v1/admin/users', createAdminUsersRouter({ adminUsersService, requireAdmin }));
+  }
+  if (genresService) {
+    app.use('/api/v1/genres', createGenresRouter({ genresService, requireAdmin }));
+  }
+  if (moviesService) {
+    app.use('/api/v1/movies', createMoviesRouter({ moviesService, requireAdmin }));
   }
   if (pricingRulesService) {
     app.use('/api/v1/pricing-rules', createPricingRulesRouter({ pricingRulesService, requireAdmin }));
