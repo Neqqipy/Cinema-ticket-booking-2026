@@ -1,13 +1,21 @@
 import { useMemo, useState } from 'react';
-import { Clock, Film, Pencil, Plus, Tags, Trash2 } from 'lucide-react';
+import { Clock, Film, Pencil, Plus, Trash2 } from 'lucide-react';
 import { DataTable, useDataTableUrlState } from '@/components/data-table';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { ConfirmDialog } from '@/components/ui/dialog';
+import {
+  ConfirmDialog,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { useToast } from '@/components/ui/toast-context';
 import {
   useAdminGenresQuery,
   useAdminMoviesQuery,
+  useAdminShowtimeFormatsQuery,
   useCreateGenreMutation,
   useCreateMovieMutation,
   useDeleteGenreMutation,
@@ -21,9 +29,11 @@ import { formatDate } from '@/lib/intl';
 import { cn } from '@/lib/utils';
 
 const MOVIE_SORTABLE_COLUMNS = ['title', 'durationMinutes', 'releaseDate', 'createdAt'];
+const MOVIE_PAGE_SIZE_OPTIONS = [5, 10, 20];
+const FORMAT_ORDER = ['2D', '3D', 'IMAX'];
 
 const MOVIE_FILTER_DEFINITIONS = {
-  genre: { defaultValue: '' },
+  format: { defaultValue: '', allowedValues: ['2D', '3D', 'IMAX'] },
   status: { defaultValue: '', allowedValues: ['now_showing', 'coming_soon', 'ended'] },
 };
 
@@ -47,7 +57,7 @@ function MovieThumb({ posterUrl, title, index }) {
   return (
     <div
       className={cn(
-        'relative aspect-[2/3] w-10 shrink-0 overflow-hidden rounded-lg border border-border/60 bg-gradient-to-br',
+        'relative aspect-[2/3] w-9 shrink-0 overflow-hidden rounded-lg border border-border/60 bg-gradient-to-br',
         THUMB_GRADIENTS[index % THUMB_GRADIENTS.length],
       )}
     >
@@ -55,8 +65,8 @@ function MovieThumb({ posterUrl, title, index }) {
         <img
           src={posterUrl}
           alt={`Poster phim ${title}`}
-          width={40}
-          height={60}
+          width={36}
+          height={54}
           loading="lazy"
           decoding="async"
           onError={() => setImgFailed(true)}
@@ -73,10 +83,10 @@ function MovieThumb({ posterUrl, title, index }) {
 
 export function AdminMoviesPage() {
   const toast = useToast();
-  const [activeTab, setActiveTab] = useState('movies');
 
   const movieTableState = useDataTableUrlState({
-    defaultPageSize: 10,
+    defaultPageSize: 5,
+    pageSizeOptions: MOVIE_PAGE_SIZE_OPTIONS,
     sortableColumns: MOVIE_SORTABLE_COLUMNS,
     defaultSort: { key: 'createdAt', direction: 'desc' },
     filterDefinitions: MOVIE_FILTER_DEFINITIONS,
@@ -84,15 +94,45 @@ export function AdminMoviesPage() {
 
   const moviesQuery = useAdminMoviesQuery(movieTableState.queryParams);
   const genresQuery = useAdminGenresQuery({ page: 1, pageSize: 100 });
+  const showtimesQuery = useAdminShowtimeFormatsQuery();
 
   const movies = useMemo(() => moviesQuery.data?.data ?? [], [moviesQuery.data]);
   const moviesMeta = moviesQuery.data?.meta;
   const genres = useMemo(() => genresQuery.data?.data ?? [], [genresQuery.data]);
 
+  const formatsByMovieId = useMemo(() => {
+    const map = new Map();
+    const list = showtimesQuery.data?.data ?? [];
+    for (const st of list) {
+      if (!st.movieId || !st.format) {
+        continue;
+      }
+      if (!map.has(st.movieId)) {
+        map.set(st.movieId, new Set());
+      }
+      map.get(st.movieId).add(st.format);
+    }
+    const result = new Map();
+    for (const [movieId, set] of map.entries()) {
+      const sorted = [...set].sort((a, b) => FORMAT_ORDER.indexOf(a) - FORMAT_ORDER.indexOf(b));
+      result.set(movieId, sorted);
+    }
+    return result;
+  }, [showtimesQuery.data]);
+
+  const selectedFormat = movieTableState.state.filters.format ?? '';
+  const displayedMovies = useMemo(() => {
+    if (!selectedFormat) {
+      return movies;
+    }
+    return movies.filter((movie) => (formatsByMovieId.get(movie.id) ?? []).includes(selectedFormat));
+  }, [movies, selectedFormat, formatsByMovieId]);
+
   const [movieDialogOpen, setMovieDialogOpen] = useState(false);
   const [editingMovie, setEditingMovie] = useState(null);
   const [deletingMovie, setDeletingMovie] = useState(null);
 
+  const [genresManagerOpen, setGenresManagerOpen] = useState(false);
   const [genreDialogOpen, setGenreDialogOpen] = useState(false);
   const [editingGenre, setEditingGenre] = useState(null);
   const [deletingGenre, setDeletingGenre] = useState(null);
@@ -163,11 +203,6 @@ export function AdminMoviesPage() {
     }
   }
 
-  const genreOptions = useMemo(
-    () => [{ value: '', label: 'Tất cả thể loại' }, ...genres.map((g) => ({ value: g.slug, label: g.name }))],
-    [genres],
-  );
-
   const movieColumns = useMemo(
     () => [
       {
@@ -179,7 +214,7 @@ export function AdminMoviesPage() {
             <MovieThumb posterUrl={row.posterUrl} title={row.title} index={rowIndex} />
             <div className="min-w-0">
               <p className="truncate font-bold tracking-tight text-foreground uppercase">{row.title}</p>
-              <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+              <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
                 <Badge variant="default" className="rounded-md bg-rose-600 px-1.5 py-0 text-[11px] whitespace-nowrap">
                   {row.ageRating}
                 </Badge>
@@ -217,6 +252,25 @@ export function AdminMoviesPage() {
             {row.durationMinutes} phút
           </span>
         ),
+      },
+      {
+        key: 'formats',
+        header: 'Định dạng',
+        render: (row) => {
+          const formats = formatsByMovieId.get(row.id) ?? [];
+          if (formats.length === 0) {
+            return <span className="text-xs text-muted-foreground">-</span>;
+          }
+          return (
+            <div className="flex flex-wrap gap-1.5">
+              {formats.map((fmt) => (
+                <Badge key={fmt} variant="outline" className="font-mono text-[11px] whitespace-nowrap">
+                  {fmt}
+                </Badge>
+              ))}
+            </div>
+          );
+        },
       },
       {
         key: 'status',
@@ -263,83 +317,108 @@ export function AdminMoviesPage() {
         ),
       },
     ],
-    [],
-  );
-
-  const genreColumns = useMemo(
-    () => [
-      {
-        key: 'name',
-        header: 'Tên thể loại',
-        render: (row) => <span className="font-semibold text-foreground">{row.name}</span>,
-      },
-      {
-        key: 'slug',
-        header: 'Slug',
-        render: (row) => <span className="font-mono text-xs text-muted-foreground">{row.slug}</span>,
-      },
-      {
-        key: 'actions',
-        header: 'Thao tác',
-        align: 'right',
-        cellClassName: 'whitespace-nowrap',
-        render: (row) => (
-          <div className="inline-flex items-center justify-end gap-1">
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              aria-label={`Chỉnh sửa thể loại ${row.name}`}
-              onClick={() => {
-                setEditingGenre(row);
-                setGenreDialogOpen(true);
-              }}
-            >
-              <Pencil className="size-4" aria-hidden="true" />
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              aria-label={`Xóa thể loại ${row.name}`}
-              className="text-destructive hover:bg-destructive/10 hover:text-destructive"
-              onClick={() => setDeletingGenre(row)}
-            >
-              <Trash2 className="size-4" aria-hidden="true" />
-            </Button>
-          </div>
-        ),
-      },
-    ],
-    [],
+    [formatsByMovieId],
   );
 
   return (
-    <div className="flex flex-col gap-6">
-      <header className="flex flex-col gap-4">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h1 className="text-2xl font-black tracking-tight text-foreground sm:text-3xl">Quản lý Phim & Thể loại</h1>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Thêm, cập nhật poster cố định tỉ lệ 2:3, thời lượng, thể loại và trạng thái phát hành.
-            </p>
-          </div>
-          {activeTab === 'movies' ? (
+    <div className="flex flex-col gap-4">
+      <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="text-2xl font-black tracking-tight text-foreground sm:text-3xl">Quản lý Phim & Thể loại</h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Thêm, cập nhật poster cố định tỉ lệ 2:3, thời lượng, định dạng chiếu và trạng thái phát hành.
+          </p>
+        </div>
+
+        <Button
+          type="button"
+          className="w-full shrink-0 sm:w-auto"
+          onClick={() => {
+            setEditingMovie(null);
+            setMovieDialogOpen(true);
+          }}
+        >
+          <Plus className="size-4" aria-hidden="true" />
+          <span>Thêm phim mới</span>
+        </Button>
+      </header>
+
+      <DataTable
+        caption="Bảng danh mục phim"
+        columns={movieColumns}
+        data={displayedMovies}
+        rowKey="id"
+        isLoading={moviesQuery.isLoading}
+        isFetching={moviesQuery.isFetching}
+        error={moviesQuery.error}
+        onRetry={() => moviesQuery.refetch()}
+        sort={movieTableState.state.sort}
+        sortableColumns={MOVIE_SORTABLE_COLUMNS}
+        onSortChange={movieTableState.setSort}
+        hasActiveFilters={movieTableState.hasActiveFilters}
+        onResetFilters={movieTableState.resetFilters}
+        search={{
+          value: movieTableState.state.search,
+          onChange: movieTableState.setSearch,
+          placeholder: 'Tìm theo tên phim, thể loại...',
+          ariaLabel: 'Tìm kiếm phim',
+        }}
+        filters={[
+          {
+            key: 'format',
+            label: 'Định dạng',
+            value: selectedFormat,
+            onChange: (value) => movieTableState.setFilter('format', value),
+            options: [
+              { value: '', label: 'Tất cả định dạng' },
+              { value: '2D', label: '2D' },
+              { value: '3D', label: '3D' },
+              { value: 'IMAX', label: 'IMAX' },
+            ],
+          },
+          {
+            key: 'status',
+            label: 'Trạng thái',
+            value: movieTableState.state.filters.status ?? '',
+            onChange: (value) => movieTableState.setFilter('status', value),
+            options: [
+              { value: '', label: 'Tất cả trạng thái' },
+              { value: 'now_showing', label: 'Đang chiếu' },
+              { value: 'coming_soon', label: 'Sắp chiếu' },
+              { value: 'ended', label: 'Ngừng chiếu' },
+            ],
+          },
+        ]}
+        pagination={
+          moviesMeta
+            ? {
+                page: moviesMeta.page,
+                pageSize: moviesMeta.pageSize,
+                pageSizeOptions: MOVIE_PAGE_SIZE_OPTIONS,
+                totalItems: selectedFormat ? displayedMovies.length : moviesMeta.total,
+                onPageChange: movieTableState.setPage,
+                onPageSizeChange: movieTableState.setPageSize,
+              }
+            : undefined
+        }
+        emptyState={{
+          title: 'Chưa có phim nào',
+          description: 'Bấm "Thêm phim mới" để khởi tạo danh mục phim.',
+        }}
+      />
+
+      {/* Hộp thoại quản lý danh sách Thể loại */}
+      <Dialog open={genresManagerOpen} onOpenChange={setGenresManagerOpen}>
+        <DialogContent className="max-w-lg" closeLabel="Đóng quản lý thể loại">
+          <DialogHeader>
+            <DialogTitle>Quản lý thể loại phim</DialogTitle>
+            <DialogDescription>Thêm, sửa hoặc xóa các thể loại dùng để phân loại danh mục phim.</DialogDescription>
+          </DialogHeader>
+
+          <div className="flex justify-end">
             <Button
               type="button"
-              className="w-full shrink-0 sm:w-auto"
-              onClick={() => {
-                setEditingMovie(null);
-                setMovieDialogOpen(true);
-              }}
-            >
-              <Plus className="size-4" aria-hidden="true" />
-              Thêm phim mới
-            </Button>
-          ) : (
-            <Button
-              type="button"
-              className="w-full shrink-0 sm:w-auto"
+              size="sm"
               onClick={() => {
                 setEditingGenre(null);
                 setGenreDialogOpen(true);
@@ -348,121 +427,48 @@ export function AdminMoviesPage() {
               <Plus className="size-4" aria-hidden="true" />
               Thêm thể loại mới
             </Button>
-          )}
-        </div>
+          </div>
 
-        <div
-          role="tablist"
-          aria-label="Phân mục phim và thể loại"
-          className="inline-flex self-start rounded-xl border border-border bg-secondary/40 p-1"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'movies'}
-            onClick={() => setActiveTab('movies')}
-            className={cn(
-              'inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-sm font-semibold transition-colors cursor-pointer',
-              activeTab === 'movies'
-                ? 'bg-card text-foreground shadow-xs'
-                : 'text-muted-foreground hover:text-foreground',
+          <div className="max-h-80 divide-y divide-border overflow-y-auto rounded-lg border border-border">
+            {genres.length === 0 ? (
+              <p className="p-4 text-center text-sm text-muted-foreground">Chưa có thể loại nào.</p>
+            ) : (
+              genres.map((genre) => (
+                <div key={genre.id} className="flex items-center justify-between gap-2 px-3.5 py-2.5">
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-semibold text-foreground">{genre.name}</p>
+                    <p className="font-mono text-xs text-muted-foreground">{genre.slug}</p>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      aria-label={`Chỉnh sửa thể loại ${genre.name}`}
+                      onClick={() => {
+                        setEditingGenre(genre);
+                        setGenreDialogOpen(true);
+                      }}
+                    >
+                      <Pencil className="size-4" aria-hidden="true" />
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      aria-label={`Xóa thể loại ${genre.name}`}
+                      className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                      onClick={() => setDeletingGenre(genre)}
+                    >
+                      <Trash2 className="size-4" aria-hidden="true" />
+                    </Button>
+                  </div>
+                </div>
+              ))
             )}
-          >
-            <Film className="size-4" aria-hidden="true" />
-            <span>Danh mục phim</span>
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'genres'}
-            onClick={() => setActiveTab('genres')}
-            className={cn(
-              'inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-sm font-semibold transition-colors cursor-pointer',
-              activeTab === 'genres'
-                ? 'bg-card text-foreground shadow-xs'
-                : 'text-muted-foreground hover:text-foreground',
-            )}
-          >
-            <Tags className="size-4" aria-hidden="true" />
-            <span>Thể loại ({genres.length})</span>
-          </button>
-        </div>
-      </header>
-
-      {activeTab === 'movies' ? (
-        <DataTable
-          caption="Bảng danh mục phim"
-          columns={movieColumns}
-          data={movies}
-          rowKey="id"
-          isLoading={moviesQuery.isLoading}
-          isFetching={moviesQuery.isFetching}
-          error={moviesQuery.error}
-          onRetry={() => moviesQuery.refetch()}
-          sort={movieTableState.state.sort}
-          sortableColumns={MOVIE_SORTABLE_COLUMNS}
-          onSortChange={movieTableState.setSort}
-          hasActiveFilters={movieTableState.hasActiveFilters}
-          onResetFilters={movieTableState.resetFilters}
-          search={{
-            value: movieTableState.state.search,
-            onChange: movieTableState.setSearch,
-            placeholder: 'Tìm theo tên phim, đạo diễn...',
-            ariaLabel: 'Tìm kiếm phim',
-          }}
-          filters={[
-            {
-              key: 'genre',
-              label: 'Thể loại',
-              value: movieTableState.state.filters.genre ?? '',
-              onChange: (value) => movieTableState.setFilter('genre', value),
-              options: genreOptions,
-            },
-            {
-              key: 'status',
-              label: 'Trạng thái',
-              value: movieTableState.state.filters.status ?? '',
-              onChange: (value) => movieTableState.setFilter('status', value),
-              options: [
-                { value: '', label: 'Tất cả trạng thái' },
-                { value: 'now_showing', label: 'Đang chiếu' },
-                { value: 'coming_soon', label: 'Sắp chiếu' },
-                { value: 'ended', label: 'Ngừng chiếu' },
-              ],
-            },
-          ]}
-          pagination={
-            moviesMeta
-              ? {
-                  page: moviesMeta.page,
-                  pageSize: moviesMeta.pageSize,
-                  totalItems: moviesMeta.total,
-                  onPageChange: movieTableState.setPage,
-                  onPageSizeChange: movieTableState.setPageSize,
-                }
-              : undefined
-          }
-          emptyState={{
-            title: 'Chưa có phim nào',
-            description: 'Bấm "Thêm phim mới" để khởi tạo danh mục phim.',
-          }}
-        />
-      ) : (
-        <DataTable
-          caption="Bảng danh sách thể loại phim"
-          columns={genreColumns}
-          data={genres}
-          rowKey="id"
-          isLoading={genresQuery.isLoading}
-          isFetching={genresQuery.isFetching}
-          error={genresQuery.error}
-          onRetry={() => genresQuery.refetch()}
-          emptyState={{
-            title: 'Chưa có thể loại nào',
-            description: 'Bấm "Thêm thể loại mới" để tạo thể loại phim.',
-          }}
-        />
-      )}
+          </div>
+        </DialogContent>
+      </Dialog>
 
       <MovieFormDialog
         open={movieDialogOpen}
@@ -472,6 +478,7 @@ export function AdminMoviesPage() {
         }}
         movie={editingMovie}
         genres={genres}
+        onManageGenres={() => setGenresManagerOpen(true)}
         isPending={createMovieMutation.isPending || updateMovieMutation.isPending}
         onSubmit={handleMovieSubmit}
       />

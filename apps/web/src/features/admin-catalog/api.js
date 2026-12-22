@@ -5,6 +5,7 @@ export const adminCatalogKeys = {
   all: ['admin-catalog'],
   movies: (params) => [...adminCatalogKeys.all, 'movies', params],
   genres: (params) => [...adminCatalogKeys.all, 'genres', params ?? 'all'],
+  showtimeFormats: () => [...adminCatalogKeys.all, 'showtime-formats'],
 };
 
 export function toCatalogSortParam(sortBy, sortDir, fallback = '-createdAt') {
@@ -112,6 +113,15 @@ export function useDeleteMovieMutation() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: adminCatalogKeys.all });
     },
+  });
+}
+
+export function useAdminShowtimeFormatsQuery() {
+  return useQuery({
+    queryKey: adminCatalogKeys.showtimeFormats(),
+    queryFn: ({ signal }) => apiRequest('/showtimes', { query: { page: 1, pageSize: 100 }, signal }),
+    staleTime: 60_000,
+    retry: false,
   });
 }
 

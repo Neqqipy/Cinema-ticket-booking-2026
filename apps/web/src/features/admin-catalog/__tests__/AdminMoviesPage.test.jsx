@@ -93,6 +93,16 @@ describe('AdminMoviesPage (#29)', () => {
         return jsonResponse({ data: created }, 201);
       }
 
+      if (url.pathname.endsWith('/showtimes') && method === 'GET') {
+        return jsonResponse({
+          data: [
+            { id: 'st-1', movieId: MOVIE_1.id, format: '2D' },
+            { id: 'st-2', movieId: MOVIE_1.id, format: 'IMAX' },
+          ],
+          meta: { page: 1, pageSize: 100, total: 2, totalPages: 1 },
+        });
+      }
+
       if (url.pathname.endsWith('/genres') && method === 'GET') {
         return jsonResponse({
           data: genresDb,
@@ -128,6 +138,9 @@ describe('AdminMoviesPage (#29)', () => {
 
     expect(await screen.findByText('Lật Mặt 8: Vòng Tay Nắng')).toBeInTheDocument();
     expect(screen.getByText(/Hiển thị/i)).toHaveTextContent('Hiển thị 1 - 1 trên 1 mục');
+    expect(screen.getByLabelText('Định dạng')).toBeInTheDocument();
+    const initialTable = screen.getByRole('table');
+    expect(await within(initialTable).findByText('IMAX')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /Thêm phim mới/i }));
     const dialog = await screen.findByRole('dialog');
@@ -155,19 +168,25 @@ describe('AdminMoviesPage (#29)', () => {
     expect(await within(table).findByText('Avatar: Lửa Và Tro Tàn')).toBeInTheDocument();
   });
 
-  it('cho phép chuyển tab Thể loại và tạo thể loại mới', async () => {
+  it('cho phép mở hộp thoại quản lý Thể loại từ biểu mẫu phim và tạo thể loại mới', async () => {
     const user = userEvent.setup();
     renderPage();
 
-    await user.click(await screen.findByRole('tab', { name: /Thể loại/i }));
-    expect(await screen.findByText('Hành động')).toBeInTheDocument();
+    await user.click(await screen.findByRole('button', { name: /Thêm phim mới/i }));
+    const movieDialog = await screen.findByRole('dialog');
+    await user.click(within(movieDialog).getByRole('button', { name: /Quản lý thể loại/i }));
 
-    await user.click(screen.getByRole('button', { name: /Thêm thể loại mới/i }));
-    const dialog = await screen.findByRole('dialog');
-    await user.type(within(dialog).getByLabelText(/Tên thể loại/i), 'Viễn tưởng');
-    expect(within(dialog).getByLabelText(/Đường dẫn tĩnh/i)).toHaveValue('vien-tuong');
+    const dialogsAfterManager = await screen.findAllByRole('dialog');
+    const managerDialog = dialogsAfterManager[dialogsAfterManager.length - 1];
+    expect(within(managerDialog).getByText('Hành động')).toBeInTheDocument();
 
-    await user.click(within(dialog).getByRole('button', { name: /Tạo thể loại/i }));
+    await user.click(within(managerDialog).getByRole('button', { name: /Thêm thể loại mới/i }));
+    const dialogs = await screen.findAllByRole('dialog');
+    const formDialog = dialogs[dialogs.length - 1];
+    await user.type(within(formDialog).getByLabelText(/Tên thể loại/i), 'Viễn tưởng');
+    expect(within(formDialog).getByLabelText(/Đường dẫn tĩnh/i)).toHaveValue('vien-tuong');
+
+    await user.click(within(formDialog).getByRole('button', { name: /Tạo thể loại/i }));
     expect(await screen.findByText('Đã thêm thể loại mới')).toBeInTheDocument();
   });
 });

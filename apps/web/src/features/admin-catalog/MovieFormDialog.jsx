@@ -114,7 +114,15 @@ function PosterPreview({ url }) {
   );
 }
 
-export function MovieFormDialog({ open, onOpenChange, movie = null, genres = [], isPending = false, onSubmit }) {
+export function MovieFormDialog({
+  open,
+  onOpenChange,
+  movie = null,
+  genres = [],
+  onManageGenres,
+  isPending = false,
+  onSubmit,
+}) {
   const isEditing = Boolean(movie);
 
   const {
@@ -318,9 +326,20 @@ export function MovieFormDialog({ open, onOpenChange, movie = null, genres = [],
             </FormField>
           </div>
 
-          {genres.length > 0 ? (
-            <fieldset className="flex flex-col gap-2">
+          <fieldset className="flex flex-col gap-2">
+            <div className="flex items-center justify-between gap-2">
               <legend className="text-sm font-medium text-foreground">Thể loại phim</legend>
+              {typeof onManageGenres === 'function' ? (
+                <button
+                  type="button"
+                  onClick={onManageGenres}
+                  className="text-xs font-semibold text-primary hover:underline cursor-pointer"
+                >
+                  Quản lý thể loại
+                </button>
+              ) : null}
+            </div>
+            {genres.length > 0 ? (
               <div className="flex flex-wrap gap-2">
                 {genres.map((genre) => {
                   const checked = watchedGenreIds.includes(genre.id);
@@ -340,8 +359,10 @@ export function MovieFormDialog({ open, onOpenChange, movie = null, genres = [],
                   );
                 })}
               </div>
-            </fieldset>
-          ) : null}
+            ) : (
+              <p className="text-xs text-muted-foreground">Chưa có thể loại nào.</p>
+            )}
+          </fieldset>
 
           <FormField id="movie-description" label="Mô tả nội dung" error={errors.description?.message}>
             <textarea
