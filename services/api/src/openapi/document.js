@@ -69,6 +69,10 @@ export function generateOpenApiDocument() {
         name: 'Showtimes',
         description: 'Quản lý lịch suất chiếu và kiểm tra trùng giờ phòng chiếu',
       },
+      {
+        name: 'Seat Holds',
+        description: 'Truy vấn trạng thái sơ đồ ghế trực tiếp và giữ ghế tạm thời theo TTL',
+      },
     ],
   });
 }

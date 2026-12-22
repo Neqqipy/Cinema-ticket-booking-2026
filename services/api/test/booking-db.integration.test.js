@@ -29,13 +29,13 @@ describe.skipIf(!DB_URL)('Booking DB migrations & constraints (PostgreSQL 17)', 
   });
 
   it('chống giữ trùng 1 ghế trong cùng suất chiếu trên seat_holds', async () => {
-    const showtimeId = randomUUID();
+    const [showtime1, showtime2] = await db('showtimes').orderBy('starts_at').limit(2).select('id');
     const seat = await db('seats').first('id');
     const customer = await db('users').where({ role: 'customer' }).first('id');
     const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
 
     await db('seat_holds').insert({
-      showtime_id: showtimeId,
+      showtime_id: showtime1.id,
       seat_id: seat.id,
       hold_token: 'hold-token-001',
       user_id: customer.id,
@@ -45,7 +45,7 @@ describe.skipIf(!DB_URL)('Booking DB migrations & constraints (PostgreSQL 17)', 
     // Người khác giữ cùng ghế trong cùng suất chiếu phải bị chặn bởi uq_seat_holds_showtime_seat
     await expect(
       db('seat_holds').insert({
-        showtime_id: showtimeId,
+        showtime_id: showtime1.id,
         seat_id: seat.id,
         hold_token: 'hold-token-002',
         user_id: null,
@@ -56,17 +56,29 @@ describe.skipIf(!DB_URL)('Booking DB migrations & constraints (PostgreSQL 17)', 
     // Cùng ghế nhưng khác suất chiếu vẫn giữ được bình thường
     await expect(
       db('seat_holds').insert({
-        showtime_id: randomUUID(),
+        showtime_id: showtime2.id,
         seat_id: seat.id,
         hold_token: 'hold-token-003',
         user_id: null,
         expires_at: expiresAt,
       }),
     ).resolves.toBeDefined();
+
+    // Suất chiếu không tồn tại phải bị chặn bởi fk_seat_holds_showtime_id
+    await expect(
+      db('seat_holds').insert({
+        showtime_id: randomUUID(),
+        seat_id: seat.id,
+        hold_token: 'hold-token-004',
+        user_id: null,
+        expires_at: expiresAt,
+      }),
+    ).rejects.toThrow(/fk_seat_holds_showtime_id/);
   });
 
   it('chống đặt trùng 1 ghế khi is_active = true và nhả ghế an toàn khi hủy đơn (is_active = false)', async () => {
-    const showtimeId = randomUUID();
+    const [showtime1, showtime2] = await db('showtimes').orderBy('starts_at').limit(2).select('id');
+    const showtimeId = showtime1.id;
     const seat = await db('seats').first('id');
     const customer = await db('users').where({ role: 'customer' }).first('id');
 
@@ -119,7 +131,7 @@ describe.skipIf(!DB_URL)('Booking DB migrations & constraints (PostgreSQL 17)', 
     await expect(
       db('booking_seats').insert({
         booking_id: booking2.id,
-        showtime_id: randomUUID(),
+        showtime_id: showtime2.id,
         seat_id: seat.id,
         price_vnd: 95000,
         is_active: true,
@@ -147,7 +159,8 @@ describe.skipIf(!DB_URL)('Booking DB migrations & constraints (PostgreSQL 17)', 
   });
 
   it('kiểm tra trigger updated_at trên bookings, ràng buộc booking_concessions và processed_webhook_events', async () => {
-    const showtimeId = randomUUID();
+    const showtime = await db('showtimes').first('id');
+    const showtimeId = showtime.id;
     const [concession1, concession2] = await db('concessions').orderBy('code').limit(2).select('id');
     const baseline = new Date('2020-01-01T00:00:00Z');
 
