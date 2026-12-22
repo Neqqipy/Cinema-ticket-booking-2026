@@ -2,6 +2,10 @@ name: Vercel Preview Comment
 
 on:
   status:
+  pull_request:
+    types: [opened, reopened]
+    paths:
+      - 'apps/web/**'
 
 permissions:
   contents: read
@@ -11,8 +15,12 @@ jobs:
   comment:
     name: Đăng / cập nhật bình luận Vercel Preview
     if: >-
-      github.event.context == 'Vercel' &&
-      github.event.state == 'success'
+      (github.event_name == 'status' &&
+       github.event.context == 'Vercel' &&
+       github.event.state == 'success') ||
+      (github.event_name == 'pull_request' &&
+       github.event.pull_request.head.repo.full_name == github.repository &&
+       github.event.pull_request.user.login != 'dependabot[bot]')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -23,20 +31,27 @@ jobs:
             const MARKER = '<!-- vercel-frontend-preview -->';
             const PROJECT_NAME = 'cinema-ticket-booking-frontend';
             const { owner, repo } = context.repo;
-            const sha = context.payload.sha;
-            const targetUrl = context.payload.target_url || '';
+            const sha =
+              context.eventName === 'pull_request'
+                ? context.payload.pull_request.head.sha
+                : context.payload.sha;
 
-            const { data: prs } = await github.rest.repos.listPullRequestsAssociatedWithCommit({
-              owner,
-              repo,
-              commit_sha: sha,
-            });
-            const openPrs = prs.filter(
-              (pr) =>
-                pr.state === 'open' &&
-                pr.head.repo?.full_name === `${owner}/${repo}` &&
-                pr.user?.login !== 'dependabot[bot]',
-            );
+            let openPrs = [];
+            if (context.eventName === 'pull_request') {
+              openPrs = [context.payload.pull_request];
+            } else {
+              const { data: prs } = await github.rest.repos.listPullRequestsAssociatedWithCommit({
+                owner,
+                repo,
+                commit_sha: sha,
+              });
+              openPrs = prs.filter(
+                (pr) =>
+                  pr.state === 'open' &&
+                  pr.head.repo?.full_name === `${owner}/${repo}` &&
+                  pr.user?.login !== 'dependabot[bot]',
+              );
+            }
             if (openPrs.length === 0) {
               core.info(`Không có PR mở nội bộ nào cho commit ${sha.slice(0, 7)}.`);
               return;
@@ -65,6 +80,20 @@ jobs:
             const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
             for (const pr of openPrs) {
+              if (context.eventName === 'status') {
+                const files = await github.paginate(github.rest.pulls.listFiles, {
+                  owner,
+                  repo,
+                  pull_number: pr.number,
+                  per_page: 100,
+                });
+                const touchesWeb = files.some((f) => f.filename.startsWith('apps/web/'));
+                if (!touchesWeb) {
+                  core.info(`PR #${pr.number} không thay đổi apps/web/, bỏ qua bình luận preview.`);
+                  continue;
+                }
+              }
+
               let previewUrl = null;
               let existing = null;
 
@@ -85,7 +114,7 @@ jobs:
               }
 
               if (!previewUrl) {
-                core.warning(`Không tìm thấy Preview URL từ vercel[bot] trên PR #${pr.number}.`);
+                core.info(`Chưa tìm thấy Preview URL từ vercel[bot] trên PR #${pr.number}.`);
                 continue;
               }
 
@@ -95,7 +124,6 @@ jobs:
                 '',
                 `- **Commit:** \`${sha.slice(0, 7)}\``,
                 `- **Preview URL:** ${previewUrl}`,
-                ...(targetUrl ? [`- **Chi tiết triển khai:** ${targetUrl}`] : []),
                 '- **Ghi chú:** Bản preview tách biệt hoàn toàn với môi trường production. Nếu cần gọi API thật trên origin preview này, bổ sung domain preview tương ứng vào `CORS_ORIGIN` trên backend.',
               ].join('\n');
 
