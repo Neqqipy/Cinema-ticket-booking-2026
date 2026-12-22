@@ -33,6 +33,7 @@ const MOVIE_PAGE_SIZE_OPTIONS = [5, 10, 20];
 const FORMAT_ORDER = ['2D', '3D', 'IMAX'];
 
 const MOVIE_FILTER_DEFINITIONS = {
+  genre: { defaultValue: '' },
   format: { defaultValue: '', allowedValues: ['2D', '3D', 'IMAX'] },
   status: { defaultValue: '', allowedValues: ['now_showing', 'coming_soon', 'ended'] },
 };
@@ -119,6 +120,11 @@ export function AdminMoviesPage() {
     }
     return result;
   }, [showtimesQuery.data]);
+
+  const genreOptions = useMemo(
+    () => [{ value: '', label: 'Tất cả thể loại' }, ...genres.map((g) => ({ value: g.slug, label: g.name }))],
+    [genres],
+  );
 
   const selectedFormat = movieTableState.state.filters.format ?? '';
   const displayedMovies = useMemo(() => {
@@ -364,6 +370,13 @@ export function AdminMoviesPage() {
           ariaLabel: 'Tìm kiếm phim',
         }}
         filters={[
+          {
+            key: 'genre',
+            label: 'Thể loại',
+            value: movieTableState.state.filters.genre ?? '',
+            onChange: (value) => movieTableState.setFilter('genre', value),
+            options: genreOptions,
+          },
           {
             key: 'format',
             label: 'Định dạng',
