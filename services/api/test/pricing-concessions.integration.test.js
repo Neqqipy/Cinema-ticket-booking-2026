@@ -1,4 +1,3 @@
-import crypto from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import request from 'supertest';
 import { createApp } from '../src/app.js';
@@ -12,6 +11,7 @@ describe.skipIf(!DB_URL)('PostgreSQL 17 integration: Pricing Rules & Concessions
   /** @type {import('knex').Knex} */
   let db;
   let app;
+  let seededShowtimeId;
 
   const createdRuleIds = [];
   const createdConcessionIds = [];
@@ -27,6 +27,12 @@ describe.skipIf(!DB_URL)('PostgreSQL 17 integration: Pricing Rules & Concessions
     db = createDb(DB_URL, { pool: { min: 1, max: 4 } });
     // Đảm bảo schema luôn tồn tại kể cả khi chạy độc lập trên CSDL trống của CI
     await db.migrate.latest();
+    let seededShowtime = await db('showtimes').orderBy('starts_at').first('id');
+    if (!seededShowtime) {
+      await db.seed.run();
+      seededShowtime = await db('showtimes').orderBy('starts_at').first('id');
+    }
+    seededShowtimeId = seededShowtime.id;
 
     // Tạm tắt is_active trên 3 chiều test riêng để cô lập với dữ liệu seed 24h (00:00:00–24:00:00); sẽ khôi phục trong afterAll
     const paused = await db('pricing_rules')
@@ -106,7 +112,7 @@ describe.skipIf(!DB_URL)('PostgreSQL 17 integration: Pricing Rules & Concessions
     const [booking] = await db('bookings')
       .insert({
         booking_code: `IT20-${uniqueSuffix}`,
-        showtime_id: crypto.randomUUID(),
+        showtime_id: seededShowtimeId,
         customer_name: 'Khách Test #20',
         customer_email: `it20_${uniqueSuffix}@example.com`,
         total_amount_vnd: 105000,
@@ -367,7 +373,7 @@ describe.skipIf(!DB_URL)('PostgreSQL 17 integration: Pricing Rules & Concessions
     const [booking] = await db('bookings')
       .insert({
         booking_code: `FB007-${suffix}`,
-        showtime_id: crypto.randomUUID(),
+        showtime_id: seededShowtimeId,
         customer_name: 'FB007 Customer',
         customer_email: `fb007_${suffix}@example.com`,
         total_amount_vnd: 60000,

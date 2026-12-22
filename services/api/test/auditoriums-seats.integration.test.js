@@ -11,12 +11,10 @@ import { createAuditoriumsService } from '../src/modules/auditoriums/auditoriums
  * Local không cấu hình biến này sẽ tự động skip để `npm test` không phụ thuộc DB.
  *
  * Lưu ý về ranh giới phụ thuộc:
- * - Bảng `showtimes` thuộc TV4 (#17) chưa tồn tại trên `main`; `bookings.showtime_id` và
- *   `seat_holds.showtime_id` hiện là UUID chưa gắn FK.
+ * - Dùng `showtimes.id` thật từ seed sau khi `fk_bookings_showtime_id` và `fk_seat_holds_showtime_id` được gắn (#21).
  * - JWT/RBAC thật thuộc TV1 (#14/#25); test này dùng admin guard DI để kiểm tra phân quyền ở tầng router.
  */
 const DB_URL = process.env.TEST_CORE_DATABASE_URL;
-const DUMMY_SHOWTIME_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 
 function testAdminGuard(req, _res, next) {
   const auth = req.headers.authorization;
@@ -30,6 +28,7 @@ function testAdminGuard(req, _res, next) {
 describe.skipIf(!DB_URL)('Auditoriums & Seats API integration (PostgreSQL 17)', () => {
   let db;
   let app;
+  let seededShowtimeId;
 
   beforeAll(() => {
     db = createDb(DB_URL, { pool: { max: 2 } });
@@ -44,6 +43,8 @@ describe.skipIf(!DB_URL)('Auditoriums & Seats API integration (PostgreSQL 17)', 
     await db.migrate.rollback(undefined, true);
     await db.migrate.latest();
     await db.seed.run();
+    const seededShowtime = await db('showtimes').orderBy('starts_at').first('id');
+    seededShowtimeId = seededShowtime.id;
   });
 
   afterAll(async () => {
@@ -186,7 +187,7 @@ describe.skipIf(!DB_URL)('Auditoriums & Seats API integration (PostgreSQL 17)', 
     const [booking] = await db('bookings')
       .insert({
         booking_code: 'BK-HIST-001',
-        showtime_id: DUMMY_SHOWTIME_ID,
+        showtime_id: seededShowtimeId,
         customer_name: 'Khách Lịch Sử',
         customer_email: 'hist@example.com',
         total_amount_vnd: 90000,
@@ -196,7 +197,7 @@ describe.skipIf(!DB_URL)('Auditoriums & Seats API integration (PostgreSQL 17)', 
 
     await db('booking_seats').insert({
       booking_id: booking.id,
-      showtime_id: DUMMY_SHOWTIME_ID,
+      showtime_id: seededShowtimeId,
       seat_id: seatB1.id,
       price_vnd: 90000,
       is_active: false,
@@ -205,13 +206,13 @@ describe.skipIf(!DB_URL)('Auditoriums & Seats API integration (PostgreSQL 17)', 
     // Tạo hold ĐANG HIỆU LỰC trên ghế A2 và hold ĐÃ HẾT HẠN trên ghế A1
     await db('seat_holds').insert([
       {
-        showtime_id: DUMMY_SHOWTIME_ID,
+        showtime_id: seededShowtimeId,
         seat_id: seatA2.id,
         hold_token: 'hold-active-a2',
         expires_at: new Date(Date.now() + 10 * 60 * 1000),
       },
       {
-        showtime_id: DUMMY_SHOWTIME_ID,
+        showtime_id: seededShowtimeId,
         seat_id: seatA1.id,
         hold_token: 'hold-expired-a1',
         expires_at: new Date(Date.now() - 10 * 60 * 1000),
@@ -294,7 +295,7 @@ describe.skipIf(!DB_URL)('Auditoriums & Seats API integration (PostgreSQL 17)', 
     const [booking] = await db('bookings')
       .insert({
         booking_code: 'BK-COUPLE-001',
-        showtime_id: DUMMY_SHOWTIME_ID,
+        showtime_id: seededShowtimeId,
         customer_name: 'Khách Ghế Đôi',
         customer_email: 'couple@example.com',
         total_amount_vnd: 180000,
@@ -304,14 +305,14 @@ describe.skipIf(!DB_URL)('Auditoriums & Seats API integration (PostgreSQL 17)', 
 
     await db('booking_seats').insert({
       booking_id: booking.id,
-      showtime_id: DUMMY_SHOWTIME_ID,
+      showtime_id: seededShowtimeId,
       seat_id: seatA1.id,
       price_vnd: 180000,
       is_active: false,
     });
 
     await db('seat_holds').insert({
-      showtime_id: DUMMY_SHOWTIME_ID,
+      showtime_id: seededShowtimeId,
       seat_id: seatB2.id,
       hold_token: 'hold-expired-b2',
       expires_at: new Date(Date.now() - 5 * 60 * 1000),
@@ -451,7 +452,7 @@ describe.skipIf(!DB_URL)('Auditoriums & Seats API integration (PostgreSQL 17)', 
     const [booking] = await db('bookings')
       .insert({
         booking_code: 'BK-FK-001',
-        showtime_id: DUMMY_SHOWTIME_ID,
+        showtime_id: seededShowtimeId,
         customer_name: 'Khách Test FK',
         customer_email: 'fk@example.com',
         total_amount_vnd: 95000,
@@ -461,7 +462,7 @@ describe.skipIf(!DB_URL)('Auditoriums & Seats API integration (PostgreSQL 17)', 
 
     await db('booking_seats').insert({
       booking_id: booking.id,
-      showtime_id: DUMMY_SHOWTIME_ID,
+      showtime_id: seededShowtimeId,
       seat_id: existingSeat.id,
       price_vnd: 95000,
       is_active: false,

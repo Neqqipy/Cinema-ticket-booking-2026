@@ -3,6 +3,7 @@ import { registerAuditoriumsOpenApi } from '../modules/auditoriums/auditoriums.o
 import { registerCatalogOpenApi } from '../modules/catalog/catalog.openapi.js';
 import { registerCinemasAndAdminUsersOpenApi } from '../modules/cinemas/cinemas.openapi.js';
 import { registerPricingOpenApi } from '../modules/pricing/pricing.openapi.js';
+import { registerSeatHoldsOpenApi } from '../modules/seat-holds/seat-holds.openapi.js';
 import { registerShowtimeOpenApi } from '../modules/showtimes/showtimes.openapi.js';
 
 /**
@@ -53,4 +54,5 @@ registerAuditoriumsOpenApi(openApiRegistry);
 registerCatalogOpenApi(openApiRegistry);
 registerCinemasAndAdminUsersOpenApi(openApiRegistry);
 registerPricingOpenApi(openApiRegistry);
+registerSeatHoldsOpenApi(openApiRegistry);
 registerShowtimeOpenApi(openApiRegistry);
