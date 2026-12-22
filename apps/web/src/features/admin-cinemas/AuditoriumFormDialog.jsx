@@ -191,7 +191,7 @@ export function AuditoriumFormDialog({
           </FormField>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <FormField id="auditorium-rows" label="Số hàng (1–26)" required error={errors.rowCount?.message}>
+            <FormField id="auditorium-rows" label="Số hàng (1-26)" required error={errors.rowCount?.message}>
               <Input
                 id="auditorium-rows"
                 type="number"
@@ -203,7 +203,7 @@ export function AuditoriumFormDialog({
               />
             </FormField>
 
-            <FormField id="auditorium-cols" label="Số cột mỗi hàng (1–40)" required error={errors.colCount?.message}>
+            <FormField id="auditorium-cols" label="Số cột mỗi hàng (1-40)" required error={errors.colCount?.message}>
               <Input
                 id="auditorium-cols"
                 type="number"

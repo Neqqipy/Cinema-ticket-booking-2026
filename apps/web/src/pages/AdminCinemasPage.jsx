@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react';
-import { Building2, DoorOpen, Grid3X3, Pencil, Plus, Trash2 } from 'lucide-react';
+import { useCallback, useMemo, useState } from 'react';
+import { Building2, CheckCircle2, DoorOpen, Grid3X3, Layers, Pencil, Plus, Trash2 } from 'lucide-react';
 import { DataTable, useDataTableUrlState } from '@/components/data-table';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -8,6 +8,8 @@ import { ConfirmDialog } from '@/components/ui/dialog';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useToast } from '@/components/ui/toast-context';
 import {
+  useAllAuditoriumsSummaryQuery,
+  useAllCinemasSummaryQuery,
   useAuditoriumsQuery,
   useCinemasQuery,
   useCreateAuditoriumMutation,
@@ -25,6 +27,9 @@ import { cn } from '@/lib/utils';
 const CINEMA_SORTABLE_COLUMNS = ['name', 'city', 'createdAt'];
 
 const CINEMA_FILTER_DEFINITIONS = {
+  city: {
+    defaultValue: '',
+  },
   isActive: {
     defaultValue: '',
     allowedValues: ['true', 'false'],
@@ -42,11 +47,24 @@ export function AdminCinemasPage() {
   });
 
   const cinemasQuery = useCinemasQuery(tableState.queryParams);
+  const allCinemasQuery = useAllCinemasSummaryQuery();
+  const allAuditoriumsQuery = useAllAuditoriumsSummaryQuery();
+
   const cinemas = useMemo(() => cinemasQuery.data?.data ?? [], [cinemasQuery.data]);
   const paginationMeta = cinemasQuery.data?.meta;
 
+  const allCinemas = useMemo(() => allCinemasQuery.data?.data ?? cinemas, [allCinemasQuery.data, cinemas]);
+  const allAuditoriums = useMemo(() => allAuditoriumsQuery.data?.data ?? [], [allAuditoriumsQuery.data]);
+
+  const cityOptions = useMemo(() => {
+    const cities = [...new Set(allCinemas.map((c) => c.city).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'vi'));
+    return [{ value: '', label: 'Tất cả thành phố' }, ...cities.map((city) => ({ value: city, label: city }))];
+  }, [allCinemas]);
+
   const [selectedCinemaId, setSelectedCinemaId] = useState(null);
   const [selectedAuditoriumId, setSelectedAuditoriumId] = useState(null);
+  const [seatEditorDirty, setSeatEditorDirty] = useState(false);
+  const [pendingSwitch, setPendingSwitch] = useState(null);
 
   const [cinemaDialogOpen, setCinemaDialogOpen] = useState(false);
   const [editingCinema, setEditingCinema] = useState(null);
@@ -85,6 +103,62 @@ export function AdminCinemasPage() {
 
   const effectiveAuditoriumId = selectedAuditorium?.id ?? null;
 
+  const kpiStats = useMemo(() => {
+    const totalCinemas = allCinemasQuery.data?.meta?.total ?? allCinemas.length;
+    const activeCinemas = allCinemas.filter((c) => c.isActive).length;
+    const totalAuditoriums = allAuditoriumsQuery.data?.meta?.total ?? allAuditoriums.length;
+    const selectedCinemaAuditoriums = auditoriums.length;
+    return [
+      { label: 'Tổng cụm rạp', value: totalCinemas, icon: Building2, iconClass: 'text-primary' },
+      { label: 'Đang hoạt động', value: activeCinemas, icon: CheckCircle2, iconClass: 'text-success' },
+      { label: 'Tổng phòng chiếu', value: totalAuditoriums, icon: Layers, iconClass: 'text-warning' },
+      { label: 'Phòng của rạp đang chọn', value: selectedCinemaAuditoriums, icon: DoorOpen, iconClass: 'text-sky-500' },
+    ];
+  }, [allCinemas, allCinemasQuery.data, allAuditoriums, allAuditoriumsQuery.data, auditoriums.length]);
+
+  const requestSelectCinema = useCallback(
+    (cinemaId) => {
+      if (cinemaId === effectiveCinemaId) {
+        return;
+      }
+      if (seatEditorDirty) {
+        setPendingSwitch({ type: 'cinema', id: cinemaId });
+        return;
+      }
+      setSelectedCinemaId(cinemaId);
+      setSelectedAuditoriumId(null);
+    },
+    [effectiveCinemaId, seatEditorDirty],
+  );
+
+  const requestSelectAuditorium = useCallback(
+    (auditoriumId) => {
+      if (auditoriumId === effectiveAuditoriumId) {
+        return;
+      }
+      if (seatEditorDirty) {
+        setPendingSwitch({ type: 'auditorium', id: auditoriumId });
+        return;
+      }
+      setSelectedAuditoriumId(auditoriumId);
+    },
+    [effectiveAuditoriumId, seatEditorDirty],
+  );
+
+  function handleConfirmDiscardDraft() {
+    if (!pendingSwitch) {
+      return;
+    }
+    setSeatEditorDirty(false);
+    if (pendingSwitch.type === 'cinema') {
+      setSelectedCinemaId(pendingSwitch.id);
+      setSelectedAuditoriumId(null);
+    } else {
+      setSelectedAuditoriumId(pendingSwitch.id);
+    }
+    setPendingSwitch(null);
+  }
+
   async function handleCinemaSubmit(values) {
     try {
       if (editingCinema) {
@@ -111,9 +185,10 @@ export function AdminCinemasPage() {
     try {
       await deleteCinemaMutation.mutateAsync(deletingCinema.id);
       toast.success('Đã xóa cụm rạp', deletingCinema.name);
-      if (selectedCinemaId === deletingCinema.id) {
+      if (effectiveCinemaId === deletingCinema.id) {
         setSelectedCinemaId(null);
         setSelectedAuditoriumId(null);
+        setSeatEditorDirty(false);
       }
       setDeletingCinema(null);
     } catch (err) {
@@ -160,8 +235,9 @@ export function AdminCinemasPage() {
         cinemaId: selectedCinema.id,
       });
       toast.success('Đã xóa phòng chiếu', deletingAuditorium.name);
-      if (selectedAuditoriumId === deletingAuditorium.id) {
+      if (effectiveAuditoriumId === deletingAuditorium.id) {
         setSelectedAuditoriumId(null);
+        setSeatEditorDirty(false);
       }
       setDeletingAuditorium(null);
     } catch (err) {
@@ -175,18 +251,22 @@ export function AdminCinemasPage() {
         key: 'name',
         header: 'Cụm rạp',
         sortable: true,
-        render: (row) => (
-          <div className="flex flex-col gap-0.5">
-            <span className="font-semibold text-foreground">{row.name}</span>
-            <span className="text-xs text-muted-foreground">{row.slug}</span>
-          </div>
-        ),
-      },
-      {
-        key: 'city',
-        header: 'Thành phố',
-        sortable: true,
-        render: (row) => <span className="text-sm">{row.city}</span>,
+        render: (row) => {
+          const isViewing = effectiveCinemaId === row.id;
+          return (
+            <div className="flex flex-col gap-0.5">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className={cn('font-semibold', isViewing ? 'text-primary' : 'text-foreground')}>{row.name}</span>
+                {isViewing ? (
+                  <Badge variant="accent" className="whitespace-nowrap px-2 py-0 text-[11px]">
+                    Đang xem
+                  </Badge>
+                ) : null}
+              </div>
+              <span className="text-xs text-muted-foreground">{row.slug}</span>
+            </div>
+          );
+        },
       },
       {
         key: 'address',
@@ -194,27 +274,27 @@ export function AdminCinemasPage() {
         render: (row) => <span className="line-clamp-2 max-w-xs text-xs text-muted-foreground">{row.address}</span>,
       },
       {
+        key: 'city',
+        header: 'Thành phố',
+        sortable: true,
+        render: (row) => <span className="text-sm whitespace-nowrap">{row.city}</span>,
+      },
+      {
         key: 'isActive',
         header: 'Trạng thái',
         render: (row) => (
-          <Badge variant={row.isActive ? 'success' : 'secondary'}>{row.isActive ? 'Hoạt động' : 'Tạm ngưng'}</Badge>
+          <Badge variant={row.isActive ? 'success' : 'secondary'} className="shrink-0 whitespace-nowrap">
+            {row.isActive ? 'Đang hoạt động' : 'Ngưng hoạt động'}
+          </Badge>
         ),
       },
       {
         key: 'actions',
         header: 'Thao tác',
         align: 'right',
+        cellClassName: 'whitespace-nowrap',
         render: (row) => (
-          <div className="flex items-center justify-end gap-1.5" onClick={(e) => e.stopPropagation()}>
-            <Button
-              type="button"
-              variant={effectiveCinemaId === row.id ? 'default' : 'outline'}
-              size="sm"
-              onClick={() => setSelectedCinemaId(row.id)}
-            >
-              <DoorOpen className="size-3.5" aria-hidden="true" />
-              Phòng chiếu
-            </Button>
+          <div className="inline-flex items-center justify-end gap-1" onClick={(e) => e.stopPropagation()}>
             <Button
               type="button"
               variant="ghost"
@@ -246,21 +326,18 @@ export function AdminCinemasPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      {/* Phần 1: Quản lý Cụm rạp bằng DataTable */}
-      <section aria-labelledby="admin-cinemas-heading" className="flex flex-col gap-3">
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+      {/* Tiêu đề trang & 4 thẻ thống kê tổng quan (theo thiết kế CineVN-UI) */}
+      <header className="flex flex-col gap-4">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h2 id="admin-cinemas-heading" className="flex items-center gap-2 text-lg font-bold text-foreground">
-              <Building2 className="size-5 text-primary" aria-hidden="true" />
-              Danh sách cụm rạp
-            </h2>
-            <p className="text-sm text-muted-foreground">
-              Chọn một cụm rạp để quản lý danh sách phòng chiếu và chỉnh sửa sơ đồ ghế trực quan.
+            <h1 className="text-2xl font-black tracking-tight text-foreground sm:text-3xl">Cụm rạp & Phòng chiếu</h1>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Quản lý danh sách cụm rạp, phòng chiếu 2D/3D/IMAX và chỉnh sửa sơ đồ ghế chi tiết.
             </p>
           </div>
-
           <Button
             type="button"
+            className="w-full shrink-0 sm:w-auto"
             onClick={() => {
               setEditingCinema(null);
               setCinemaDialogOpen(true);
@@ -269,6 +346,35 @@ export function AdminCinemasPage() {
             <Plus className="size-4" aria-hidden="true" />
             Thêm cụm rạp
           </Button>
+        </div>
+
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          {kpiStats.map((stat) => {
+            const Icon = stat.icon;
+            return (
+              <Card key={stat.label} className="rounded-xl">
+                <CardContent className="flex items-start justify-between gap-2 p-4">
+                  <div className="min-w-0">
+                    <p className="text-xs font-medium text-muted-foreground">{stat.label}</p>
+                    <p className="mt-1.5 text-2xl font-black tracking-tight text-foreground">{stat.value}</p>
+                  </div>
+                  <Icon className={cn('size-5 shrink-0', stat.iconClass)} aria-hidden="true" />
+                </CardContent>
+              </Card>
+            );
+          })}
+        </div>
+      </header>
+
+      {/* Phần 1: Quản lý Cụm rạp bằng DataTable */}
+      <section aria-labelledby="admin-cinemas-heading" className="flex flex-col gap-3">
+        <div>
+          <h2 id="admin-cinemas-heading" className="text-lg font-bold text-foreground">
+            Danh sách cụm rạp
+          </h2>
+          <p className="text-sm text-muted-foreground">
+            Nhấp vào một dòng để xem và quản lý danh sách phòng chiếu thuộc cụm rạp đó.
+          </p>
         </div>
 
         <DataTable
@@ -280,7 +386,7 @@ export function AdminCinemasPage() {
           isFetching={cinemasQuery.isFetching}
           error={cinemasQuery.error}
           onRetry={() => cinemasQuery.refetch()}
-          onRowClick={(row) => setSelectedCinemaId(row.id)}
+          onRowClick={(row) => requestSelectCinema(row.id)}
           sort={tableState.state.sort}
           sortableColumns={CINEMA_SORTABLE_COLUMNS}
           onSortChange={tableState.setSort}
@@ -289,10 +395,17 @@ export function AdminCinemasPage() {
           search={{
             value: tableState.state.search,
             onChange: tableState.setSearch,
-            placeholder: 'Tìm theo tên, địa chỉ hoặc thành phố...',
+            placeholder: 'Tìm theo tên, slug, địa chỉ...',
             ariaLabel: 'Tìm kiếm cụm rạp',
           }}
           filters={[
+            {
+              key: 'city',
+              label: 'Thành phố',
+              value: tableState.state.filters.city ?? '',
+              onChange: (value) => tableState.setFilter('city', value),
+              options: cityOptions,
+            },
             {
               key: 'isActive',
               label: 'Trạng thái',
@@ -301,7 +414,7 @@ export function AdminCinemasPage() {
               options: [
                 { value: '', label: 'Tất cả trạng thái' },
                 { value: 'true', label: 'Đang hoạt động' },
-                { value: 'false', label: 'Tạm ngưng' },
+                { value: 'false', label: 'Ngưng hoạt động' },
               ],
             },
           ]}
@@ -310,8 +423,7 @@ export function AdminCinemasPage() {
               ? {
                   page: paginationMeta.page,
                   pageSize: paginationMeta.pageSize,
-                  total: paginationMeta.total,
-                  totalPages: paginationMeta.totalPages,
+                  totalItems: paginationMeta.total,
                   onPageChange: tableState.setPage,
                   onPageSizeChange: tableState.setPageSize,
                 }
@@ -329,18 +441,20 @@ export function AdminCinemasPage() {
         <section aria-labelledby="admin-auditoriums-heading" className="flex flex-col gap-4">
           <Card>
             <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div>
+              <div className="min-w-0">
                 <CardTitle id="admin-auditoriums-heading" className="flex items-center gap-2">
-                  <DoorOpen className="size-5 text-primary" aria-hidden="true" />
-                  Phòng chiếu — {selectedCinema.name}
+                  <DoorOpen className="size-5 shrink-0 text-primary" aria-hidden="true" />
+                  <span className="truncate">Phòng chiếu · {selectedCinema.name}</span>
                 </CardTitle>
                 <CardDescription>
-                  {selectedCinema.address} · Chọn một phòng chiếu để mở trình chỉnh sửa sơ đồ ghế bên dưới.
+                  {selectedCinema.address} · Chọn &ldquo;Sơ đồ ghế&rdquo; để chỉnh loại ghế thường / VIP / đôi hoặc bảo
+                  trì.
                 </CardDescription>
               </div>
               <Button
                 type="button"
                 size="sm"
+                className="shrink-0 whitespace-nowrap"
                 onClick={() => {
                   setEditingAuditorium(null);
                   setAuditoriumDialogOpen(true);
@@ -354,8 +468,8 @@ export function AdminCinemasPage() {
             <CardContent>
               {auditoriumsQuery.isLoading ? (
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                  <Skeleton className="h-24 w-full" />
-                  <Skeleton className="h-24 w-full" />
+                  <Skeleton className="h-28 w-full" />
+                  <Skeleton className="h-28 w-full" />
                 </div>
               ) : auditoriumsQuery.isError ? (
                 <div role="alert" className="rounded-lg border border-destructive/30 bg-destructive/10 p-4 text-sm">
@@ -381,18 +495,30 @@ export function AdminCinemasPage() {
                           isSelected ? 'border-primary bg-primary/5' : 'border-border bg-card hover:bg-secondary/30',
                         )}
                       >
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="min-w-0">
-                            <p className="truncate font-semibold text-foreground">{aud.name}</p>
-                            <p className="mt-0.5 text-xs text-muted-foreground">
-                              Lưới {aud.rowCount} hàng × {aud.colCount} cột ({aud.rowCount * aud.colCount} vị trí)
-                            </p>
+                        <div className="flex flex-col gap-2">
+                          <div className="flex items-start justify-between gap-2">
+                            <p className="truncate font-bold text-foreground">{aud.name}</p>
+                            <div className="flex shrink-0 items-center gap-1.5">
+                              <Badge variant="accent" className="whitespace-nowrap">
+                                {aud.format}
+                              </Badge>
+                              <Badge variant={aud.isActive ? 'success' : 'secondary'} className="whitespace-nowrap">
+                                {aud.isActive ? 'Hoạt động' : 'Tạm khóa'}
+                              </Badge>
+                            </div>
                           </div>
-                          <div className="flex shrink-0 items-center gap-1.5">
-                            <Badge variant="accent">{aud.format}</Badge>
-                            <Badge variant={aud.isActive ? 'success' : 'secondary'}>
-                              {aud.isActive ? 'Mở' : 'Khóa'}
-                            </Badge>
+
+                          <div className="grid grid-cols-2 gap-2 rounded-lg border border-border/70 bg-secondary/30 px-3 py-2 text-xs">
+                            <div>
+                              <p className="text-muted-foreground">Kích thước</p>
+                              <p className="font-mono font-bold text-foreground">
+                                {aud.rowCount} × {aud.colCount}
+                              </p>
+                            </div>
+                            <div>
+                              <p className="text-muted-foreground">Tổng số ghế</p>
+                              <p className="font-mono font-bold text-foreground">{aud.rowCount * aud.colCount} ghế</p>
+                            </div>
                           </div>
                         </div>
 
@@ -401,12 +527,13 @@ export function AdminCinemasPage() {
                             type="button"
                             size="sm"
                             variant={isSelected ? 'default' : 'outline'}
-                            onClick={() => setSelectedAuditoriumId(aud.id)}
+                            className="flex-1 whitespace-nowrap"
+                            onClick={() => requestSelectAuditorium(aud.id)}
                           >
                             <Grid3X3 className="size-3.5" aria-hidden="true" />
-                            {isSelected ? 'Đang chỉnh sơ đồ ghế' : 'Sơ đồ ghế'}
+                            {isSelected ? 'Đang chỉnh sơ đồ' : 'Sơ đồ ghế'}
                           </Button>
-                          <div className="flex items-center gap-1">
+                          <div className="flex shrink-0 items-center gap-1">
                             <Button
                               type="button"
                               size="icon"
@@ -440,9 +567,30 @@ export function AdminCinemasPage() {
           </Card>
 
           {/* Phần 3: Trình chỉnh sửa Sơ đồ ghế trực quan */}
-          {selectedAuditorium ? <SeatLayoutEditor auditorium={selectedAuditorium} /> : null}
+          {selectedAuditorium ? (
+            <SeatLayoutEditor
+              key={selectedAuditorium.id}
+              auditorium={selectedAuditorium}
+              onDirtyChange={setSeatEditorDirty}
+            />
+          ) : null}
         </section>
       ) : null}
+
+      {/* Hộp thoại cảnh báo mất bản nháp sơ đồ ghế khi đổi phòng / cụm rạp */}
+      <ConfirmDialog
+        open={Boolean(pendingSwitch)}
+        onOpenChange={(open) => {
+          if (!open) {
+            setPendingSwitch(null);
+          }
+        }}
+        title="Bỏ thay đổi sơ đồ ghế chưa lưu?"
+        description="Sơ đồ ghế hiện tại đang có thay đổi chưa được lưu. Nếu chuyển sang phòng chiếu hoặc cụm rạp khác, các chỉnh sửa nháp sẽ bị mất."
+        confirmLabel="Bỏ thay đổi và chuyển"
+        cancelLabel="Tiếp tục chỉnh sửa"
+        onConfirm={handleConfirmDiscardDraft}
+      />
 
       {/* Hộp thoại biểu mẫu Cụm rạp */}
       <CinemaFormDialog

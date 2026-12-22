@@ -117,6 +117,20 @@ export function useDeleteCinemaMutation() {
   });
 }
 
+export function useAllCinemasSummaryQuery() {
+  return useQuery({
+    queryKey: [...adminCinemaKeys.all, 'cinemas-summary'],
+    queryFn: ({ signal }) => fetchCinemas({ page: 1, pageSize: 100, sortBy: 'name', sortDir: 'asc' }, signal),
+  });
+}
+
+export function useAllAuditoriumsSummaryQuery() {
+  return useQuery({
+    queryKey: [...adminCinemaKeys.all, 'auditoriums-summary'],
+    queryFn: ({ signal }) => fetchAuditoriums({ page: 1, pageSize: 100, sort: 'name' }, signal),
+  });
+}
+
 export function useAuditoriumsQuery(cinemaId) {
   return useQuery({
     queryKey: adminCinemaKeys.auditoriums(cinemaId),
@@ -129,8 +143,8 @@ export function useCreateAuditoriumMutation() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: createAuditorium,
-    onSuccess: (_data, variables) => {
-      queryClient.invalidateQueries({ queryKey: adminCinemaKeys.auditoriums(variables.cinemaId) });
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: adminCinemaKeys.all });
     },
   });
 }
@@ -139,9 +153,8 @@ export function useUpdateAuditoriumMutation() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ id, payload }) => updateAuditorium(id, payload),
-    onSuccess: (_data, variables) => {
-      queryClient.invalidateQueries({ queryKey: adminCinemaKeys.auditoriums(variables.cinemaId) });
-      queryClient.invalidateQueries({ queryKey: adminCinemaKeys.seats(variables.id) });
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: adminCinemaKeys.all });
     },
   });
 }
@@ -151,7 +164,7 @@ export function useDeleteAuditoriumMutation() {
   return useMutation({
     mutationFn: ({ id }) => deleteAuditorium(id),
     onSuccess: (_data, variables) => {
-      queryClient.invalidateQueries({ queryKey: adminCinemaKeys.auditoriums(variables.cinemaId) });
+      queryClient.invalidateQueries({ queryKey: adminCinemaKeys.all });
       queryClient.removeQueries({ queryKey: adminCinemaKeys.seats(variables.id) });
     },
   });
