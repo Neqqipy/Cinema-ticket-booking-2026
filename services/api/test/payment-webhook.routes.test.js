@@ -79,7 +79,6 @@ describe('POST /api/v1/webhooks/payment routes & HMAC verification (Task #30)', 
     const sig = signWebhookPayload({
       secret: SECRET,
       timestamp: FIXED_TS,
-      eventId: SAMPLE_PAYLOAD.eventId,
       rawBody: Buffer.from(rawJson, 'utf8'),
     });
 
@@ -113,7 +112,6 @@ describe('POST /api/v1/webhooks/payment routes & HMAC verification (Task #30)', 
     const sig = signWebhookPayload({
       secret: SECRET,
       timestamp: FIXED_TS,
-      eventId: SAMPLE_PAYLOAD.eventId,
       rawBody: Buffer.from(rawJson, 'utf8'),
     });
 
@@ -148,7 +146,6 @@ describe('POST /api/v1/webhooks/payment routes & HMAC verification (Task #30)', 
     const staleSig = signWebhookPayload({
       secret: SECRET,
       timestamp: staleTs,
-      eventId: SAMPLE_PAYLOAD.eventId,
       rawBody: Buffer.from(rawJson, 'utf8'),
     });
 
@@ -179,7 +176,6 @@ describe('POST /api/v1/webhooks/payment routes & HMAC verification (Task #30)', 
     const sig = signWebhookPayload({
       secret: SECRET,
       timestamp: FIXED_TS,
-      eventId: headerEventId,
       rawBody: Buffer.from(rawJson, 'utf8'),
     });
 

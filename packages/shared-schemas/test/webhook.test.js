@@ -24,7 +24,7 @@ const VALID_PAYLOAD = {
 describe('webhook HMAC-SHA256 & schemas (Task #30)', () => {
   it('ký và xác thực hợp lệ trên raw Buffer nguyên bản', () => {
     const rawBody = Buffer.from(JSON.stringify(VALID_PAYLOAD), 'utf8');
-    const signature = signWebhookPayload({ secret: SECRET, timestamp: NOW_SEC, eventId: EVENT_ID, rawBody });
+    const signature = signWebhookPayload({ secret: SECRET, timestamp: NOW_SEC, rawBody });
 
     expect(signature).toMatch(/^sha256=[a-f0-9]{64}$/);
     expect(
@@ -42,7 +42,7 @@ describe('webhook HMAC-SHA256 & schemas (Task #30)', () => {
   it('từ chối khi payload bị sửa đổi dù chỉ 1 byte (kể cả khoảng trắng JSON)', () => {
     const rawBody = Buffer.from('{"a": 1}', 'utf8');
     const reStringified = Buffer.from('{"a":1}', 'utf8');
-    const signature = signWebhookPayload({ secret: SECRET, timestamp: NOW_SEC, eventId: EVENT_ID, rawBody });
+    const signature = signWebhookPayload({ secret: SECRET, timestamp: NOW_SEC, rawBody });
 
     expect(
       verifyWebhookSignature({
@@ -61,8 +61,8 @@ describe('webhook HMAC-SHA256 & schemas (Task #30)', () => {
     const oldTs = NOW_SEC - DEFAULT_WEBHOOK_TOLERANCE_SECONDS - 1;
     const futureTs = NOW_SEC + DEFAULT_WEBHOOK_TOLERANCE_SECONDS + 1;
 
-    const oldSig = signWebhookPayload({ secret: SECRET, timestamp: oldTs, eventId: EVENT_ID, rawBody });
-    const futureSig = signWebhookPayload({ secret: SECRET, timestamp: futureTs, eventId: EVENT_ID, rawBody });
+    const oldSig = signWebhookPayload({ secret: SECRET, timestamp: oldTs, rawBody });
+    const futureSig = signWebhookPayload({ secret: SECRET, timestamp: futureTs, rawBody });
 
     expect(
       verifyWebhookSignature({
@@ -90,7 +90,7 @@ describe('webhook HMAC-SHA256 & schemas (Task #30)', () => {
   it('chấp nhận timestamp nằm đúng biên 5 phút (300 giây)', () => {
     const rawBody = Buffer.from('{}', 'utf8');
     const edgeTs = NOW_SEC - DEFAULT_WEBHOOK_TOLERANCE_SECONDS;
-    const sig = signWebhookPayload({ secret: SECRET, timestamp: edgeTs, eventId: EVENT_ID, rawBody });
+    const sig = signWebhookPayload({ secret: SECRET, timestamp: edgeTs, rawBody });
 
     expect(
       verifyWebhookSignature({
@@ -132,7 +132,7 @@ describe('webhook HMAC-SHA256 & schemas (Task #30)', () => {
 
   it('từ chối khi thiếu header hoặc sai định dạng eventId/timestamp', () => {
     const rawBody = Buffer.from('{}', 'utf8');
-    const sig = signWebhookPayload({ secret: SECRET, timestamp: NOW_SEC, eventId: EVENT_ID, rawBody });
+    const sig = signWebhookPayload({ secret: SECRET, timestamp: NOW_SEC, rawBody });
 
     expect(
       verifyWebhookSignature({
@@ -157,18 +157,18 @@ describe('webhook HMAC-SHA256 & schemas (Task #30)', () => {
     ).toEqual({ ok: false, reason: 'HEADERS_INVALID' });
   });
 
-  it('từ chối khi hoán đổi eventId giữa 2 request dù rawBody giữ nguyên', () => {
+  it('từ chối khi kẻ tấn công thay đổi timestamp dù rawBody giữ nguyên', () => {
     const rawBody = Buffer.from(JSON.stringify(VALID_PAYLOAD), 'utf8');
-    const sig = signWebhookPayload({ secret: SECRET, timestamp: NOW_SEC, eventId: EVENT_ID, rawBody });
+    const sig = signWebhookPayload({ secret: SECRET, timestamp: NOW_SEC, rawBody });
 
     expect(
       verifyWebhookSignature({
         secret: SECRET,
-        timestamp: String(NOW_SEC),
-        eventId: 'evt_pay_other',
+        timestamp: String(NOW_SEC + 1),
+        eventId: EVENT_ID,
         rawBody,
         signature: sig,
-        nowSeconds: NOW_SEC,
+        nowSeconds: NOW_SEC + 1,
       }),
     ).toEqual({ ok: false, reason: 'SIGNATURE_INVALID' });
   });

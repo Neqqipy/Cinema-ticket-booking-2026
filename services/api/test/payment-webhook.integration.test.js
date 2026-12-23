@@ -64,7 +64,6 @@ describe.skipIf(!DB_URL)('Payment Webhook HMAC & Replay Protection (PostgreSQL 1
     const sig = signWebhookPayload({
       secret: SECRET,
       timestamp: ts,
-      eventId: payload.eventId,
       rawBody: Buffer.from(rawJson, 'utf8'),
     });
     return { rawJson, ts: String(ts), sig };

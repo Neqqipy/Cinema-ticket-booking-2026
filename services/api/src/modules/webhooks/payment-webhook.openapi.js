@@ -45,7 +45,7 @@ export function registerPaymentWebhookOpenApi(registry) {
           .openapi({ example: '1766500000', description: 'Unix timestamp (giây), chênh lệch tối đa 5 phút' }),
         [WEBHOOK_HEADERS.SIGNATURE]: z.string().regex(WEBHOOK_SIGNATURE_REGEX).openapi({
           example: 'sha256=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
-          description: 'Chữ ký HMAC-SHA256 định dạng sha256=<hex> trên `${timestamp}.${eventId}.${rawBody}`',
+          description: 'Chữ ký HMAC-SHA256 định dạng sha256=<hex> trên `${timestamp}.${rawBody}`',
         }),
       }),
       body: {

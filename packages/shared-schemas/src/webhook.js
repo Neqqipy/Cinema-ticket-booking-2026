@@ -61,23 +61,23 @@ export const PaymentWebhookAckResponseSchema = z
   .openapi('PaymentWebhookAckResponse');
 
 /**
- * Ghép chuỗi ký chuẩn `${timestamp}.${eventId}.${rawBody}` trên raw bytes để chống sửa đổi payload
- * hoặc hoán đổi timestamp/eventId.
+ * Ghép chuỗi ký chuẩn `${timestamp}.${rawBody}` trên raw bytes theo Template 6 của dự án
+ * để chống sửa đổi payload hoặc chỉnh sửa timestamp.
  */
-export function buildWebhookSigningBuffer({ timestamp, eventId, rawBody }) {
+export function buildWebhookSigningBuffer({ timestamp, rawBody }) {
   const bodyBuffer = Buffer.isBuffer(rawBody) ? rawBody : Buffer.from(String(rawBody ?? ''), 'utf8');
-  const prefixBuffer = Buffer.from(`${timestamp}.${eventId}.`, 'utf8');
+  const prefixBuffer = Buffer.from(`${timestamp}.`, 'utf8');
   return Buffer.concat([prefixBuffer, bodyBuffer]);
 }
 
 /**
- * Ký payload webhook bằng HMAC-SHA256, trả về chuỗi dạng `sha256=<64 hex lowercase>`.
+ * Ký payload webhook bằng HMAC-SHA256 trên `${timestamp}.${rawBody}`, trả về `sha256=<64 hex lowercase>`.
  */
-export function signWebhookPayload({ secret, timestamp, eventId, rawBody }) {
+export function signWebhookPayload({ secret, timestamp, rawBody }) {
   if (typeof secret !== 'string' || secret.length === 0) {
     throw new TypeError('PAYMENT_WEBHOOK_HMAC_SECRET không được rỗng');
   }
-  const signingBuffer = buildWebhookSigningBuffer({ timestamp: String(timestamp), eventId, rawBody });
+  const signingBuffer = buildWebhookSigningBuffer({ timestamp: String(timestamp), rawBody });
   const digest = createHmac('sha256', secret).update(signingBuffer).digest('hex');
   return `${WEBHOOK_SIGNATURE_PREFIX}${digest}`;
 }
@@ -125,7 +125,6 @@ export function verifyWebhookSignature({
   const expected = signWebhookPayload({
     secret,
     timestamp: normalizedTimestamp,
-    eventId: normalizedEventId,
     rawBody,
   });
 

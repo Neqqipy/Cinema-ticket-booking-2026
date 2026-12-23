@@ -74,7 +74,7 @@ export function createWebhookDispatcher({
         attempts = attempt;
         const attemptTime = now();
         const timestamp = String(Math.floor(attemptTime.getTime() / 1000));
-        const signature = signWebhookPayload({ secret, timestamp, eventId, rawBody });
+        const signature = signWebhookPayload({ secret, timestamp, rawBody });
 
         try {
           const response = await fetchImpl(targetUrl, {
