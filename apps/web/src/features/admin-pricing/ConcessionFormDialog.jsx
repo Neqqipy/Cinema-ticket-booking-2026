@@ -52,7 +52,7 @@ const ConcessionFormSchema = z.object({
     .max(1000, 'Đường dẫn ảnh tối đa 1000 ký tự')
     .refine(isValidImageUrlOrEmpty, 'URL ảnh chỉ chấp nhận http(s):// hợp lệ hoặc đường dẫn bắt đầu bằng /')
     .default(''),
-  isActive: z.boolean().default(true),
+  isAvailable: z.boolean().default(true),
 });
 
 const EMPTY_VALUES = {
@@ -61,7 +61,7 @@ const EMPTY_VALUES = {
   description: '',
   priceVnd: 89000,
   imageUrl: '',
-  isActive: true,
+  isAvailable: true,
 };
 
 function ComboPreview({ url }) {
@@ -115,7 +115,7 @@ export function ConcessionFormDialog({ open, onOpenChange, concession = null, is
             description: concession.description ?? '',
             priceVnd: concession.priceVnd ?? 0,
             imageUrl: concession.imageUrl ?? '',
-            isActive: Boolean(concession.isActive),
+            isAvailable: Boolean(concession.isAvailable),
           }
         : EMPTY_VALUES,
     );
@@ -125,10 +125,10 @@ export function ConcessionFormDialog({ open, onOpenChange, concession = null, is
     onSubmit({
       code: values.code,
       name: values.name,
-      description: values.description || null,
+      description: values.description || '',
       priceVnd: values.priceVnd,
       imageUrl: values.imageUrl || null,
-      isActive: values.isActive,
+      isAvailable: values.isAvailable,
     });
   }
 
@@ -211,12 +211,12 @@ export function ConcessionFormDialog({ open, onOpenChange, concession = null, is
 
           <div className="flex items-center gap-2.5 pt-1">
             <input
-              id="combo-active"
+              id="combo-available"
               type="checkbox"
               className="size-4 rounded border-input accent-primary cursor-pointer"
-              {...register('isActive')}
+              {...register('isAvailable')}
             />
-            <label htmlFor="combo-active" className="text-sm font-medium text-foreground cursor-pointer">
+            <label htmlFor="combo-available" className="text-sm font-medium text-foreground cursor-pointer">
               Đang bán (hiển thị tại bước chọn combo)
             </label>
           </div>

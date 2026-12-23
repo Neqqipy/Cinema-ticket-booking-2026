@@ -27,13 +27,13 @@ export function slugifyText(input) {
 }
 
 export function fetchAdminMovies(params = {}, signal) {
-  const { page = 1, pageSize = 10, q, genre, status, sortBy, sortDir } = params;
+  const { page = 1, pageSize = 10, q, genreSlug, genre, status, sortBy, sortDir } = params;
   return apiRequest('/movies', {
     query: {
       page,
       pageSize,
       q,
-      genre,
+      genreSlug: genreSlug || genre || undefined,
       status,
       sort: toCatalogSortParam(sortBy, sortDir, '-createdAt'),
     },

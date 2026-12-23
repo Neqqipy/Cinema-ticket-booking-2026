@@ -60,13 +60,13 @@ export function deletePricingRule(id) {
 }
 
 export function fetchConcessions(params = {}, signal) {
-  const { page = 1, pageSize = 10, q, isActive, sortBy, sortDir } = params;
+  const { page = 1, pageSize = 10, q, isAvailable, sortBy, sortDir } = params;
   return apiRequest('/concessions', {
     query: {
       page,
       pageSize,
       q,
-      isActive,
+      isAvailable,
       sort: toPricingSortParam(sortBy, sortDir, 'name'),
     },
     signal,

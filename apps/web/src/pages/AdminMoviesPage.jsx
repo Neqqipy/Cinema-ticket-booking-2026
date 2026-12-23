@@ -33,7 +33,7 @@ const MOVIE_PAGE_SIZE_OPTIONS = [5, 10, 20];
 const FORMAT_ORDER = ['2D', '3D', 'IMAX'];
 
 const MOVIE_FILTER_DEFINITIONS = {
-  genre: { defaultValue: '' },
+  genreSlug: { defaultValue: '' },
   format: { defaultValue: '', allowedValues: ['2D', '3D', 'IMAX'] },
   status: { defaultValue: '', allowedValues: ['now_showing', 'coming_soon', 'ended'] },
 };
@@ -93,7 +93,15 @@ export function AdminMoviesPage() {
     filterDefinitions: MOVIE_FILTER_DEFINITIONS,
   });
 
-  const moviesQuery = useAdminMoviesQuery(movieTableState.queryParams);
+  const selectedFormat = movieTableState.state.filters.format ?? '';
+  const moviesQueryParams = useMemo(() => {
+    if (!selectedFormat) {
+      return movieTableState.queryParams;
+    }
+    return { ...movieTableState.queryParams, page: 1, pageSize: 100 };
+  }, [movieTableState.queryParams, selectedFormat]);
+
+  const moviesQuery = useAdminMoviesQuery(moviesQueryParams);
   const genresQuery = useAdminGenresQuery({ page: 1, pageSize: 100 });
   const showtimesQuery = useAdminShowtimeFormatsQuery();
 
@@ -126,13 +134,20 @@ export function AdminMoviesPage() {
     [genres],
   );
 
-  const selectedFormat = movieTableState.state.filters.format ?? '';
-  const displayedMovies = useMemo(() => {
+  const formatFilteredMovies = useMemo(() => {
     if (!selectedFormat) {
       return movies;
     }
     return movies.filter((movie) => (formatsByMovieId.get(movie.id) ?? []).includes(selectedFormat));
   }, [movies, selectedFormat, formatsByMovieId]);
+
+  const displayedMovies = useMemo(() => {
+    if (!selectedFormat) {
+      return movies;
+    }
+    const start = (movieTableState.state.page - 1) * movieTableState.state.pageSize;
+    return formatFilteredMovies.slice(start, start + movieTableState.state.pageSize);
+  }, [selectedFormat, movies, formatFilteredMovies, movieTableState.state.page, movieTableState.state.pageSize]);
 
   const [movieDialogOpen, setMovieDialogOpen] = useState(false);
   const [editingMovie, setEditingMovie] = useState(null);
@@ -371,10 +386,10 @@ export function AdminMoviesPage() {
         }}
         filters={[
           {
-            key: 'genre',
+            key: 'genreSlug',
             label: 'Thể loại',
-            value: movieTableState.state.filters.genre ?? '',
-            onChange: (value) => movieTableState.setFilter('genre', value),
+            value: movieTableState.state.filters.genreSlug ?? '',
+            onChange: (value) => movieTableState.setFilter('genreSlug', value),
             options: genreOptions,
           },
           {
@@ -405,10 +420,10 @@ export function AdminMoviesPage() {
         pagination={
           moviesMeta
             ? {
-                page: moviesMeta.page,
-                pageSize: moviesMeta.pageSize,
+                page: selectedFormat ? movieTableState.state.page : moviesMeta.page,
+                pageSize: selectedFormat ? movieTableState.state.pageSize : moviesMeta.pageSize,
                 pageSizeOptions: MOVIE_PAGE_SIZE_OPTIONS,
-                totalItems: selectedFormat ? displayedMovies.length : moviesMeta.total,
+                totalItems: selectedFormat ? formatFilteredMovies.length : moviesMeta.total,
                 onPageChange: movieTableState.setPage,
                 onPageSizeChange: movieTableState.setPageSize,
               }
