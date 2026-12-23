@@ -15,6 +15,7 @@ import { createCinemasService } from './modules/cinemas/cinemas.service.js';
 import { createConcessionsService } from './modules/pricing/concessions.service.js';
 import { createPricingRulesService } from './modules/pricing/pricing-rules.service.js';
 import { createSeatHoldsService } from './modules/seat-holds/seat-holds.service.js';
+import { createShareService } from './modules/share/share.service.js';
 import { createShowtimeService } from './modules/showtimes/showtime.service.js';
 
 let env;
@@ -61,6 +62,7 @@ const seatHoldsService = createSeatHoldsService({
   ttlSeconds: env.SEAT_HOLD_TTL_SECONDS,
   maxSeatsPerSession: env.SEAT_HOLD_MAX_SEATS,
 });
+const shareService = createShareService({ db, moviesService });
 // RBAC (#25): Admin toàn chuỗi; Manager thao tác suất chiếu trong cụm rạp được phân công (scopeToCinema).
 const { requireAdmin, showtimeWriteGuard } = createAccessGuards(accessTokens);
 
@@ -82,6 +84,8 @@ const server = createApp({
   accessTokens,
   seatHoldRateLimitMax: env.SEAT_HOLD_RATE_LIMIT_MAX,
   seatHoldRateLimitWindowMs: env.SEAT_HOLD_RATE_LIMIT_WINDOW_MS,
+  shareService,
+  webAppUrl: env.WEB_APP_URL,
   trustProxy: env.TRUST_PROXY,
 }).listen(env.API_PORT, (err) => {
   if (err) throw err;

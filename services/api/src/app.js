@@ -10,6 +10,7 @@ import { createGenresRouter, createMoviesRouter } from './modules/catalog/catalo
 import { createCinemasRouter } from './modules/cinemas/cinemas.routes.js';
 import { createConcessionsRouter, createPricingRulesRouter } from './modules/pricing/pricing.routes.js';
 import { createHoldsRouter, createShowtimeSeatsRouter } from './modules/seat-holds/seat-holds.routes.js';
+import { createShareRouter } from './modules/share/share.routes.js';
 import { createShowtimesRouter } from './modules/showtimes/showtimes.routes.js';
 import { generateOpenApiDocument } from './openapi/document.js';
 
@@ -38,6 +39,8 @@ import { generateOpenApiDocument } from './openapi/document.js';
  * @param {number} [options.seatHoldRateLimitMax]
  * @param {number} [options.seatHoldRateLimitWindowMs]
  * @param {number} [options.seatHoldNewSessionRateLimitMax]
+ * @param {ReturnType<import('./modules/share/share.service.js').createShareService>} [options.shareService]
+ * @param {string} [options.webAppUrl]
  * @param {boolean | number} [options.trustProxy=false]
  */
 export function createApp({
@@ -59,6 +62,8 @@ export function createApp({
   seatHoldRateLimitMax,
   seatHoldRateLimitWindowMs,
   seatHoldNewSessionRateLimitMax,
+  shareService,
+  webAppUrl = '',
   trustProxy = false,
 } = {}) {
   const app = express();
@@ -120,6 +125,9 @@ export function createApp({
   }
   if (showtimeService) {
     app.use('/api/v1/showtimes', createShowtimesRouter({ showtimeService, writeGuard: showtimeWriteGuard }));
+  }
+  if (shareService) {
+    app.use('/share', createShareRouter({ shareService, webAppUrl }));
   }
 
   app.use(notFoundHandler);
