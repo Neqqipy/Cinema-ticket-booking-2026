@@ -73,6 +73,10 @@ export function generateOpenApiDocument() {
         name: 'Seat Holds',
         description: 'Truy vấn trạng thái sơ đồ ghế trực tiếp và giữ ghế tạm thời theo TTL',
       },
+      {
+        name: 'Webhooks',
+        description: 'Tiếp nhận webhook liên dịch vụ ký HMAC-SHA256 chống phát lại',
+      },
     ],
   });
 }

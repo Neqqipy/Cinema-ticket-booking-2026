@@ -5,6 +5,7 @@ import { registerCinemasAndAdminUsersOpenApi } from '../modules/cinemas/cinemas.
 import { registerPricingOpenApi } from '../modules/pricing/pricing.openapi.js';
 import { registerSeatHoldsOpenApi } from '../modules/seat-holds/seat-holds.openapi.js';
 import { registerShowtimeOpenApi } from '../modules/showtimes/showtimes.openapi.js';
+import { registerPaymentWebhookOpenApi } from '../modules/webhooks/payment-webhook.openapi.js';
 
 /**
  * Registry OpenAPI 3.1 dùng chung cho toàn bộ route của `services/api`.
@@ -56,3 +57,4 @@ registerCinemasAndAdminUsersOpenApi(openApiRegistry);
 registerPricingOpenApi(openApiRegistry);
 registerSeatHoldsOpenApi(openApiRegistry);
 registerShowtimeOpenApi(openApiRegistry);
+registerPaymentWebhookOpenApi(openApiRegistry);

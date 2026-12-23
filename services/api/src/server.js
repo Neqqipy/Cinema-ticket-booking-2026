@@ -16,6 +16,7 @@ import { createConcessionsService } from './modules/pricing/concessions.service.
 import { createPricingRulesService } from './modules/pricing/pricing-rules.service.js';
 import { createSeatHoldsService } from './modules/seat-holds/seat-holds.service.js';
 import { createShowtimeService } from './modules/showtimes/showtime.service.js';
+import { createPaymentWebhookService } from './modules/webhooks/payment-webhook.service.js';
 
 let env;
 try {
@@ -61,6 +62,12 @@ const seatHoldsService = createSeatHoldsService({
   ttlSeconds: env.SEAT_HOLD_TTL_SECONDS,
   maxSeatsPerSession: env.SEAT_HOLD_MAX_SEATS,
 });
+const paymentWebhookService = createPaymentWebhookService({
+  db,
+  secret: env.PAYMENT_WEBHOOK_HMAC_SECRET,
+  toleranceSeconds: env.WEBHOOK_TOLERANCE_SECONDS,
+  logger,
+});
 // RBAC (#25): Admin toàn chuỗi; Manager thao tác suất chiếu trong cụm rạp được phân công (scopeToCinema).
 const { requireAdmin, showtimeWriteGuard } = createAccessGuards(accessTokens);
 
@@ -83,6 +90,7 @@ const server = createApp({
   seatHoldRateLimitMax: env.SEAT_HOLD_RATE_LIMIT_MAX,
   seatHoldRateLimitWindowMs: env.SEAT_HOLD_RATE_LIMIT_WINDOW_MS,
   trustProxy: env.TRUST_PROXY,
+  paymentWebhookService,
 }).listen(env.API_PORT, (err) => {
   if (err) throw err;
   logger.info({ port: env.API_PORT, nodeEnv: env.NODE_ENV }, `đang chạy tại http://localhost:${env.API_PORT}`);

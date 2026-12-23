@@ -1,0 +1,199 @@
+import { getLogger } from '@cinema/observability';
+import {
+  DEFAULT_WEBHOOK_TOLERANCE_SECONDS,
+  PaymentWebhookPayloadSchema,
+  WEBHOOK_HEADERS,
+  verifyWebhookSignature,
+} from '@cinema/shared-schemas/webhook';
+import { HttpError } from '../../http/errors.js';
+
+/**
+ * Nghiệp vụ tiếp nhận Webhook thanh toán ký HMAC-SHA256 chống phát lại (Task #30):
+ * 1. Xác thực chữ ký HMAC-SHA256 trên `rawBody` nguyên bản (dùng `timingSafeEqual`, cửa sổ 5 phút).
+ * 2. Kiểm chứng payload bằng Zod 4 và đối chiếu `payload.eventId === x-webhook-event-id`.
+ * 3. Trong 1 giao dịch CSDL nguyên tử: chèn `event_id` vào `processed_webhook_events`
+ *    (`ON CONFLICT DO NOTHING`) để bảo đảm idempotency tuyệt đối, đồng thời cập nhật trạng thái `bookings`.
+ *
+ * @param {object} deps
+ * @param {import('knex').Knex} deps.db
+ * @param {string} deps.secret
+ * @param {number} [deps.toleranceSeconds=300]
+ * @param {import('pino').Logger} [deps.logger]
+ * @param {() => Date} [deps.now]
+ * @param {(booking: object) => Promise<void> | void} [deps.onBookingConfirmed]
+ */
+export function createPaymentWebhookService({
+  db,
+  secret,
+  toleranceSeconds = DEFAULT_WEBHOOK_TOLERANCE_SECONDS,
+  logger,
+  now = () => new Date(),
+  onBookingConfirmed,
+}) {
+  return {
+    async handlePaymentWebhook({ rawBody, headers, parsedBody }) {
+      const eventIdHeader = headers?.[WEBHOOK_HEADERS.EVENT_ID];
+      const timestampHeader = headers?.[WEBHOOK_HEADERS.TIMESTAMP];
+      const signatureHeader = headers?.[WEBHOOK_HEADERS.SIGNATURE];
+
+      const currentTime = now();
+      if (!Buffer.isBuffer(rawBody)) {
+        throw new HttpError(401, 'WEBHOOK_SIGNATURE_INVALID', 'Thiếu nội dung raw body để xác thực chữ ký webhook');
+      }
+
+      const verification = verifyWebhookSignature({
+        secret,
+        timestamp: timestampHeader,
+        eventId: eventIdHeader,
+        rawBody,
+        signature: signatureHeader,
+        nowSeconds: Math.floor(currentTime.getTime() / 1000),
+        toleranceSeconds,
+      });
+
+      if (!verification.ok) {
+        if (verification.reason === 'TIMESTAMP_EXPIRED') {
+          throw new HttpError(
+            401,
+            'WEBHOOK_TIMESTAMP_EXPIRED',
+            'Timestamp của webhook vượt quá cửa sổ thời gian cho phép',
+          );
+        }
+        if (verification.reason === 'HEADERS_INVALID') {
+          throw new HttpError(401, 'WEBHOOK_HEADERS_INVALID', 'Thiếu hoặc sai định dạng header xác thực webhook');
+        }
+        throw new HttpError(401, 'WEBHOOK_SIGNATURE_INVALID', 'Chữ ký HMAC-SHA256 của webhook không hợp lệ');
+      }
+
+      const parsed = PaymentWebhookPayloadSchema.safeParse(parsedBody);
+      if (!parsed.success) {
+        const details = parsed.error.issues.map((issue) => ({
+          field: issue.path.length > 0 ? issue.path.join('.') : 'body',
+          message: issue.message,
+        }));
+        throw new HttpError(422, 'VALIDATION_ERROR', 'Dữ liệu webhook không hợp lệ', details);
+      }
+
+      const payload = parsed.data;
+      if (payload.eventId !== verification.eventId) {
+        throw new HttpError(422, 'WEBHOOK_EVENT_ID_MISMATCH', 'eventId trong payload không khớp header webhook', [
+          { field: 'eventId', message: 'eventId phải khớp header x-webhook-event-id' },
+        ]);
+      }
+
+      let confirmedBooking = null;
+
+      const result = await db.transaction(async (trx) => {
+        const insertedEvents = await trx('processed_webhook_events')
+          .insert({
+            event_id: payload.eventId,
+            received_at: currentTime,
+          })
+          .onConflict('event_id')
+          .ignore()
+          .returning(['event_id']);
+
+        // Idempotent: sự kiện đã được xử lý trước đó -> trả 200 OK ngay, không cập nhật lại hay gửi email trùng
+        if (insertedEvents.length === 0) {
+          getLogger(logger)?.info(
+            { eventId: payload.eventId, bookingCode: payload.bookingCode },
+            'Bỏ qua sự kiện webhook trùng lặp (idempotent)',
+          );
+          return {
+            received: true,
+            duplicate: true,
+            eventId: payload.eventId,
+            bookingStatus: null,
+          };
+        }
+
+        const booking = await trx('bookings')
+          .where({ booking_code: payload.bookingCode })
+          .forUpdate()
+          .first('id', 'booking_code', 'showtime_id', 'status', 'total_amount_vnd', 'customer_email', 'customer_name');
+
+        if (!booking) {
+          getLogger(logger)?.warn(
+            { eventId: payload.eventId, bookingCode: payload.bookingCode, eventType: payload.eventType },
+            'Nhận webhook hợp lệ nhưng không tìm thấy đơn đặt vé tương ứng',
+          );
+          return {
+            received: true,
+            duplicate: false,
+            eventId: payload.eventId,
+            bookingStatus: null,
+          };
+        }
+
+        let nextStatus = booking.status;
+
+        if (payload.eventType === 'payment.succeeded' && booking.status === 'pending_payment') {
+          if (payload.amountVnd !== Number(booking.total_amount_vnd)) {
+            throw new HttpError(
+              422,
+              'WEBHOOK_AMOUNT_MISMATCH',
+              'Số tiền thanh toán trong webhook không khớp tổng tiền đơn đặt vé',
+              [{ field: 'amountVnd', message: 'amountVnd không khớp total_amount_vnd của đơn đặt vé' }],
+            );
+          }
+          await trx('bookings').where({ id: booking.id }).update({ status: 'confirmed' });
+          const bookedSeatIds = await trx('booking_seats')
+            .where({ booking_id: booking.id, is_active: true })
+            .pluck('seat_id');
+          if (bookedSeatIds.length > 0) {
+            await trx('seat_holds').where({ showtime_id: booking.showtime_id }).whereIn('seat_id', bookedSeatIds).del();
+          }
+          nextStatus = 'confirmed';
+          confirmedBooking = {
+            id: booking.id,
+            bookingCode: booking.booking_code,
+            showtimeId: booking.showtime_id,
+            totalAmountVnd: booking.total_amount_vnd,
+            customerEmail: booking.customer_email,
+            customerName: booking.customer_name,
+            eventId: payload.eventId,
+          };
+        } else if (payload.eventType === 'payment.failed' && booking.status === 'pending_payment') {
+          await trx('bookings').where({ id: booking.id }).update({ status: 'expired' });
+          await trx('booking_seats').where({ booking_id: booking.id, is_active: true }).update({ is_active: false });
+          nextStatus = 'expired';
+        } else if (payload.eventType === 'payment.refunded' && booking.status !== 'cancelled') {
+          await trx('bookings').where({ id: booking.id }).update({ status: 'cancelled' });
+          await trx('booking_seats').where({ booking_id: booking.id, is_active: true }).update({ is_active: false });
+          nextStatus = 'cancelled';
+        }
+
+        getLogger(logger)?.info(
+          {
+            eventId: payload.eventId,
+            eventType: payload.eventType,
+            bookingCode: payload.bookingCode,
+            previousStatus: booking.status,
+            nextStatus,
+          },
+          'Đã xử lý webhook thanh toán thành công',
+        );
+
+        return {
+          received: true,
+          duplicate: false,
+          eventId: payload.eventId,
+          bookingStatus: nextStatus,
+        };
+      });
+
+      if (confirmedBooking && typeof onBookingConfirmed === 'function') {
+        try {
+          await onBookingConfirmed(confirmedBooking);
+        } catch (err) {
+          getLogger(logger)?.error(
+            { eventId: payload.eventId, bookingCode: payload.bookingCode, err: err?.message },
+            'Lỗi hậu xử lý sau khi xác nhận đơn từ webhook thanh toán',
+          );
+        }
+      }
+
+      return result;
+    },
+  };
+}
