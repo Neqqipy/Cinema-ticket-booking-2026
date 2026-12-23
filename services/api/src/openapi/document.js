@@ -74,6 +74,11 @@ export function generateOpenApiDocument() {
         description: 'Truy vấn trạng thái sơ đồ ghế trực tiếp và giữ ghế tạm thời theo TTL',
       },
       {
+        name: 'Staff Check-in',
+        description:
+          'Soát vé vào rạp bằng mã QR đã ký HMAC hoặc mã đặt chỗ nhập tay và danh sách khán giả theo suất chiếu',
+      },
+      {
         name: 'Analytics',
         description: 'Thống kê doanh thu, số vé bán và tỉ lệ lấp đầy ghế theo phim, cụm rạp và thời gian',
       },

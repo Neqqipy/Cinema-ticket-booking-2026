@@ -12,6 +12,7 @@ const REQUIRED = [
   'NOTIFICATION_SERVICE_URL',
   'WEB_APP_URL',
   'JWT_ACCESS_SECRET',
+  'QR_TICKET_HMAC_SECRET',
   'JWT_ISSUER',
   'JWT_AUDIENCE',
   'PAYMENT_WEBHOOK_HMAC_SECRET',
@@ -45,6 +46,11 @@ describe('loadEnv (api)', () => {
   it('từ chối JWT_ACCESS_SECRET ngắn hơn 32 byte', () => {
     expect(() => loadEnv({ ...exampleEnv, JWT_ACCESS_SECRET: 'x'.repeat(31) })).toThrow(/tối thiểu 32 byte/);
     expect(() => loadEnv({ ...exampleEnv, JWT_ACCESS_SECRET: 'x'.repeat(32) })).not.toThrow();
+  });
+
+  it('từ chối QR_TICKET_HMAC_SECRET ngắn hơn 32 byte', () => {
+    expect(() => loadEnv({ ...exampleEnv, QR_TICKET_HMAC_SECRET: 'q'.repeat(31) })).toThrow(/tối thiểu 32 byte/);
+    expect(() => loadEnv({ ...exampleEnv, QR_TICKET_HMAC_SECRET: 'q'.repeat(32) })).not.toThrow();
   });
 
   it('REFRESH_COOKIE_SECURE mặc định true, chỉ nhận true hoặc false', () => {

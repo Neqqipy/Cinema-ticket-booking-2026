@@ -177,6 +177,23 @@ export {
   showtimeSeatsQuerySchema,
 } from './seat-holds.js';
 export {
+  AttendeeItemDtoSchema,
+  AttendeeSummarySchema,
+  CHECK_IN_DEFAULT_RATE_LIMIT_MAX,
+  CHECK_IN_DEFAULT_RATE_LIMIT_WINDOW_MS,
+  CHECK_IN_SORT_FIELDS,
+  CheckInConcessionItemSchema,
+  CheckInResponseSchema,
+  CheckInTicketDtoSchema,
+  QR_PAYLOAD_MAX_LENGTH,
+  QR_SIGNATURE_HEX_REGEX,
+  ShowtimeAttendeesResponseSchema,
+  checkInRequestBodySchema,
+  listAttendeesQuerySchema,
+  parseQrTicketInput,
+  qrSignatureSchema,
+} from './check-in.js';
+export {
   ANALYTICS_CINEMA_SORT_FIELDS,
   ANALYTICS_DEFAULT_TOP_MOVIES_LIMIT,
   ANALYTICS_GROUP_BY,

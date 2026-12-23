@@ -12,6 +12,7 @@ import { createAuthService } from './modules/auth/auth.service.js';
 import { createAccessTokenService } from './modules/auth/tokens.js';
 import { createGenresService } from './modules/catalog/genres.service.js';
 import { createMoviesService } from './modules/catalog/movies.service.js';
+import { createCheckInService } from './modules/check-in/check-in.service.js';
 import { createCinemasService } from './modules/cinemas/cinemas.service.js';
 import { createConcessionsService } from './modules/pricing/concessions.service.js';
 import { createPricingRulesService } from './modules/pricing/pricing-rules.service.js';
@@ -63,6 +64,10 @@ const seatHoldsService = createSeatHoldsService({
   ttlSeconds: env.SEAT_HOLD_TTL_SECONDS,
   maxSeatsPerSession: env.SEAT_HOLD_MAX_SEATS,
 });
+const checkInService = createCheckInService({
+  db,
+  qrHmacSecret: env.QR_TICKET_HMAC_SECRET,
+});
 const analyticsService = createAnalyticsService({ db });
 const paymentWebhookService = createPaymentWebhookService({
   db,
@@ -70,8 +75,8 @@ const paymentWebhookService = createPaymentWebhookService({
   toleranceSeconds: env.WEBHOOK_TOLERANCE_SECONDS,
   logger,
 });
-// RBAC (#25): Admin toàn chuỗi; Manager giới hạn theo cụm rạp được phân công (scopeToCinema).
-const { requireAdmin, showtimeWriteGuard, analyticsGuard } = createAccessGuards(accessTokens);
+// RBAC (#25): Admin toàn chuỗi; Manager giới hạn theo cụm rạp; Staff/Manager soát vé theo cụm rạp.
+const { requireAdmin, showtimeWriteGuard, staffCheckInGuard, analyticsGuard } = createAccessGuards(accessTokens);
 
 const server = createApp({
   logger,
@@ -91,6 +96,10 @@ const server = createApp({
   accessTokens,
   seatHoldRateLimitMax: env.SEAT_HOLD_RATE_LIMIT_MAX,
   seatHoldRateLimitWindowMs: env.SEAT_HOLD_RATE_LIMIT_WINDOW_MS,
+  checkInService,
+  staffCheckInGuard,
+  checkInRateLimitMax: env.CHECK_IN_RATE_LIMIT_MAX,
+  checkInRateLimitWindowMs: env.CHECK_IN_RATE_LIMIT_WINDOW_MS,
   analyticsService,
   analyticsGuard,
   trustProxy: env.TRUST_PROXY,
