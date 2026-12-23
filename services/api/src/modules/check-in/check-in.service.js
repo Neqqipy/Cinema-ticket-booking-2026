@@ -155,8 +155,11 @@ export function createCheckInService({ db, qrHmacSecret }) {
 
   return {
     /**
-     * Thực hiện soát vé nguyên tử sau khi xác thực chữ ký HMAC-SHA256 của mã QR.
-     * - So khớp chữ ký bằng `crypto.timingSafeEqual` trước khi truy vấn CSDL.
+     * Thực hiện soát vé nguyên tử:
+     * - Nhánh quét QR (`method: 'qr'`, mặc định) hoặc khi có truyền `signature`: bắt buộc xác thực
+     *   chữ ký HMAC-SHA256 bằng `crypto.timingSafeEqual` trước khi truy vấn CSDL (sai -> `422 INVALID_QR_SIGNATURE`).
+     * - Nhánh nhập tay (`method: 'manual'`, không kèm `signature`): dùng làm phương án dự phòng khi camera
+     *   không đọc được QR; yêu cầu đã qua `authenticate + authorize + scopeToCinema` và rate limit.
      * - Dùng `UPDATE ... FROM showtimes ... WHERE checked_in_at IS NULL` để chặn tuyệt đối race condition
      *   khi 2 cổng quét cùng 1 mã vé đồng thời (chỉ đúng 1 request nhận `200`, request còn lại nhận `409`).
      * - Lọc cứng `s.cinema_id = scopedCinemaId` để nhân viên rạp khác luôn nhận `404` (chống dò IDOR theo #25).
@@ -164,19 +167,23 @@ export function createCheckInService({ db, qrHmacSecret }) {
      * @param {object} params
      * @param {string} params.bookingCode Mã đặt chỗ đã chuẩn hóa (chữ hoa, 3-32 ký tự)
      * @param {string | null} [params.showtimeId] Mã suất chiếu đính kèm trong QR JSON (nếu có)
-     * @param {string} params.signature Chữ ký HMAC-SHA256 hex (64 ký tự)
+     * @param {string | null} [params.signature] Chữ ký HMAC-SHA256 hex (64 ký tự)
+     * @param {'qr' | 'manual'} [params.method='qr'] Nguồn soát vé để phục vụ ghi log kiểm toán
      * @param {string} params.staffUserId UUID nhân viên/quản lý/admin thực hiện soát vé
      * @param {string} [params.scopedCinemaId] Cụm rạp từ `scopeToCinema` (`undefined` với Admin)
      */
-    async checkIn({ bookingCode, showtimeId = null, signature, staffUserId, scopedCinemaId }) {
-      const signatureValid = verifyQrTicketSignature({
-        bookingCode,
-        showtimeId,
-        signature,
-        secret: qrHmacSecret,
-      });
-      if (!signatureValid) {
-        throw new HttpError(401, 'INVALID_QR_SIGNATURE', 'Chữ ký mã QR không hợp lệ');
+    async checkIn({ bookingCode, showtimeId = null, signature = null, method = 'qr', staffUserId, scopedCinemaId }) {
+      const requiresSignature = method !== 'manual' || signature !== null;
+      if (requiresSignature) {
+        const signatureValid = verifyQrTicketSignature({
+          bookingCode,
+          showtimeId,
+          signature,
+          secret: qrHmacSecret,
+        });
+        if (!signatureValid) {
+          throw new HttpError(422, 'INVALID_QR_SIGNATURE', 'Chữ ký mã QR không hợp lệ');
+        }
       }
 
       return db.transaction(async (trx) => {
@@ -227,7 +234,7 @@ export function createCheckInService({ db, qrHmacSecret }) {
             's.status as showtime_status',
           );
           if (existing && showtimeId && existing.showtime_id !== showtimeId) {
-            throw new HttpError(401, 'INVALID_QR_SIGNATURE', 'Thông tin suất chiếu trong mã QR không khớp với vé');
+            throw new HttpError(422, 'INVALID_QR_SIGNATURE', 'Thông tin suất chiếu trong mã QR không khớp với vé');
           }
           throw resolveCheckInRejectionError(existing);
         }

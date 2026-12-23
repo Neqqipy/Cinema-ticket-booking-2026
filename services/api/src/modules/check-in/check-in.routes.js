@@ -31,7 +31,7 @@ function normalizeGuard(guard) {
   return [defaultFailClosedStaffGuard];
 }
 
-function resolveSignedTicket(body) {
+function resolveCheckInInput(body) {
   if (body.qrPayload) {
     const parsed = parseQrTicketInput(body.qrPayload);
     if (!parsed.ok || !parsed.signature) {
@@ -43,12 +43,14 @@ function resolveSignedTicket(body) {
       bookingCode: parsed.bookingCode,
       showtimeId: parsed.showtimeId,
       signature: parsed.signature,
+      method: 'qr',
     };
   }
   return {
     bookingCode: body.bookingCode,
     showtimeId: null,
-    signature: body.signature,
+    signature: body.signature ?? null,
+    method: body.signature ? 'qr' : 'manual',
   };
 }
 
@@ -83,12 +85,13 @@ export function createStaffCheckInRouter({
   });
 
   router.post('/check-in', ...guards, checkInRateLimiter, validateBody(checkInRequestBodySchema), async (req, res) => {
-    const { bookingCode, showtimeId, signature } = resolveSignedTicket(req.body);
+    const { bookingCode, showtimeId, signature, method } = resolveCheckInInput(req.body);
     const staffUserId = req.auth?.userId;
     const ticket = await checkInService.checkIn({
       bookingCode,
       showtimeId,
       signature,
+      method,
       staffUserId,
       scopedCinemaId: req.scopedCinemaId,
     });
@@ -99,6 +102,7 @@ export function createStaffCheckInRouter({
         showtimeId: ticket.showtimeId,
         cinemaId: ticket.cinemaId,
         checkedInBy: staffUserId,
+        method,
       },
       'Soát vé thành công',
     );

@@ -47,56 +47,6 @@ const isoDateTimeField = (label, example = '2026-12-22T12:00:00.000Z') =>
     });
 
 /**
- * Chuẩn hóa mã đặt chỗ từ chuỗi thô hoặc payload JSON quét từ mã QR.
- * Hỗ trợ:
- * - Mã đặt chỗ trực tiếp (ví dụ `CVN-20261222-ABCD`, tự cắt khoảng trắng và chuyển chữ hoa).
- * - Chuỗi JSON chứa `bookingCode` hoặc `booking_code` (ví dụ `{"bookingCode":"CVN-20261222-ABCD"}`).
- *
- * @param {unknown} rawInput
- * @returns {{ ok: true, bookingCode: string } | { ok: false, message: string }}
- */
-export function parseBookingCodeInput(rawInput) {
-  if (typeof rawInput !== 'string') {
-    return { ok: false, message: 'Dữ liệu mã vé phải là chuỗi ký tự' };
-  }
-  const trimmed = rawInput.trim();
-  if (!trimmed) {
-    return { ok: false, message: 'Mã đặt chỗ hoặc dữ liệu mã QR không được để trống' };
-  }
-  if (trimmed.length > QR_PAYLOAD_MAX_LENGTH) {
-    return { ok: false, message: `Dữ liệu mã QR tối đa ${QR_PAYLOAD_MAX_LENGTH} ký tự` };
-  }
-
-  let candidate = trimmed;
-  if (trimmed.startsWith('{')) {
-    let parsedJson;
-    try {
-      parsedJson = JSON.parse(trimmed);
-    } catch {
-      return { ok: false, message: 'Dữ liệu mã QR không phải JSON hợp lệ' };
-    }
-    if (!parsedJson || typeof parsedJson !== 'object' || Array.isArray(parsedJson)) {
-      return { ok: false, message: 'Dữ liệu mã QR JSON phải là một đối tượng chứa mã đặt chỗ' };
-    }
-    const rawFromJson = parsedJson.bookingCode ?? parsedJson.booking_code;
-    if (typeof rawFromJson !== 'string') {
-      return { ok: false, message: 'Dữ liệu mã QR không chứa trường bookingCode hợp lệ' };
-    }
-    candidate = rawFromJson;
-  }
-
-  const normalized = candidate.trim().toUpperCase();
-  if (normalized.length < 3 || normalized.length > 32 || !BOOKING_CODE_REGEX.test(normalized)) {
-    return {
-      ok: false,
-      message: 'Mã đặt chỗ phải dài 3-32 ký tự và chỉ gồm chữ in hoa, chữ số và dấu gạch ngang',
-    };
-  }
-
-  return { ok: true, bookingCode: normalized };
-}
-
-/**
  * Tách và chuẩn hóa payload mã QR vé điện tử đã ký HMAC.
  * Hỗ trợ:
  * - Chuỗi gọn: `<BOOKING_CODE>.<hmac_sha256_hex>`
@@ -186,7 +136,7 @@ export const checkInRequestBodySchema = z
   .object({
     bookingCode: bookingCodeSchema.optional().openapi({
       example: 'CVN-20261222-ABCD',
-      description: 'Mã đặt chỗ in trên vé (bắt buộc kèm signature nếu không gửi qrPayload)',
+      description: 'Mã đặt chỗ in trên vé (dùng khi nhân viên nhập tay dự phòng hoặc gửi kèm signature)',
     }),
     signature: qrSignatureSchema.optional(),
     qrPayload: z
@@ -207,15 +157,7 @@ export const checkInRequestBodySchema = z
         ctx.addIssue({
           code: 'custom',
           path: ['bookingCode'],
-          message: 'Cần cung cấp qrPayload đã ký hoặc cặp bookingCode + signature để soát vé',
-        });
-        return;
-      }
-      if (!data.signature) {
-        ctx.addIssue({
-          code: 'custom',
-          path: ['signature'],
-          message: 'Cần cung cấp chữ ký HMAC (signature) hoặc qrPayload đã ký để soát vé',
+          message: 'Cần cung cấp qrPayload đã ký HMAC hoặc bookingCode nhập tay để soát vé',
         });
       }
       return;

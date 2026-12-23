@@ -44,10 +44,12 @@ export function registerCheckInOpenApi(registry) {
     path: '/api/v1/staff/check-in',
     operationId: 'staffCheckInTicket',
     tags: ['Staff Check-in'],
-    summary: 'Nhân viên rạp soát vé Check-in bằng mã QR đã ký HMAC-SHA256',
+    summary: 'Nhân viên rạp soát vé Check-in bằng mã QR đã ký HMAC-SHA256 hoặc mã đặt chỗ nhập tay',
     description:
       'Chỉ chấp nhận tài khoản `staff`, `manager` (trong cụm rạp được phân công qua `scopeToCinema`) hoặc `admin` (toàn chuỗi). ' +
-      'Bắt buộc xác thực chữ ký HMAC-SHA256 của mã QR bằng `crypto.timingSafeEqual` (không chấp nhận `bookingCode` trần). ' +
+      'Khi gửi `qrPayload` (hoặc kèm `signature`), hệ thống bắt buộc xác thực chữ ký HMAC-SHA256 bằng `crypto.timingSafeEqual` ' +
+      '(chữ ký sai hoặc lệch `showtimeId` trả `422 INVALID_QR_SIGNATURE`, không trả `401` để tránh hiểu nhầm hết phiên đăng nhập). ' +
+      'Hỗ trợ nhập tay `bookingCode` đơn lẻ dự phòng khi camera không quét được QR (ghi log kiểm toán `method: "manual"`). ' +
       'Cập nhật nguyên tử `checked_in_at` và `checked_in_by` để chặn quét trùng đồng thời; áp dụng rate limit riêng theo tài khoản.',
     request: {
       body: {
@@ -69,15 +71,15 @@ export function registerCheckInOpenApi(registry) {
         },
       },
       400: jsonError('JSON gửi lên sai cú pháp'),
-      401: jsonError(
-        'Chưa xác thực, Access Token không hợp lệ hoặc chữ ký mã QR không hợp lệ (`INVALID_QR_SIGNATURE`)',
-      ),
+      401: jsonError('Chưa xác thực hoặc Access Token không hợp lệ'),
       403: staffForbiddenError,
       404: jsonError('Không tìm thấy vé thuộc cụm rạp này'),
       409: jsonError(
         'Xung đột trạng thái: `ALREADY_CHECKED_IN` (kèm thời điểm đã soát), `BOOKING_NOT_PAID`, `BOOKING_CANCELLED`, `BOOKING_EXPIRED`, `SHOWTIME_CANCELLED` hoặc `SHOWTIME_NOT_OPEN_FOR_CHECK_IN`',
       ),
-      422: jsonError('Dữ liệu mã QR, chữ ký HMAC hoặc mã đặt chỗ không hợp lệ / thiếu chữ ký'),
+      422: jsonError(
+        'Dữ liệu mã QR, chữ ký HMAC hoặc mã đặt chỗ không hợp lệ / thiếu chữ ký trên `qrPayload` (`VALIDATION_ERROR`, `INVALID_QR_SIGNATURE`)',
+      ),
       429: jsonError('Vượt quá giới hạn tần suất soát vé'),
       500: jsonError('Lỗi nội bộ hệ thống'),
     },
