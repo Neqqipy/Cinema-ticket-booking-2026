@@ -67,7 +67,7 @@ describe('qr-signature (HMAC-SHA256 + timingSafeEqual)', () => {
     expect(() => createCheckInService({ db: {}, qrHmacSecret: 'too-short' })).toThrow(/tối thiểu 32 byte/);
   });
 
-  it('checkIn() từ chối chữ ký sai bằng 401 INVALID_QR_SIGNATURE trước khi truy vấn CSDL', async () => {
+  it('checkIn() từ chối chữ ký sai bằng 422 INVALID_QR_SIGNATURE trước khi truy vấn CSDL', async () => {
     const mockDb = {
       transaction: () => {
         throw new Error('should not query db');
@@ -80,7 +80,22 @@ describe('qr-signature (HMAC-SHA256 + timingSafeEqual)', () => {
         signature: 'f'.repeat(64),
         staffUserId: '11111111-1111-4111-8111-111111111111',
       }),
-    ).rejects.toMatchObject({ status: 401, code: 'INVALID_QR_SIGNATURE' });
+    ).rejects.toMatchObject({ status: 422, code: 'INVALID_QR_SIGNATURE' });
+  });
+
+  it('checkIn() mặc định fail-closed yêu cầu chữ ký khi không truyền method manual', async () => {
+    const mockDb = {
+      transaction: () => {
+        throw new Error('should not query db');
+      },
+    };
+    const service = createCheckInService({ db: mockDb, qrHmacSecret: TEST_QR_SECRET });
+    await expect(
+      service.checkIn({
+        bookingCode: 'CVN-2026-0001',
+        staffUserId: '11111111-1111-4111-8111-111111111111',
+      }),
+    ).rejects.toMatchObject({ status: 422, code: 'INVALID_QR_SIGNATURE' });
   });
 });
 

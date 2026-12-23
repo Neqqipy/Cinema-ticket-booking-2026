@@ -200,7 +200,7 @@ describe.skipIf(!DB_URL)('Staff Check-in & Attendees API (PostgreSQL 17)', () =>
     );
   });
 
-  it('từ chối mã QR sai chữ ký HMAC (401 INVALID_QR_SIGNATURE) và không cập nhật CSDL', async () => {
+  it('từ chối mã QR sai chữ ký HMAC hoặc lệch showtimeId (422 INVALID_QR_SIGNATURE) và không cập nhật CSDL', async () => {
     const showtime = await seedShowtime({
       auditoriumId: fixtures.nvcAud.id,
       cinemaId: fixtures.nvcCinema.id,
@@ -212,15 +212,42 @@ describe.skipIf(!DB_URL)('Staff Check-in & Attendees API (PostgreSQL 17)', () =>
       seatIds: [fixtures.nvcSeats[0].id],
     });
 
-    const res = await request(app)
+    const badSig = await request(app)
       .post('/api/v1/staff/check-in')
       .set(auth('staff'))
       .send({ bookingCode: 'CVN-CI-BADSIG', signature: 'f'.repeat(64) });
-    expect(res.status).toBe(401);
-    expect(res.body.error.code).toBe('INVALID_QR_SIGNATURE');
+    expect(badSig.status).toBe(422);
+    expect(badSig.body.error.code).toBe('INVALID_QR_SIGNATURE');
+
+    const wrongShowtime = await request(app)
+      .post('/api/v1/staff/check-in')
+      .set(auth('staff'))
+      .send(qrBody('CVN-CI-BADSIG', '99999999-9999-4999-8999-999999999999'));
+    expect(wrongShowtime.status).toBe(422);
+    expect(wrongShowtime.body.error.code).toBe('INVALID_QR_SIGNATURE');
 
     const row = await db('bookings').where({ booking_code: 'CVN-CI-BADSIG' }).first('checked_in_at');
     expect(row.checked_in_at).toBeNull();
+  });
+
+  it('cho phép nhân viên rạp soát vé nhập tay bằng bookingCode (method manual)', async () => {
+    const showtime = await seedShowtime({
+      auditoriumId: fixtures.nvcAud.id,
+      cinemaId: fixtures.nvcCinema.id,
+      startsAt: '2027-06-10T18:00:00Z',
+    });
+    await seedBooking({
+      showtimeId: showtime.id,
+      bookingCode: 'CVN-CI-MANUAL',
+      seatIds: [fixtures.nvcSeats[0].id],
+    });
+
+    const res = await request(app)
+      .post('/api/v1/staff/check-in')
+      .set(auth('staff'))
+      .send({ bookingCode: 'cvn-ci-manual' });
+    expect(res.status).toBe(200);
+    expect(res.body.data.bookingCode).toBe('CVN-CI-MANUAL');
   });
 
   it('2 request quét cùng 1 mã vé đồng thời chỉ đúng 1 request 200 và 1 request 409', async () => {

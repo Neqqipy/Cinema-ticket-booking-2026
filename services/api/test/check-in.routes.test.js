@@ -115,7 +115,7 @@ describe('/api/v1/staff check-in & attendees routes', () => {
     expect(checkInService.checkIn).not.toHaveBeenCalled();
   });
 
-  it('cho phép staff, manager và admin soát vé đã ký kèm Cache-Control: no-store', async () => {
+  it('cho phép staff, manager và admin soát vé đã ký (qr) hoặc nhập tay bookingCode (manual) kèm no-store', async () => {
     const checkInService = createMockService();
     const app = buildTestApp({ checkInService });
     const t1 = signed('cvn-2026-0001');
@@ -132,6 +132,7 @@ describe('/api/v1/staff check-in & attendees routes', () => {
       bookingCode: 'CVN-2026-0001',
       showtimeId: null,
       signature: t1.signature,
+      method: 'qr',
       staffUserId: STAFF_A,
       scopedCinemaId: CINEMA_A,
     });
@@ -145,7 +146,22 @@ describe('/api/v1/staff check-in & attendees routes', () => {
       bookingCode: 'CVN-2026-0002',
       showtimeId: SHOWTIME_ID,
       signature: t2.signature,
+      method: 'qr',
       staffUserId: MANAGER_A,
+      scopedCinemaId: CINEMA_A,
+    });
+
+    await request(app)
+      .post('/api/v1/staff/check-in')
+      .set(bearer('staffB'))
+      .send({ bookingCode: 'cvn-2026-0009' })
+      .expect(200);
+    expect(checkInService.checkIn).toHaveBeenLastCalledWith({
+      bookingCode: 'CVN-2026-0009',
+      showtimeId: null,
+      signature: null,
+      method: 'manual',
+      staffUserId: STAFF_B,
       scopedCinemaId: CINEMA_A,
     });
 
@@ -158,12 +174,13 @@ describe('/api/v1/staff check-in & attendees routes', () => {
       bookingCode: 'CVN-2026-0003',
       showtimeId: null,
       signature: t3.signature,
+      method: 'qr',
       staffUserId: ADMIN_ID,
       scopedCinemaId: undefined,
     });
   });
 
-  it('trả 422 khi gửi bookingCode trần thiếu chữ ký hoặc payload QR sai định dạng', async () => {
+  it('trả 422 khi body rỗng, qrPayload thiếu chữ ký hoặc payload QR sai định dạng', async () => {
     const checkInService = createMockService();
     const app = buildTestApp({ checkInService });
 
@@ -171,12 +188,12 @@ describe('/api/v1/staff check-in & attendees routes', () => {
     await request(app)
       .post('/api/v1/staff/check-in')
       .set(bearer('staffA'))
-      .send({ bookingCode: 'CVN-2026-0001' })
+      .send({ qrPayload: '{"bookingCode":"CVN-2026-0001"}' })
       .expect(422);
     await request(app)
       .post('/api/v1/staff/check-in')
       .set(bearer('staffA'))
-      .send({ qrPayload: '{"bookingCode":"CVN-2026-0001"}' })
+      .send({ qrPayload: 'CVN-2026-0001' })
       .expect(422);
     await request(app)
       .post('/api/v1/staff/check-in')
