@@ -113,10 +113,28 @@ export function createPaymentWebhookService({
           .first('id', 'booking_code', 'showtime_id', 'status', 'total_amount_vnd', 'customer_email', 'customer_name');
 
         if (!booking) {
-          getLogger(logger)?.warn(
-            { eventId: payload.eventId, bookingCode: payload.bookingCode, eventType: payload.eventType },
-            'Nhận webhook hợp lệ nhưng không tìm thấy đơn đặt vé tương ứng',
-          );
+          if (payload.eventType === 'payment.succeeded') {
+            getLogger(logger)?.warn(
+              {
+                eventId: payload.eventId,
+                eventType: payload.eventType,
+                bookingCode: payload.bookingCode,
+                transactionId: payload.transactionId,
+                amountVnd: payload.amountVnd,
+              },
+              'Thanh toán thành công nhưng không tìm thấy đơn đặt vé tương ứng, cần hoàn tiền',
+            );
+          } else {
+            getLogger(logger)?.warn(
+              {
+                eventId: payload.eventId,
+                eventType: payload.eventType,
+                bookingCode: payload.bookingCode,
+                transactionId: payload.transactionId,
+              },
+              'Nhận webhook hợp lệ nhưng không tìm thấy đơn đặt vé tương ứng',
+            );
+          }
           return {
             received: true,
             duplicate: false,
@@ -126,53 +144,91 @@ export function createPaymentWebhookService({
         }
 
         let nextStatus = booking.status;
+        let warningLog = null;
 
-        if (payload.eventType === 'payment.succeeded' && booking.status === 'pending_payment') {
-          if (payload.amountVnd !== Number(booking.total_amount_vnd)) {
-            throw new HttpError(
-              422,
-              'WEBHOOK_AMOUNT_MISMATCH',
-              'Số tiền thanh toán trong webhook không khớp tổng tiền đơn đặt vé',
-              [{ field: 'amountVnd', message: 'amountVnd không khớp total_amount_vnd của đơn đặt vé' }],
-            );
+        if (payload.eventType === 'payment.succeeded') {
+          if (booking.status === 'pending_payment') {
+            if (payload.amountVnd !== Number(booking.total_amount_vnd)) {
+              throw new HttpError(
+                422,
+                'WEBHOOK_AMOUNT_MISMATCH',
+                'Số tiền thanh toán trong webhook không khớp tổng tiền đơn đặt vé',
+                [{ field: 'amountVnd', message: 'amountVnd không khớp total_amount_vnd của đơn đặt vé' }],
+              );
+            }
+            await trx('bookings').where({ id: booking.id }).update({ status: 'confirmed' });
+            const bookedSeatIds = await trx('booking_seats')
+              .where({ booking_id: booking.id, is_active: true })
+              .pluck('seat_id');
+            if (bookedSeatIds.length > 0) {
+              await trx('seat_holds')
+                .where({ showtime_id: booking.showtime_id })
+                .whereIn('seat_id', bookedSeatIds)
+                .del();
+            }
+            nextStatus = 'confirmed';
+            confirmedBooking = {
+              id: booking.id,
+              bookingCode: booking.booking_code,
+              showtimeId: booking.showtime_id,
+              totalAmountVnd: booking.total_amount_vnd,
+              customerEmail: booking.customer_email,
+              customerName: booking.customer_name,
+              eventId: payload.eventId,
+            };
+          } else if (booking.status !== 'confirmed') {
+            warningLog = {
+              meta: {
+                eventId: payload.eventId,
+                eventType: payload.eventType,
+                bookingCode: payload.bookingCode,
+                transactionId: payload.transactionId,
+                amountVnd: payload.amountVnd,
+                previousStatus: booking.status,
+                nextStatus,
+              },
+              message: 'Thanh toán thành công nhưng đơn không ở trạng thái chờ thanh toán, cần hoàn tiền',
+            };
           }
-          await trx('bookings').where({ id: booking.id }).update({ status: 'confirmed' });
-          const bookedSeatIds = await trx('booking_seats')
-            .where({ booking_id: booking.id, is_active: true })
-            .pluck('seat_id');
-          if (bookedSeatIds.length > 0) {
-            await trx('seat_holds').where({ showtime_id: booking.showtime_id }).whereIn('seat_id', bookedSeatIds).del();
-          }
-          nextStatus = 'confirmed';
-          confirmedBooking = {
-            id: booking.id,
-            bookingCode: booking.booking_code,
-            showtimeId: booking.showtime_id,
-            totalAmountVnd: booking.total_amount_vnd,
-            customerEmail: booking.customer_email,
-            customerName: booking.customer_name,
-            eventId: payload.eventId,
-          };
         } else if (payload.eventType === 'payment.failed' && booking.status === 'pending_payment') {
           await trx('bookings').where({ id: booking.id }).update({ status: 'expired' });
           await trx('booking_seats').where({ booking_id: booking.id, is_active: true }).update({ is_active: false });
           nextStatus = 'expired';
-        } else if (payload.eventType === 'payment.refunded' && booking.status !== 'cancelled') {
-          await trx('bookings').where({ id: booking.id }).update({ status: 'cancelled' });
-          await trx('booking_seats').where({ booking_id: booking.id, is_active: true }).update({ is_active: false });
-          nextStatus = 'cancelled';
+        } else if (payload.eventType === 'payment.refunded') {
+          if (booking.status === 'confirmed') {
+            await trx('bookings').where({ id: booking.id }).update({ status: 'cancelled' });
+            await trx('booking_seats').where({ booking_id: booking.id, is_active: true }).update({ is_active: false });
+            nextStatus = 'cancelled';
+          } else {
+            warningLog = {
+              meta: {
+                eventId: payload.eventId,
+                eventType: payload.eventType,
+                bookingCode: payload.bookingCode,
+                transactionId: payload.transactionId,
+                previousStatus: booking.status,
+                nextStatus,
+              },
+              message: 'Nhận webhook hoàn tiền nhưng đơn không ở trạng thái đã xác nhận',
+            };
+          }
         }
 
-        getLogger(logger)?.info(
-          {
-            eventId: payload.eventId,
-            eventType: payload.eventType,
-            bookingCode: payload.bookingCode,
-            previousStatus: booking.status,
-            nextStatus,
-          },
-          'Đã xử lý webhook thanh toán thành công',
-        );
+        if (warningLog) {
+          getLogger(logger)?.warn(warningLog.meta, warningLog.message);
+        } else {
+          getLogger(logger)?.info(
+            {
+              eventId: payload.eventId,
+              eventType: payload.eventType,
+              bookingCode: payload.bookingCode,
+              transactionId: payload.transactionId,
+              previousStatus: booking.status,
+              nextStatus,
+            },
+            'Đã xử lý webhook thanh toán thành công',
+          );
+        }
 
         return {
           received: true,

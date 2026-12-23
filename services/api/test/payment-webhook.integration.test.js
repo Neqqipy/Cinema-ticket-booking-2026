@@ -240,4 +240,45 @@ describe.skipIf(!DB_URL)('Payment Webhook HMAC & Replay Protection (PostgreSQL 1
     const processed = await db('processed_webhook_events').where({ event_id: payload.eventId }).first();
     expect(processed).toBeUndefined();
   });
+
+  it('payment.succeeded tới lúc đơn đã expired giữ nguyên trạng thái expired, trả 200 và không gọi callback xác nhận', async () => {
+    const [booking] = await db('bookings')
+      .insert({
+        booking_code: 'CVN-2026-3004',
+        showtime_id: showtime.id,
+        customer_name: 'Khách Thanh Toán Muộn',
+        customer_email: 'late-pg@example.com',
+        total_amount_vnd: 95000,
+        status: 'expired',
+      })
+      .returning(['id']);
+
+    const payload = {
+      eventId: 'evt_pay_pg_004',
+      eventType: 'payment.succeeded',
+      transactionId: '66666666-6666-4666-8666-666666666604',
+      bookingCode: 'CVN-2026-3004',
+      amountVnd: 95000,
+      providerRef: 'MOCK-PG3004',
+      occurredAt: new Date().toISOString(),
+    };
+    const { rawJson, ts, sig } = signRequest(payload);
+
+    const res = await request(app)
+      .post('/api/v1/webhooks/payment')
+      .set('content-type', 'application/json')
+      .set(WEBHOOK_HEADERS.EVENT_ID, payload.eventId)
+      .set(WEBHOOK_HEADERS.TIMESTAMP, ts)
+      .set(WEBHOOK_HEADERS.SIGNATURE, sig)
+      .send(rawJson);
+
+    expect(res.status).toBe(200);
+    expect(res.body.data).toMatchObject({ received: true, duplicate: false, bookingStatus: 'expired' });
+    expect(onBookingConfirmed).not.toHaveBeenCalled();
+
+    const unchanged = await db('bookings').where({ id: booking.id }).first('status');
+    expect(unchanged.status).toBe('expired');
+    const processed = await db('processed_webhook_events').where({ event_id: payload.eventId }).first();
+    expect(processed?.event_id).toBe(payload.eventId);
+  });
 });

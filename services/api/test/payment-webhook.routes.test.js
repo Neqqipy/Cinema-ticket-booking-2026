@@ -1,5 +1,6 @@
 import request from 'supertest';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { createLogger } from '@cinema/observability';
 import { ErrorResponseSchema, PaymentWebhookAckResponseSchema } from '@cinema/shared-schemas';
 import { WEBHOOK_HEADERS, signWebhookPayload } from '@cinema/shared-schemas/webhook';
 import { createApp } from '../src/app.js';
@@ -19,8 +20,9 @@ const SAMPLE_PAYLOAD = {
   occurredAt: '2026-12-23T10:00:00.000Z',
 };
 
-function createFakeWebhookDb() {
+function createFakeWebhookDb(booking = null) {
   const seenEvents = new Set();
+  const updateSpy = vi.fn(async () => 1);
   const trx = (table) => {
     if (table === 'processed_webhook_events') {
       return {
@@ -47,7 +49,8 @@ function createFakeWebhookDb() {
       return {
         where() {
           return {
-            forUpdate: () => ({ first: async () => null }),
+            forUpdate: () => ({ first: async () => booking }),
+            update: updateSpy,
           };
         },
       };
@@ -57,7 +60,22 @@ function createFakeWebhookDb() {
 
   return {
     transaction: async (fn) => fn(trx),
+    updateSpy,
   };
+}
+
+function createLogCapture() {
+  const entries = [];
+  const logger = createLogger({
+    service: 'api-webhook-test',
+    level: 'info',
+    destination: {
+      write(chunk) {
+        entries.push(JSON.parse(chunk));
+      },
+    },
+  });
+  return { logger, entries };
 }
 
 describe('POST /api/v1/webhooks/payment routes & HMAC verification (Task #30)', () => {
@@ -189,5 +207,125 @@ describe('POST /api/v1/webhooks/payment routes & HMAC verification (Task #30)', 
 
     expect(res.status).toBe(422);
     expect(ErrorResponseSchema.parse(res.body).error.code).toBe('WEBHOOK_EVENT_ID_MISMATCH');
+  });
+
+  it('ghi log cảnh báo cần hoàn tiền kèm transactionId và vẫn trả 200 khi payment.succeeded tới lúc đơn đã expired', async () => {
+    const expiredBooking = {
+      id: 'booking-expired-01',
+      booking_code: SAMPLE_PAYLOAD.bookingCode,
+      showtime_id: 'showtime-01',
+      status: 'expired',
+      total_amount_vnd: SAMPLE_PAYLOAD.amountVnd,
+      customer_email: 'late@example.com',
+      customer_name: 'Khách Trễ',
+    };
+    const db = createFakeWebhookDb(expiredBooking);
+    const { logger, entries } = createLogCapture();
+    const onBookingConfirmed = vi.fn();
+    const paymentWebhookService = createPaymentWebhookService({
+      db,
+      secret: SECRET,
+      toleranceSeconds: 300,
+      now: () => FIXED_NOW,
+      onBookingConfirmed,
+      logger,
+    });
+    const app = createApp({ paymentWebhookService, logger });
+
+    const rawJson = JSON.stringify(SAMPLE_PAYLOAD);
+    const sig = signWebhookPayload({
+      secret: SECRET,
+      timestamp: FIXED_TS,
+      rawBody: Buffer.from(rawJson, 'utf8'),
+    });
+
+    const res = await request(app)
+      .post('/api/v1/webhooks/payment')
+      .set('content-type', 'application/json')
+      .set(WEBHOOK_HEADERS.EVENT_ID, SAMPLE_PAYLOAD.eventId)
+      .set(WEBHOOK_HEADERS.TIMESTAMP, String(FIXED_TS))
+      .set(WEBHOOK_HEADERS.SIGNATURE, sig)
+      .send(rawJson);
+
+    expect(res.status).toBe(200);
+    expect(PaymentWebhookAckResponseSchema.parse(res.body).data).toMatchObject({
+      received: true,
+      duplicate: false,
+      bookingStatus: 'expired',
+    });
+    expect(db.updateSpy).not.toHaveBeenCalled();
+    expect(onBookingConfirmed).not.toHaveBeenCalled();
+    expect(entries).toContainEqual(
+      expect.objectContaining({
+        level: 'warn',
+        eventId: SAMPLE_PAYLOAD.eventId,
+        transactionId: SAMPLE_PAYLOAD.transactionId,
+        bookingCode: SAMPLE_PAYLOAD.bookingCode,
+        previousStatus: 'expired',
+        nextStatus: 'expired',
+        msg: expect.stringContaining('cần hoàn tiền'),
+      }),
+    );
+    expect(entries.some((entry) => entry.msg === 'Đã xử lý webhook thanh toán thành công')).toBe(false);
+  });
+
+  it('không đổi trạng thái và ghi log cảnh báo khi payment.refunded tới lúc đơn không ở trạng thái confirmed', async () => {
+    const expiredBooking = {
+      id: 'booking-expired-02',
+      booking_code: SAMPLE_PAYLOAD.bookingCode,
+      showtime_id: 'showtime-01',
+      status: 'expired',
+      total_amount_vnd: SAMPLE_PAYLOAD.amountVnd,
+      customer_email: 'refund@example.com',
+      customer_name: 'Khách Hoàn Tiền',
+    };
+    const db = createFakeWebhookDb(expiredBooking);
+    const { logger, entries } = createLogCapture();
+    const paymentWebhookService = createPaymentWebhookService({
+      db,
+      secret: SECRET,
+      toleranceSeconds: 300,
+      now: () => FIXED_NOW,
+      logger,
+    });
+    const app = createApp({ paymentWebhookService, logger });
+
+    const refundPayload = {
+      ...SAMPLE_PAYLOAD,
+      eventId: 'evt_pay_refund_expired_001',
+      eventType: 'payment.refunded',
+    };
+    const rawJson = JSON.stringify(refundPayload);
+    const sig = signWebhookPayload({
+      secret: SECRET,
+      timestamp: FIXED_TS,
+      rawBody: Buffer.from(rawJson, 'utf8'),
+    });
+
+    const res = await request(app)
+      .post('/api/v1/webhooks/payment')
+      .set('content-type', 'application/json')
+      .set(WEBHOOK_HEADERS.EVENT_ID, refundPayload.eventId)
+      .set(WEBHOOK_HEADERS.TIMESTAMP, String(FIXED_TS))
+      .set(WEBHOOK_HEADERS.SIGNATURE, sig)
+      .send(rawJson);
+
+    expect(res.status).toBe(200);
+    expect(PaymentWebhookAckResponseSchema.parse(res.body).data).toMatchObject({
+      received: true,
+      duplicate: false,
+      bookingStatus: 'expired',
+    });
+    expect(db.updateSpy).not.toHaveBeenCalled();
+    expect(entries).toContainEqual(
+      expect.objectContaining({
+        level: 'warn',
+        eventId: refundPayload.eventId,
+        transactionId: refundPayload.transactionId,
+        previousStatus: 'expired',
+        nextStatus: 'expired',
+        msg: expect.stringContaining('không ở trạng thái đã xác nhận'),
+      }),
+    );
   });
 });
