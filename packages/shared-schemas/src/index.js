@@ -36,18 +36,26 @@ export {
   UuidParamSchema,
 } from './common.js';
 export {
+  SHOWTIME_BOOKING_SORT_FIELDS,
+  SHOWTIME_BOOKING_STATUSES,
   SHOWTIME_FORMATS,
   SHOWTIME_SORT_DIRECTIONS,
   SHOWTIME_SORT_FIELDS,
   SHOWTIME_STATUSES,
+  ShowtimeBookingDtoSchema,
+  ShowtimeBookingListResponseSchema,
   ShowtimeDetailResponseSchema,
   ShowtimeDtoSchema,
   ShowtimeListResponseSchema,
   createShowtimeBodySchema,
+  listBookingsForShowtimeQuerySchema,
+  listShowtimeBookingsQuerySchema,
   listShowtimesQuerySchema,
+  showtimeBookingStatusSchema,
   showtimeFormatSchema,
   showtimeIdParamsSchema,
   showtimeStatusSchema,
+  transitionShowtimeStatusBodySchema,
   updateShowtimeBodySchema,
 } from './showtimes.js';
 export {
@@ -151,3 +159,20 @@ export {
   expandCoupleSeatSelection,
   validateSeatSelection,
 } from './seat-rules.js';
+export {
+  DEFAULT_SEAT_HOLD_TTL_SECONDS,
+  HOLD_TOKEN_MAX_LENGTH,
+  HOLD_TOKEN_MIN_LENGTH,
+  HOLD_TOKEN_REGEX,
+  SEAT_AVAILABILITY_STATUSES,
+  SeatHoldDtoSchema,
+  SeatHoldResponseSchema,
+  ShowtimeSeatItemSchema,
+  ShowtimeSeatsResponseSchema,
+  ShowtimeSeatsSummarySchema,
+  createSeatHoldBodySchema,
+  holdTokenSchema,
+  releaseSeatHoldParamsSchema,
+  releaseSeatHoldQuerySchema,
+  showtimeSeatsQuerySchema,
+} from './seat-holds.js';

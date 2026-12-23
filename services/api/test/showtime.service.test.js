@@ -449,4 +449,156 @@ describe('createShowtimeService (unit nghiệp vụ, thứ tự khóa & retry st
       code: 'SHOWTIME_IN_USE',
     });
   });
+
+  it('transitionStatus giữ đúng thứ tự khóa auditoriums -> showtimes, giải phóng seat_holds và retry stale-read', async () => {
+    const lockOrder = [];
+    const seatHoldsChain = createChain({ delResult: 2 });
+    const baseRow = {
+      id: SHOWTIME_ID,
+      movie_id: MOVIE_ID,
+      auditorium_id: AUDITORIUM_A,
+      cinema_id: CINEMA_A,
+      starts_at: new Date('2026-12-22T12:00:00.000Z'),
+      ends_at: new Date('2026-12-22T14:05:00.000Z'),
+      format: '2D',
+      status: 'on_sale',
+      created_at: new Date('2026-12-20T10:00:00.000Z'),
+      updated_at: new Date('2026-12-20T10:00:00.000Z'),
+    };
+    const { db } = createTransactionalMockDb([
+      {
+        showtimes: [
+          createChain({ firstResult: { id: SHOWTIME_ID, auditorium_id: AUDITORIUM_A } }),
+          createChain({ firstResult: baseRow, onForUpdate: () => lockOrder.push('showtimes') }),
+          createChain({ updateResult: [{ ...baseRow, status: 'started' }] }),
+        ],
+        auditoriums: [
+          createChain({
+            selectResult: [{ id: AUDITORIUM_A, cinema_id: CINEMA_A, format: '2D', is_active: true }],
+            onForUpdate: () => lockOrder.push('auditoriums'),
+          }),
+        ],
+        seat_holds: [seatHoldsChain],
+      },
+    ]);
+
+    const updated = await createShowtimeService({ db }).transitionStatus(SHOWTIME_ID, { status: 'started' });
+    expect(updated.status).toBe('started');
+    expect(lockOrder).toEqual(['auditoriums', 'showtimes']);
+    expect(seatHoldsChain.del).toHaveBeenCalledTimes(1);
+
+    const makeStaleTransition = () => ({
+      showtimes: [
+        createChain({ firstResult: { id: SHOWTIME_ID, auditorium_id: AUDITORIUM_A } }),
+        createChain({ firstResult: { ...baseRow, auditorium_id: AUDITORIUM_B } }),
+      ],
+      auditoriums: [
+        createChain({
+          selectResult: [{ id: AUDITORIUM_A, cinema_id: CINEMA_A, format: '2D', is_active: true }],
+        }),
+      ],
+    });
+    const staleDb = createTransactionalMockDb([makeStaleTransition(), makeStaleTransition(), makeStaleTransition()]);
+    await expect(
+      createShowtimeService({ db: staleDb.db }).transitionStatus(SHOWTIME_ID, { status: 'started' }),
+    ).rejects.toMatchObject({ status: 409, code: 'CONCURRENT_MODIFICATION' });
+    expect(staleDb.db.transaction).toHaveBeenCalledTimes(MAX_CONCURRENT_RETRIES);
+  });
+
+  it('assertBookable chỉ chấp nhận on_sale, trả 404 khi thiếu suất và 422 khi không mở bán', async () => {
+    const onSaleRow = {
+      id: SHOWTIME_ID,
+      movie_id: MOVIE_ID,
+      auditorium_id: AUDITORIUM_A,
+      cinema_id: CINEMA_A,
+      starts_at: new Date('2026-12-22T12:00:00.000Z'),
+      ends_at: new Date('2026-12-22T14:05:00.000Z'),
+      format: '2D',
+      status: 'on_sale',
+      created_at: new Date('2026-12-20T10:00:00.000Z'),
+      updated_at: new Date('2026-12-20T10:00:00.000Z'),
+    };
+    const { db } = createMockDb({
+      showtimes: [
+        createChain({ firstResult: onSaleRow }),
+        createChain({ firstResult: { ...onSaleRow, status: 'started' } }),
+        createChain({ firstResult: undefined }),
+      ],
+    });
+    const service = createShowtimeService({ db });
+
+    expect((await service.assertBookable(SHOWTIME_ID)).status).toBe('on_sale');
+    await expect(service.assertBookable(SHOWTIME_ID)).rejects.toMatchObject({
+      status: 422,
+      code: 'SHOWTIME_NOT_ON_SALE',
+    });
+    await expect(service.assertBookable(SHOWTIME_ID)).rejects.toMatchObject({
+      status: 404,
+      code: 'SHOWTIME_NOT_FOUND',
+    });
+  });
+
+  it('listBookings trả rỗng ngay lập tức khi scopedCinemaId khác cinemaId và listBookingsByShowtime trả 404 khi không thuộc cụm rạp', async () => {
+    const { db } = createMockDb({
+      showtimes: [createChain({ firstResult: undefined })],
+    });
+    const service = createShowtimeService({ db });
+
+    const empty = await service.listBookings(
+      { page: 1, pageSize: 20, sortBy: 'createdAt', sortDir: 'desc', cinemaId: CINEMA_B },
+      { scopedCinemaId: CINEMA_A },
+    );
+    expect(empty).toEqual({ data: [], meta: { page: 1, pageSize: 20, total: 0, totalPages: 0 } });
+    expect(db).not.toHaveBeenCalled();
+
+    await expect(
+      service.listBookingsByShowtime(
+        SHOWTIME_ID,
+        { page: 1, pageSize: 20, sortBy: 'createdAt', sortDir: 'desc' },
+        { scopedCinemaId: CINEMA_A },
+      ),
+    ).rejects.toMatchObject({ status: 404, code: 'SHOWTIME_NOT_FOUND' });
+  });
+
+  it('listBookings trả rỗng sớm trước query booking_seats khi rows rỗng và chặn prototype key trong sortBy', async () => {
+    const createBookingChain = ({ firstResult, selectResult } = {}) => {
+      const chain = {
+        join: vi.fn(() => chain),
+        where: vi.fn(() => chain),
+        whereRaw: vi.fn(() => chain),
+        count: vi.fn(() => chain),
+        select: vi.fn(() => chain),
+        orderBy: vi.fn(() => chain),
+        limit: vi.fn(() => chain),
+        first: vi.fn(async () => firstResult),
+        offset: vi.fn(async () => selectResult ?? []),
+      };
+      return chain;
+    };
+
+    const countChain = createBookingChain({ firstResult: { total: '1' } });
+    const rowsChain = createBookingChain({ selectResult: [] });
+    const bookingQueue = [countChain, rowsChain];
+    const db = vi.fn((tableName) => {
+      if (tableName === 'bookings as b') {
+        return bookingQueue.shift() ?? createBookingChain();
+      }
+      throw new Error(`Không được truy vấn bảng thừa: ${tableName}`);
+    });
+
+    const result = await createShowtimeService({ db }).listBookings({
+      page: 2,
+      pageSize: 20,
+      sortBy: 'toString',
+      sortDir: 'desc',
+    });
+
+    expect(result).toEqual({
+      data: [],
+      meta: { page: 2, pageSize: 20, total: 1, totalPages: 1 },
+    });
+    expect(rowsChain.orderBy).toHaveBeenNthCalledWith(1, 'b.created_at', 'desc');
+    expect(db).toHaveBeenCalledTimes(2);
+    expect(db).not.toHaveBeenCalledWith('booking_seats as bs');
+  });
 });
