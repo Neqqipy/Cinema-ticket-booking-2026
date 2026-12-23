@@ -35,8 +35,26 @@ function defaultProviderRef() {
  * @param {import('pino').Logger} [deps.logger]
  * @param {() => Date} [deps.now] Đồng hồ (thay thế trong test)
  * @param {() => string} [deps.generateProviderRef] Sinh mã tham chiếu giả lập
+ * @param {{ dispatch: (args: { transaction: object, eventType: string }) => Promise<object> }} [deps.webhookDispatcher]
  */
-export function createPaymentService({ db, logger, now = () => new Date(), generateProviderRef = defaultProviderRef }) {
+export function createPaymentService({
+  db,
+  logger,
+  now = () => new Date(),
+  generateProviderRef = defaultProviderRef,
+  webhookDispatcher,
+}) {
+  async function notifyWebhookSafely(transactionDto, eventType) {
+    if (!webhookDispatcher) return;
+    try {
+      await webhookDispatcher.dispatch({ transaction: transactionDto, eventType });
+    } catch (err) {
+      getLogger(logger)?.error(
+        { transactionId: transactionDto.id, eventType, err: err?.message },
+        'Không thể ghi nhận hoặc gửi webhook thanh toán',
+      );
+    }
+  }
   return {
     /** Tạo phiên thanh toán giả lập ở trạng thái `pending`. */
     async createSession({ bookingCode, amountVnd }) {
@@ -130,7 +148,10 @@ export function createPaymentService({ db, logger, now = () => new Date(), gener
           { transactionId: updated.id, bookingCode: updated.booking_code, status: updated.status },
           'Đã xác nhận phiên thanh toán',
         );
-        return toPaymentDto(updated);
+        const dto = toPaymentDto(updated);
+        const eventType = outcome === 'succeeded' ? 'payment.succeeded' : 'payment.failed';
+        await notifyWebhookSafely(dto, eventType);
+        return dto;
       } catch (err) {
         if (err instanceof HttpError) throw err;
         if (err?.code === PG_UNIQUE_VIOLATION) {
@@ -173,7 +194,9 @@ export function createPaymentService({ db, logger, now = () => new Date(), gener
         { transactionId: updated.id, bookingCode: updated.booking_code, reason: reason ?? null },
         'Đã hoàn tiền giao dịch thanh toán',
       );
-      return toPaymentDto(updated);
+      const dto = toPaymentDto(updated);
+      await notifyWebhookSafely(dto, 'payment.refunded');
+      return dto;
     },
   };
 }

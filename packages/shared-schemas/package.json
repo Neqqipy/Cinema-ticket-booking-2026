@@ -19,7 +19,8 @@
     "./catalog": "./src/catalog.js",
     "./seat-rules": "./src/seat-rules.js",
     "./seat-holds": "./src/seat-holds.js",
-    "./analytics": "./src/analytics.js"
+    "./analytics": "./src/analytics.js",
+    "./webhook": "./src/webhook.js"
   },
   "scripts": {
     "test": "vitest run"

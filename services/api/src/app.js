@@ -12,6 +12,7 @@ import { createCinemasRouter } from './modules/cinemas/cinemas.routes.js';
 import { createConcessionsRouter, createPricingRulesRouter } from './modules/pricing/pricing.routes.js';
 import { createHoldsRouter, createShowtimeSeatsRouter } from './modules/seat-holds/seat-holds.routes.js';
 import { createShowtimesRouter } from './modules/showtimes/showtimes.routes.js';
+import { createPaymentWebhookRouter } from './modules/webhooks/payment-webhook.routes.js';
 import { generateOpenApiDocument } from './openapi/document.js';
 
 /**
@@ -66,6 +67,7 @@ export function createApp({
   analyticsService,
   analyticsGuard,
   trustProxy = false,
+  paymentWebhookService,
 } = {}) {
   const app = express();
   const openApiDocument = generateOpenApiDocument();
@@ -73,7 +75,16 @@ export function createApp({
   app.disable('x-powered-by');
   app.set('trust proxy', trustProxy);
   app.use(requestLogger({ logger }));
-  app.use(express.json({ limit: '100kb' }));
+  app.use(
+    express.json({
+      limit: '100kb',
+      verify: (req, _res, buf) => {
+        if (req.originalUrl.startsWith('/api/v1/webhooks')) {
+          req.rawBody = buf;
+        }
+      },
+    }),
+  );
 
   app.get('/health', (_req, res) => {
     res.json({ status: 'ok', service: SERVICE_NAME });
@@ -129,6 +140,9 @@ export function createApp({
   }
   if (analyticsService) {
     app.use('/api/v1/analytics', createAnalyticsRouter({ analyticsService, guard: analyticsGuard }));
+  }
+  if (paymentWebhookService) {
+    app.use('/api/v1/webhooks', createPaymentWebhookRouter({ paymentWebhookService }));
   }
 
   app.use(notFoundHandler);

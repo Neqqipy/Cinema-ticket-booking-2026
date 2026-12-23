@@ -77,6 +77,10 @@ export function generateOpenApiDocument() {
         name: 'Analytics',
         description: 'Thống kê doanh thu, số vé bán và tỉ lệ lấp đầy ghế theo phim, cụm rạp và thời gian',
       },
+      {
+        name: 'Webhooks',
+        description: 'Tiếp nhận webhook liên dịch vụ ký HMAC-SHA256 chống phát lại',
+      },
     ],
   });
 }
