@@ -6,6 +6,7 @@ import { SERVICE_NAME, loadEnv } from './config/env.js';
 import { createDb } from './db/knex.js';
 import { createAccessGuards } from './http/rbac.js';
 import { createAdminUsersService } from './modules/admin-users/admin-users.service.js';
+import { createAnalyticsService } from './modules/analytics/analytics.service.js';
 import { createAuditoriumsService } from './modules/auditoriums/auditoriums.service.js';
 import { createAuthService } from './modules/auth/auth.service.js';
 import { createAccessTokenService } from './modules/auth/tokens.js';
@@ -17,6 +18,7 @@ import { createConcessionsService } from './modules/pricing/concessions.service.
 import { createPricingRulesService } from './modules/pricing/pricing-rules.service.js';
 import { createSeatHoldsService } from './modules/seat-holds/seat-holds.service.js';
 import { createShowtimeService } from './modules/showtimes/showtime.service.js';
+import { createPaymentWebhookService } from './modules/webhooks/payment-webhook.service.js';
 
 let env;
 try {
@@ -66,8 +68,15 @@ const checkInService = createCheckInService({
   db,
   qrHmacSecret: env.QR_TICKET_HMAC_SECRET,
 });
-// RBAC (#25): Admin toàn chuỗi; Manager thao tác suất chiếu trong cụm rạp; Staff/Manager soát vé theo cụm rạp.
-const { requireAdmin, showtimeWriteGuard, staffCheckInGuard } = createAccessGuards(accessTokens);
+const analyticsService = createAnalyticsService({ db });
+const paymentWebhookService = createPaymentWebhookService({
+  db,
+  secret: env.PAYMENT_WEBHOOK_HMAC_SECRET,
+  toleranceSeconds: env.WEBHOOK_TOLERANCE_SECONDS,
+  logger,
+});
+// RBAC (#25): Admin toàn chuỗi; Manager giới hạn theo cụm rạp; Staff/Manager soát vé theo cụm rạp.
+const { requireAdmin, showtimeWriteGuard, staffCheckInGuard, analyticsGuard } = createAccessGuards(accessTokens);
 
 const server = createApp({
   logger,
@@ -91,7 +100,10 @@ const server = createApp({
   staffCheckInGuard,
   checkInRateLimitMax: env.CHECK_IN_RATE_LIMIT_MAX,
   checkInRateLimitWindowMs: env.CHECK_IN_RATE_LIMIT_WINDOW_MS,
+  analyticsService,
+  analyticsGuard,
   trustProxy: env.TRUST_PROXY,
+  paymentWebhookService,
 }).listen(env.API_PORT, (err) => {
   if (err) throw err;
   logger.info({ port: env.API_PORT, nodeEnv: env.NODE_ENV }, `đang chạy tại http://localhost:${env.API_PORT}`);

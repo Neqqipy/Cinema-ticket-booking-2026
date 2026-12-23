@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { loadEnv } from '../src/config/env.js';
 
 const exampleEnv = parseDotenv(readFileSync(new URL('../../../.env.example', import.meta.url), 'utf8'));
-const REQUIRED = ['PAYMENT_PORT', 'PAYMENT_DATABASE_URL'];
+const REQUIRED = ['PAYMENT_PORT', 'PAYMENT_DATABASE_URL', 'PAYMENT_WEBHOOK_HMAC_SECRET', 'CORE_WEBHOOK_URL'];
 
 describe('loadEnv (payment)', () => {
   it('chấp nhận toàn bộ giá trị mẫu trong .env.example', () => {
@@ -26,7 +26,10 @@ describe('loadEnv (payment)', () => {
     }
   });
 
-  it('ép kiểu cổng sang số', () => {
-    expect(loadEnv(exampleEnv).PAYMENT_PORT).toBeTypeOf('number');
+  it('ép kiểu cổng và cấu hình webhook timeout sang số, từ chối secret < 32 byte', () => {
+    const parsed = loadEnv(exampleEnv);
+    expect(parsed.PAYMENT_PORT).toBeTypeOf('number');
+    expect(parsed.WEBHOOK_TIMEOUT_MS).toBe(5000);
+    expect(() => loadEnv({ ...exampleEnv, PAYMENT_WEBHOOK_HMAC_SECRET: 'x'.repeat(31) })).toThrow(/tối thiểu 32 byte/);
   });
 });

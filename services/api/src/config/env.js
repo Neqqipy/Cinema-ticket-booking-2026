@@ -110,6 +110,20 @@ export const envSchema = z.object({
     .enum(['true', 'false'], { error: 'Chỉ nhận true hoặc false' })
     .default('true')
     .transform((value) => value === 'true'),
+  /** Khóa bí mật xác thực chữ ký HMAC-SHA256 cho webhook thanh toán (tối thiểu 32 byte) */
+  PAYMENT_WEBHOOK_HMAC_SECRET: envFields
+    .string()
+    .refine(
+      (value) => Buffer.byteLength(value, 'utf8') >= 32,
+      'PAYMENT_WEBHOOK_HMAC_SECRET phải dài tối thiểu 32 byte',
+    ),
+  /** Cửa sổ thời gian chống phát lại webhook (giây, 30-1800); mặc định 300 (5 phút) */
+  WEBHOOK_TOLERANCE_SECONDS: z.coerce
+    .number({ error: 'Phải là số nguyên' })
+    .int('Phải là số nguyên')
+    .min(30, 'WEBHOOK_TOLERANCE_SECONDS phải từ 30 đến 1800')
+    .max(1800, 'WEBHOOK_TOLERANCE_SECONDS phải từ 30 đến 1800')
+    .default(300),
 });
 
 /** Đọc và kiểm chứng env; ném `EnvValidationError` liệt kê mọi biến thiếu/sai. */

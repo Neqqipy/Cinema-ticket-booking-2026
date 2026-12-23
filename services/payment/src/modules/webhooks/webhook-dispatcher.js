@@ -1,0 +1,148 @@
+import { randomUUID } from 'node:crypto';
+import { getLogger } from '@cinema/observability';
+import { WEBHOOK_HEADERS, signWebhookPayload } from '@cinema/shared-schemas/webhook';
+
+function sleep(ms) {
+  if (ms <= 0) return Promise.resolve();
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function defaultEventId() {
+  return `evt_pay_${randomUUID()}`;
+}
+
+/**
+ * Bộ gửi Webhook thanh toán ký HMAC-SHA256 từ `services/payment` sang `services/api`:
+ * - Lưu nhật ký giao hàng vào bảng `webhook_deliveries` (`cinema_payment`).
+ * - Ký raw UTF-8 JSON bytes với `x-webhook-event-id`, `x-webhook-timestamp`, `x-webhook-signature`.
+ * - Tự động retry ngắn khi gặp lỗi mạng hoặc HTTP 5xx (tối đa `maxAttempts` lần).
+ *
+ * @param {object} deps
+ * @param {import('knex').Knex} deps.db
+ * @param {string} deps.targetUrl
+ * @param {string} deps.secret
+ * @param {number} [deps.timeoutMs=5000]
+ * @param {number} [deps.maxAttempts=3]
+ * @param {number} [deps.retryDelayMs=250]
+ * @param {import('pino').Logger} [deps.logger]
+ * @param {typeof fetch} [deps.fetchImpl=fetch]
+ * @param {() => Date} [deps.now]
+ * @param {() => string} [deps.generateEventId]
+ */
+export function createWebhookDispatcher({
+  db,
+  targetUrl,
+  secret,
+  timeoutMs = 5000,
+  maxAttempts = 3,
+  retryDelayMs = 250,
+  logger,
+  fetchImpl = fetch,
+  now = () => new Date(),
+  generateEventId = defaultEventId,
+}) {
+  return {
+    async dispatch({ transaction, eventType }) {
+      const eventId = generateEventId();
+      const occurredAt = now();
+
+      const payload = {
+        eventId,
+        eventType,
+        transactionId: transaction.id,
+        bookingCode: transaction.bookingCode,
+        amountVnd: transaction.amountVnd,
+        providerRef: transaction.providerRef ?? null,
+        occurredAt: occurredAt.toISOString(),
+      };
+      const rawBody = Buffer.from(JSON.stringify(payload), 'utf8');
+
+      const [delivery] = await db('webhook_deliveries')
+        .insert({
+          event_id: eventId,
+          transaction_id: transaction.id,
+          event_type: eventType,
+          attempts: 0,
+        })
+        .returning(['id', 'event_id']);
+
+      let lastHttpStatus = null;
+      let delivered = false;
+      let attempts = 0;
+
+      for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+        attempts = attempt;
+        const attemptTime = now();
+        const timestamp = String(Math.floor(attemptTime.getTime() / 1000));
+        const signature = signWebhookPayload({ secret, timestamp, rawBody });
+
+        try {
+          const response = await fetchImpl(targetUrl, {
+            method: 'POST',
+            headers: {
+              'content-type': 'application/json',
+              [WEBHOOK_HEADERS.EVENT_ID]: eventId,
+              [WEBHOOK_HEADERS.TIMESTAMP]: timestamp,
+              [WEBHOOK_HEADERS.SIGNATURE]: signature,
+            },
+            body: rawBody,
+            signal: AbortSignal.timeout(timeoutMs),
+          });
+
+          lastHttpStatus = response.status;
+          const isSuccess = response.status >= 200 && response.status < 300;
+
+          await db('webhook_deliveries')
+            .where({ id: delivery.id })
+            .update({
+              attempts: attempt,
+              http_status: response.status,
+              last_attempt_at: attemptTime,
+              ...(isSuccess ? { delivered_at: attemptTime } : {}),
+            });
+
+          if (isSuccess) {
+            delivered = true;
+            getLogger(logger)?.info(
+              { eventId, eventType, transactionId: transaction.id, httpStatus: response.status, attempts: attempt },
+              'Đã gửi webhook thanh toán thành công',
+            );
+            break;
+          }
+
+          // Không retry các lỗi 4xx (client/signature/validation error)
+          if (response.status < 500) {
+            getLogger(logger)?.warn(
+              { eventId, eventType, transactionId: transaction.id, httpStatus: response.status, attempts: attempt },
+              'Core API từ chối webhook thanh toán (4xx)',
+            );
+            break;
+          }
+        } catch (err) {
+          lastHttpStatus = null;
+          await db('webhook_deliveries').where({ id: delivery.id }).update({
+            attempts: attempt,
+            last_attempt_at: attemptTime,
+          });
+          getLogger(logger)?.warn(
+            { eventId, eventType, transactionId: transaction.id, attempts: attempt, err: err?.message },
+            'Lỗi mạng khi gửi webhook thanh toán',
+          );
+        }
+
+        if (attempt < maxAttempts) {
+          await sleep(retryDelayMs * attempt);
+        }
+      }
+
+      return {
+        deliveryId: delivery.id,
+        eventId,
+        eventType,
+        delivered,
+        attempts,
+        httpStatus: lastHttpStatus,
+      };
+    },
+  };
+}

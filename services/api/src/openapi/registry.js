@@ -1,4 +1,5 @@
 import { ErrorResponseSchema, HealthResponseSchema, OpenAPIRegistry } from '@cinema/shared-schemas';
+import { registerAnalyticsOpenApi } from '../modules/analytics/analytics.openapi.js';
 import { registerAuditoriumsOpenApi } from '../modules/auditoriums/auditoriums.openapi.js';
 import { registerCatalogOpenApi } from '../modules/catalog/catalog.openapi.js';
 import { registerCheckInOpenApi } from '../modules/check-in/check-in.openapi.js';
@@ -6,6 +7,7 @@ import { registerCinemasAndAdminUsersOpenApi } from '../modules/cinemas/cinemas.
 import { registerPricingOpenApi } from '../modules/pricing/pricing.openapi.js';
 import { registerSeatHoldsOpenApi } from '../modules/seat-holds/seat-holds.openapi.js';
 import { registerShowtimeOpenApi } from '../modules/showtimes/showtimes.openapi.js';
+import { registerPaymentWebhookOpenApi } from '../modules/webhooks/payment-webhook.openapi.js';
 
 /**
  * Registry OpenAPI 3.1 dùng chung cho toàn bộ route của `services/api`.
@@ -51,6 +53,7 @@ openApiRegistry.registerPath({
   },
 });
 
+registerAnalyticsOpenApi(openApiRegistry);
 registerAuditoriumsOpenApi(openApiRegistry);
 registerCatalogOpenApi(openApiRegistry);
 registerCheckInOpenApi(openApiRegistry);
@@ -58,3 +61,4 @@ registerCinemasAndAdminUsersOpenApi(openApiRegistry);
 registerPricingOpenApi(openApiRegistry);
 registerSeatHoldsOpenApi(openApiRegistry);
 registerShowtimeOpenApi(openApiRegistry);
+registerPaymentWebhookOpenApi(openApiRegistry);
