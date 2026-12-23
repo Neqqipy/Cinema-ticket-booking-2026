@@ -1,5 +1,5 @@
 import { data, redirect } from 'react-router';
-import { createDevSession } from '@/features/auth/dev-sessions';
+import { createDevSession, isDevLoginEnabled } from '@/features/auth/dev-sessions';
 import { isKnownRole } from '@/features/auth/roles';
 import { canRoleAccessPath, getHomePathForRole, sanitizeRedirectPath } from '@/routes/paths';
 
@@ -28,7 +28,7 @@ export function createLoginLoader(authStore) {
  */
 export function createLoginAction(authStore) {
   return async function loginAction({ request }) {
-    if (!import.meta.env.DEV) {
+    if (!isDevLoginEnabled()) {
       throw data('Không tìm thấy trang', { status: 404 });
     }
 

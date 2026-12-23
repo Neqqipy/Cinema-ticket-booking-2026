@@ -27,6 +27,32 @@ describe.skipIf(!DB_URL)('Seat status & TTL holds API (PostgreSQL 17)', () => {
     await db.migrate.rollback(undefined, true);
     await db.migrate.latest();
     await db.seed.run();
+
+    // Đảm bảo luôn có suất chiếu on_sale trong tương lai khi dữ liệu seed cố định đã qua thời điểm chạy test
+    const futureShowtime = await db('showtimes')
+      .where({ status: 'on_sale' })
+      .andWhere('starts_at', '>', new Date())
+      .first('id');
+
+    if (!futureShowtime) {
+      const targetShowtime = await db('showtimes')
+        .where({ status: 'on_sale' })
+        .orderBy('starts_at', 'desc')
+        .first('id', 'starts_at', 'ends_at');
+
+      if (!targetShowtime) {
+        throw new Error('Không tìm thấy suất chiếu on_sale trong dữ liệu seed');
+      }
+
+      const durationMs = new Date(targetShowtime.ends_at).getTime() - new Date(targetShowtime.starts_at).getTime();
+      const startsAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
+      const endsAt = new Date(startsAt.getTime() + durationMs);
+
+      await db('showtimes').where({ id: targetShowtime.id }).update({
+        starts_at: startsAt,
+        ends_at: endsAt,
+      });
+    }
   });
 
   beforeEach(async () => {
