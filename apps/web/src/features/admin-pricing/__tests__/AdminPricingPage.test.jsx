@@ -28,7 +28,7 @@ const COMBO_1 = {
   description: 'Phù hợp 2 người xem phim.',
   priceVnd: 119000,
   imageUrl: '/images/concessions/combo-couple.jpg',
-  isActive: true,
+  isAvailable: true,
 };
 
 function jsonResponse(body, status = 200) {
@@ -83,6 +83,13 @@ describe('AdminPricingPage (#29)', () => {
         const id = url.pathname.split('/').pop();
         rulesDb = rulesDb.map((r) => (r.id === id ? { ...r, ...body } : r));
         return jsonResponse({ data: rulesDb.find((r) => r.id === id) });
+      }
+
+      if (url.pathname.includes('/pricing-rules/') && method === 'DELETE') {
+        return jsonResponse(
+          { error: { code: 'CONFLICT', message: 'Quy tắc giá đang được tham chiếu, không thể xóa.' } },
+          409,
+        );
       }
 
       if (url.pathname.endsWith('/concessions') && method === 'GET') {
@@ -163,5 +170,27 @@ describe('AdminPricingPage (#29)', () => {
 
     expect(await screen.findByText('Đã thêm combo bắp nước mới')).toBeInTheDocument();
     expect(await screen.findByText(/89\.000 ₫/)).toBeInTheDocument();
+
+    const postCall = fetchMock.mock.calls.find(
+      ([u, init]) => String(u).includes('/concessions') && (init?.method ?? 'GET') === 'POST',
+    );
+    expect(JSON.parse(postCall[1].body)).toMatchObject({
+      code: 'COMBO_SOLO',
+      description: '',
+      isAvailable: true,
+    });
+  });
+
+  it('hiển thị lỗi 409 thân thiện khi xóa quy tắc giá đang được tham chiếu', async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    expect(await screen.findByText('2D · VIP · Ngày thường · Tối')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Xóa quy tắc giá 2D · VIP/i }));
+    const confirmDialog = await screen.findByRole('dialog');
+    await user.click(within(confirmDialog).getByRole('button', { name: /Xóa quy tắc giá/i }));
+
+    expect(await screen.findByText('Xóa quy tắc giá thất bại')).toBeInTheDocument();
+    expect(await screen.findByText('Quy tắc giá đang được tham chiếu, không thể xóa.')).toBeInTheDocument();
   });
 });

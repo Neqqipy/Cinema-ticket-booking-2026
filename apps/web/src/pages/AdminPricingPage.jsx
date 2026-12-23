@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router';
 import { Coffee, Pencil, Plus, Ticket, Trash2 } from 'lucide-react';
 import { DataTable, useDataTableUrlState } from '@/components/data-table';
 import { Badge } from '@/components/ui/badge';
@@ -33,7 +34,7 @@ const RULE_FILTER_DEFINITIONS = {
 };
 
 const CONCESSION_FILTER_DEFINITIONS = {
-  isActive: { defaultValue: '', allowedValues: ['true', 'false'] },
+  isAvailable: { defaultValue: '', allowedValues: ['true', 'false'] },
 };
 
 const SEAT_TYPE_TEXT = {
@@ -43,8 +44,8 @@ const SEAT_TYPE_TEXT = {
 };
 
 function ComboThumb({ imageUrl, name }) {
-  const [imgFailed, setImgFailed] = useState(false);
-  const showImage = Boolean(imageUrl) && !imgFailed;
+  const [failedUrl, setFailedUrl] = useState(null);
+  const showImage = Boolean(imageUrl) && failedUrl !== imageUrl;
 
   return (
     <div className="relative flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-amber-500/30 bg-amber-500/10 text-amber-500">
@@ -56,7 +57,7 @@ function ComboThumb({ imageUrl, name }) {
           height={44}
           loading="lazy"
           decoding="async"
-          onError={() => setImgFailed(true)}
+          onError={() => setFailedUrl(imageUrl)}
           className="size-full object-cover"
         />
       ) : (
@@ -66,10 +67,7 @@ function ComboThumb({ imageUrl, name }) {
   );
 }
 
-export function AdminPricingPage() {
-  const toast = useToast();
-  const [activeTab, setActiveTab] = useState('rules');
-
+function PricingRulesTab({ onEditRule, onDeleteRule }) {
   const ruleTableState = useDataTableUrlState({
     defaultPageSize: 5,
     pageSizeOptions: PRICING_PAGE_SIZE_OPTIONS,
@@ -78,95 +76,9 @@ export function AdminPricingPage() {
     filterDefinitions: RULE_FILTER_DEFINITIONS,
   });
 
-  const concessionTableState = useDataTableUrlState({
-    defaultPageSize: 5,
-    pageSizeOptions: PRICING_PAGE_SIZE_OPTIONS,
-    sortableColumns: CONCESSION_SORTABLE_COLUMNS,
-    defaultSort: { key: 'name', direction: 'asc' },
-    filterDefinitions: CONCESSION_FILTER_DEFINITIONS,
-  });
-
   const rulesQuery = usePricingRulesQuery(ruleTableState.queryParams);
-  const concessionsQuery = useConcessionsQuery(concessionTableState.queryParams);
-
   const rules = useMemo(() => rulesQuery.data?.data ?? [], [rulesQuery.data]);
   const rulesMeta = rulesQuery.data?.meta;
-  const concessions = useMemo(() => concessionsQuery.data?.data ?? [], [concessionsQuery.data]);
-  const concessionsMeta = concessionsQuery.data?.meta;
-
-  const [ruleDialogOpen, setRuleDialogOpen] = useState(false);
-  const [editingRule, setEditingRule] = useState(null);
-  const [deletingRule, setDeletingRule] = useState(null);
-
-  const [concessionDialogOpen, setConcessionDialogOpen] = useState(false);
-  const [editingConcession, setEditingConcession] = useState(null);
-  const [deletingConcession, setDeletingConcession] = useState(null);
-
-  const createRuleMutation = useCreatePricingRuleMutation();
-  const updateRuleMutation = useUpdatePricingRuleMutation();
-  const deleteRuleMutation = useDeletePricingRuleMutation();
-
-  const createConcessionMutation = useCreateConcessionMutation();
-  const updateConcessionMutation = useUpdateConcessionMutation();
-  const deleteConcessionMutation = useDeleteConcessionMutation();
-
-  async function handleRuleSubmit(values) {
-    try {
-      if (editingRule) {
-        await updateRuleMutation.mutateAsync({ id: editingRule.id, payload: values });
-        toast.success('Đã cập nhật quy tắc giá vé', values.name);
-      } else {
-        await createRuleMutation.mutateAsync(values);
-        toast.success('Đã thêm quy tắc giá vé mới', values.name);
-      }
-      setRuleDialogOpen(false);
-      setEditingRule(null);
-    } catch (err) {
-      toast.error(editingRule ? 'Cập nhật quy tắc giá thất bại' : 'Thêm quy tắc giá thất bại', err?.message);
-    }
-  }
-
-  async function handleConfirmDeleteRule() {
-    if (!deletingRule) {
-      return;
-    }
-    try {
-      await deleteRuleMutation.mutateAsync(deletingRule.id);
-      toast.success('Đã xóa quy tắc giá vé', deletingRule.name);
-      setDeletingRule(null);
-    } catch (err) {
-      toast.error('Xóa quy tắc giá thất bại', err?.message);
-    }
-  }
-
-  async function handleConcessionSubmit(values) {
-    try {
-      if (editingConcession) {
-        await updateConcessionMutation.mutateAsync({ id: editingConcession.id, payload: values });
-        toast.success('Đã cập nhật combo bắp nước', values.name);
-      } else {
-        await createConcessionMutation.mutateAsync(values);
-        toast.success('Đã thêm combo bắp nước mới', values.name);
-      }
-      setConcessionDialogOpen(false);
-      setEditingConcession(null);
-    } catch (err) {
-      toast.error(editingConcession ? 'Cập nhật combo thất bại' : 'Thêm combo thất bại', err?.message);
-    }
-  }
-
-  async function handleConfirmDeleteConcession() {
-    if (!deletingConcession) {
-      return;
-    }
-    try {
-      await deleteConcessionMutation.mutateAsync(deletingConcession.id);
-      toast.success('Đã xóa combo bắp nước', deletingConcession.name);
-      setDeletingConcession(null);
-    } catch (err) {
-      toast.error('Xóa combo thất bại', err?.message);
-    }
-  }
 
   const ruleColumns = useMemo(
     () => [
@@ -249,10 +161,7 @@ export function AdminPricingPage() {
               variant="ghost"
               size="icon"
               aria-label={`Chỉnh sửa quy tắc giá ${row.name}`}
-              onClick={() => {
-                setEditingRule(row);
-                setRuleDialogOpen(true);
-              }}
+              onClick={() => onEditRule(row)}
             >
               <Pencil className="size-4" aria-hidden="true" />
             </Button>
@@ -262,7 +171,7 @@ export function AdminPricingPage() {
               size="icon"
               aria-label={`Xóa quy tắc giá ${row.name}`}
               className="text-destructive hover:bg-destructive/10 hover:text-destructive"
-              onClick={() => setDeletingRule(row)}
+              onClick={() => onDeleteRule(row)}
             >
               <Trash2 className="size-4" aria-hidden="true" />
             </Button>
@@ -270,8 +179,93 @@ export function AdminPricingPage() {
         ),
       },
     ],
-    [],
+    [onEditRule, onDeleteRule],
   );
+
+  return (
+    <DataTable
+      caption="Bảng quy tắc giá vé"
+      columns={ruleColumns}
+      data={rules}
+      rowKey="id"
+      isLoading={rulesQuery.isLoading}
+      isFetching={rulesQuery.isFetching}
+      error={rulesQuery.error}
+      onRetry={() => rulesQuery.refetch()}
+      sort={ruleTableState.state.sort}
+      sortableColumns={RULE_SORTABLE_COLUMNS}
+      onSortChange={ruleTableState.setSort}
+      hasActiveFilters={ruleTableState.hasActiveFilters}
+      onResetFilters={ruleTableState.resetFilters}
+      filters={[
+        {
+          key: 'format',
+          label: 'Định dạng',
+          value: ruleTableState.state.filters.format ?? '',
+          onChange: (value) => ruleTableState.setFilter('format', value),
+          options: [
+            { value: '', label: 'Tất cả định dạng' },
+            { value: '2D', label: '2D' },
+            { value: '3D', label: '3D' },
+            { value: 'IMAX', label: 'IMAX' },
+          ],
+        },
+        {
+          key: 'seatType',
+          label: 'Loại ghế',
+          value: ruleTableState.state.filters.seatType ?? '',
+          onChange: (value) => ruleTableState.setFilter('seatType', value),
+          options: [
+            { value: '', label: 'Tất cả loại ghế' },
+            { value: 'standard', label: 'Thường' },
+            { value: 'vip', label: 'VIP' },
+            { value: 'couple', label: 'Ghế đôi' },
+          ],
+        },
+        {
+          key: 'dayType',
+          label: 'Loại ngày',
+          value: ruleTableState.state.filters.dayType ?? '',
+          onChange: (value) => ruleTableState.setFilter('dayType', value),
+          options: [
+            { value: '', label: 'Tất cả ngày' },
+            { value: 'weekday', label: 'Ngày thường' },
+            { value: 'weekend', label: 'Cuối tuần' },
+          ],
+        },
+      ]}
+      pagination={
+        rulesMeta
+          ? {
+              page: rulesMeta.page,
+              pageSize: rulesMeta.pageSize,
+              pageSizeOptions: PRICING_PAGE_SIZE_OPTIONS,
+              totalItems: rulesMeta.total,
+              onPageChange: ruleTableState.setPage,
+              onPageSizeChange: ruleTableState.setPageSize,
+            }
+          : undefined
+      }
+      emptyState={{
+        title: 'Chưa có quy tắc giá vé nào',
+        description: 'Bấm "Thêm quy tắc giá" để thiết lập bảng giá theo loại ghế và khung giờ.',
+      }}
+    />
+  );
+}
+
+function ConcessionsTab({ onEditConcession, onDeleteConcession }) {
+  const concessionTableState = useDataTableUrlState({
+    defaultPageSize: 5,
+    pageSizeOptions: PRICING_PAGE_SIZE_OPTIONS,
+    sortableColumns: CONCESSION_SORTABLE_COLUMNS,
+    defaultSort: { key: 'name', direction: 'asc' },
+    filterDefinitions: CONCESSION_FILTER_DEFINITIONS,
+  });
+
+  const concessionsQuery = useConcessionsQuery(concessionTableState.queryParams);
+  const concessions = useMemo(() => concessionsQuery.data?.data ?? [], [concessionsQuery.data]);
+  const concessionsMeta = concessionsQuery.data?.meta;
 
   const concessionColumns = useMemo(
     () => [
@@ -307,11 +301,11 @@ export function AdminPricingPage() {
         render: (row) => <span className="font-mono font-bold text-foreground">{formatCurrency(row.priceVnd)}</span>,
       },
       {
-        key: 'isActive',
+        key: 'isAvailable',
         header: 'Trạng thái',
         render: (row) => (
-          <Badge variant={row.isActive ? 'success' : 'secondary'} className="shrink-0 whitespace-nowrap">
-            {row.isActive ? 'Đang bán' : 'Tạm hết'}
+          <Badge variant={row.isAvailable ? 'success' : 'secondary'} className="shrink-0 whitespace-nowrap">
+            {row.isAvailable ? 'Đang bán' : 'Tạm hết'}
           </Badge>
         ),
       },
@@ -327,10 +321,7 @@ export function AdminPricingPage() {
               variant="ghost"
               size="icon"
               aria-label={`Chỉnh sửa combo ${row.name}`}
-              onClick={() => {
-                setEditingConcession(row);
-                setConcessionDialogOpen(true);
-              }}
+              onClick={() => onEditConcession(row)}
             >
               <Pencil className="size-4" aria-hidden="true" />
             </Button>
@@ -340,7 +331,7 @@ export function AdminPricingPage() {
               size="icon"
               aria-label={`Xóa combo ${row.name}`}
               className="text-destructive hover:bg-destructive/10 hover:text-destructive"
-              onClick={() => setDeletingConcession(row)}
+              onClick={() => onDeleteConcession(row)}
             >
               <Trash2 className="size-4" aria-hidden="true" />
             </Button>
@@ -348,8 +339,149 @@ export function AdminPricingPage() {
         ),
       },
     ],
-    [],
+    [onEditConcession, onDeleteConcession],
   );
+
+  return (
+    <DataTable
+      caption="Bảng danh mục combo bắp nước"
+      columns={concessionColumns}
+      data={concessions}
+      rowKey="id"
+      isLoading={concessionsQuery.isLoading}
+      isFetching={concessionsQuery.isFetching}
+      error={concessionsQuery.error}
+      onRetry={() => concessionsQuery.refetch()}
+      sort={concessionTableState.state.sort}
+      sortableColumns={CONCESSION_SORTABLE_COLUMNS}
+      onSortChange={concessionTableState.setSort}
+      hasActiveFilters={concessionTableState.hasActiveFilters}
+      onResetFilters={concessionTableState.resetFilters}
+      search={{
+        value: concessionTableState.state.search,
+        onChange: concessionTableState.setSearch,
+        placeholder: 'Tìm mã, tên combo...',
+        ariaLabel: 'Tìm kiếm combo bắp nước',
+      }}
+      filters={[
+        {
+          key: 'isAvailable',
+          label: 'Trạng thái',
+          value: concessionTableState.state.filters.isAvailable ?? '',
+          onChange: (value) => concessionTableState.setFilter('isAvailable', value),
+          options: [
+            { value: '', label: 'Tất cả trạng thái' },
+            { value: 'true', label: 'Đang bán' },
+            { value: 'false', label: 'Tạm hết' },
+          ],
+        },
+      ]}
+      pagination={
+        concessionsMeta
+          ? {
+              page: concessionsMeta.page,
+              pageSize: concessionsMeta.pageSize,
+              pageSizeOptions: PRICING_PAGE_SIZE_OPTIONS,
+              totalItems: concessionsMeta.total,
+              onPageChange: concessionTableState.setPage,
+              onPageSizeChange: concessionTableState.setPageSize,
+            }
+          : undefined
+      }
+      emptyState={{
+        title: 'Chưa có combo bắp nước nào',
+        description: 'Bấm "Thêm combo mới" để khởi tạo danh mục bán kèm.',
+      }}
+    />
+  );
+}
+
+export function AdminPricingPage() {
+  const toast = useToast();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const activeTab = searchParams.get('tab') === 'concessions' ? 'concessions' : 'rules';
+
+  const [ruleDialogOpen, setRuleDialogOpen] = useState(false);
+  const [editingRule, setEditingRule] = useState(null);
+  const [deletingRule, setDeletingRule] = useState(null);
+
+  const [concessionDialogOpen, setConcessionDialogOpen] = useState(false);
+  const [editingConcession, setEditingConcession] = useState(null);
+  const [deletingConcession, setDeletingConcession] = useState(null);
+
+  const createRuleMutation = useCreatePricingRuleMutation();
+  const updateRuleMutation = useUpdatePricingRuleMutation();
+  const deleteRuleMutation = useDeletePricingRuleMutation();
+
+  const createConcessionMutation = useCreateConcessionMutation();
+  const updateConcessionMutation = useUpdateConcessionMutation();
+  const deleteConcessionMutation = useDeleteConcessionMutation();
+
+  function handleTabChange(nextTab) {
+    if (nextTab === activeTab) {
+      return;
+    }
+    // Xóa toàn bộ query params bảng (page, sort, q, filters) của tab cũ để tránh xung đột giữa 2 tab
+    setSearchParams(nextTab === 'concessions' ? { tab: 'concessions' } : {}, { replace: true });
+  }
+
+  async function handleRuleSubmit(values) {
+    try {
+      if (editingRule) {
+        await updateRuleMutation.mutateAsync({ id: editingRule.id, payload: values });
+        toast.success('Đã cập nhật quy tắc giá vé', values.name);
+      } else {
+        await createRuleMutation.mutateAsync(values);
+        toast.success('Đã thêm quy tắc giá vé mới', values.name);
+      }
+      setRuleDialogOpen(false);
+      setEditingRule(null);
+    } catch (err) {
+      toast.error(editingRule ? 'Cập nhật quy tắc giá thất bại' : 'Thêm quy tắc giá thất bại', err?.message);
+    }
+  }
+
+  async function handleConfirmDeleteRule() {
+    if (!deletingRule) {
+      return;
+    }
+    try {
+      await deleteRuleMutation.mutateAsync(deletingRule.id);
+      toast.success('Đã xóa quy tắc giá vé', deletingRule.name);
+      setDeletingRule(null);
+    } catch (err) {
+      toast.error('Xóa quy tắc giá thất bại', err?.message);
+    }
+  }
+
+  async function handleConcessionSubmit(values) {
+    try {
+      if (editingConcession) {
+        await updateConcessionMutation.mutateAsync({ id: editingConcession.id, payload: values });
+        toast.success('Đã cập nhật combo bắp nước', values.name);
+      } else {
+        await createConcessionMutation.mutateAsync(values);
+        toast.success('Đã thêm combo bắp nước mới', values.name);
+      }
+      setConcessionDialogOpen(false);
+      setEditingConcession(null);
+    } catch (err) {
+      toast.error(editingConcession ? 'Cập nhật combo thất bại' : 'Thêm combo thất bại', err?.message);
+    }
+  }
+
+  async function handleConfirmDeleteConcession() {
+    if (!deletingConcession) {
+      return;
+    }
+    try {
+      await deleteConcessionMutation.mutateAsync(deletingConcession.id);
+      toast.success('Đã xóa combo bắp nước', deletingConcession.name);
+      setDeletingConcession(null);
+    } catch (err) {
+      toast.error('Xóa combo thất bại', err?.message);
+    }
+  }
 
   return (
     <div className="flex flex-col gap-4">
@@ -400,7 +532,7 @@ export function AdminPricingPage() {
             type="button"
             role="tab"
             aria-selected={activeTab === 'rules'}
-            onClick={() => setActiveTab('rules')}
+            onClick={() => handleTabChange('rules')}
             className={cn(
               'inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-sm font-semibold transition-colors cursor-pointer',
               activeTab === 'rules'
@@ -415,7 +547,7 @@ export function AdminPricingPage() {
             type="button"
             role="tab"
             aria-selected={activeTab === 'concessions'}
-            onClick={() => setActiveTab('concessions')}
+            onClick={() => handleTabChange('concessions')}
             className={cn(
               'inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-sm font-semibold transition-colors cursor-pointer',
               activeTab === 'concessions'
@@ -430,124 +562,20 @@ export function AdminPricingPage() {
       </header>
 
       {activeTab === 'rules' ? (
-        <DataTable
-          caption="Bảng quy tắc giá vé"
-          columns={ruleColumns}
-          data={rules}
-          rowKey="id"
-          isLoading={rulesQuery.isLoading}
-          isFetching={rulesQuery.isFetching}
-          error={rulesQuery.error}
-          onRetry={() => rulesQuery.refetch()}
-          sort={ruleTableState.state.sort}
-          sortableColumns={RULE_SORTABLE_COLUMNS}
-          onSortChange={ruleTableState.setSort}
-          hasActiveFilters={ruleTableState.hasActiveFilters}
-          onResetFilters={ruleTableState.resetFilters}
-          filters={[
-            {
-              key: 'format',
-              label: 'Định dạng',
-              value: ruleTableState.state.filters.format ?? '',
-              onChange: (value) => ruleTableState.setFilter('format', value),
-              options: [
-                { value: '', label: 'Tất cả định dạng' },
-                { value: '2D', label: '2D' },
-                { value: '3D', label: '3D' },
-                { value: 'IMAX', label: 'IMAX' },
-              ],
-            },
-            {
-              key: 'seatType',
-              label: 'Loại ghế',
-              value: ruleTableState.state.filters.seatType ?? '',
-              onChange: (value) => ruleTableState.setFilter('seatType', value),
-              options: [
-                { value: '', label: 'Tất cả loại ghế' },
-                { value: 'standard', label: 'Thường' },
-                { value: 'vip', label: 'VIP' },
-                { value: 'couple', label: 'Ghế đôi' },
-              ],
-            },
-            {
-              key: 'dayType',
-              label: 'Loại ngày',
-              value: ruleTableState.state.filters.dayType ?? '',
-              onChange: (value) => ruleTableState.setFilter('dayType', value),
-              options: [
-                { value: '', label: 'Tất cả ngày' },
-                { value: 'weekday', label: 'Ngày thường' },
-                { value: 'weekend', label: 'Cuối tuần' },
-              ],
-            },
-          ]}
-          pagination={
-            rulesMeta
-              ? {
-                  page: rulesMeta.page,
-                  pageSize: rulesMeta.pageSize,
-                  pageSizeOptions: PRICING_PAGE_SIZE_OPTIONS,
-                  totalItems: rulesMeta.total,
-                  onPageChange: ruleTableState.setPage,
-                  onPageSizeChange: ruleTableState.setPageSize,
-                }
-              : undefined
-          }
-          emptyState={{
-            title: 'Chưa có quy tắc giá vé nào',
-            description: 'Bấm "Thêm quy tắc giá" để thiết lập bảng giá theo loại ghế và khung giờ.',
+        <PricingRulesTab
+          onEditRule={(row) => {
+            setEditingRule(row);
+            setRuleDialogOpen(true);
           }}
+          onDeleteRule={(row) => setDeletingRule(row)}
         />
       ) : (
-        <DataTable
-          caption="Bảng danh mục combo bắp nước"
-          columns={concessionColumns}
-          data={concessions}
-          rowKey="id"
-          isLoading={concessionsQuery.isLoading}
-          isFetching={concessionsQuery.isFetching}
-          error={concessionsQuery.error}
-          onRetry={() => concessionsQuery.refetch()}
-          sort={concessionTableState.state.sort}
-          sortableColumns={CONCESSION_SORTABLE_COLUMNS}
-          onSortChange={concessionTableState.setSort}
-          hasActiveFilters={concessionTableState.hasActiveFilters}
-          onResetFilters={concessionTableState.resetFilters}
-          search={{
-            value: concessionTableState.state.search,
-            onChange: concessionTableState.setSearch,
-            placeholder: 'Tìm mã, tên combo...',
-            ariaLabel: 'Tìm kiếm combo bắp nước',
+        <ConcessionsTab
+          onEditConcession={(row) => {
+            setEditingConcession(row);
+            setConcessionDialogOpen(true);
           }}
-          filters={[
-            {
-              key: 'isActive',
-              label: 'Trạng thái',
-              value: concessionTableState.state.filters.isActive ?? '',
-              onChange: (value) => concessionTableState.setFilter('isActive', value),
-              options: [
-                { value: '', label: 'Tất cả trạng thái' },
-                { value: 'true', label: 'Đang bán' },
-                { value: 'false', label: 'Tạm hết' },
-              ],
-            },
-          ]}
-          pagination={
-            concessionsMeta
-              ? {
-                  page: concessionsMeta.page,
-                  pageSize: concessionsMeta.pageSize,
-                  pageSizeOptions: PRICING_PAGE_SIZE_OPTIONS,
-                  totalItems: concessionsMeta.total,
-                  onPageChange: concessionTableState.setPage,
-                  onPageSizeChange: concessionTableState.setPageSize,
-                }
-              : undefined
-          }
-          emptyState={{
-            title: 'Chưa có combo bắp nước nào',
-            description: 'Bấm "Thêm combo mới" để khởi tạo danh mục bán kèm.',
-          }}
+          onDeleteConcession={(row) => setDeletingConcession(row)}
         />
       )}
 

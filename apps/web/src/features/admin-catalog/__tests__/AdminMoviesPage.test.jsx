@@ -93,6 +93,13 @@ describe('AdminMoviesPage (#29)', () => {
         return jsonResponse({ data: created }, 201);
       }
 
+      if (url.pathname.includes('/movies/') && method === 'DELETE') {
+        return jsonResponse(
+          { error: { code: 'CONFLICT', message: 'Không thể xóa phim đang có suất chiếu tham chiếu.' } },
+          409,
+        );
+      }
+
       if (url.pathname.endsWith('/showtimes') && method === 'GET') {
         return jsonResponse({
           data: [
@@ -188,5 +195,23 @@ describe('AdminMoviesPage (#29)', () => {
 
     await user.click(within(formDialog).getByRole('button', { name: /Tạo thể loại/i }));
     expect(await screen.findByText('Đã thêm thể loại mới')).toBeInTheDocument();
+  });
+
+  it('gửi đúng query param genreSlug và hiển thị lỗi 409 thân thiện khi xóa phim đang được tham chiếu', async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    expect(await screen.findByText('Lật Mặt 8: Vòng Tay Nắng')).toBeInTheDocument();
+
+    await user.selectOptions(screen.getByLabelText('Thể loại'), 'hanh-dong');
+    const movieGetUrls = fetchMock.mock.calls.map(([u]) => String(u)).filter((u) => u.includes('/movies'));
+    expect(movieGetUrls.some((u) => u.includes('genreSlug=hanh-dong'))).toBe(true);
+
+    await user.click(screen.getByRole('button', { name: /Xóa phim Lật Mặt 8/i }));
+    const confirmDialog = await screen.findByRole('dialog');
+    await user.click(within(confirmDialog).getByRole('button', { name: /Xóa phim/i }));
+
+    expect(await screen.findByText('Xóa phim thất bại')).toBeInTheDocument();
+    expect(await screen.findByText('Không thể xóa phim đang có suất chiếu tham chiếu.')).toBeInTheDocument();
   });
 });
