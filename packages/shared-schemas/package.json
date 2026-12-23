@@ -18,7 +18,8 @@
     "./cinema": "./src/cinema.js",
     "./catalog": "./src/catalog.js",
     "./seat-rules": "./src/seat-rules.js",
-    "./seat-holds": "./src/seat-holds.js"
+    "./seat-holds": "./src/seat-holds.js",
+    "./webhook": "./src/webhook.js"
   },
   "scripts": {
     "test": "vitest run"
