@@ -14,7 +14,7 @@ const STATUS_LABELS = {
 
 export function MovieAutocompleteSearch({
   initialValue = '',
-  placeholder = 'Tìm tên phim đang chiếu hoặc sắp chiếu...',
+  placeholder = 'Tìm tên phim...',
   debounceMs = 250,
   onSelectMovie,
   onSubmitQuery,
@@ -24,10 +24,17 @@ export function MovieAutocompleteSearch({
   const listboxId = `${inputId}-listbox`;
   const containerRef = useRef(null);
 
+  const [prevInitialValue, setPrevInitialValue] = useState(initialValue);
   const [inputValue, setInputValue] = useState(initialValue);
   const [debouncedQuery, setDebouncedQuery] = useState(initialValue.trim());
   const [isOpen, setIsOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
+
+  if (initialValue !== prevInitialValue) {
+    setPrevInitialValue(initialValue);
+    setInputValue(initialValue);
+    setDebouncedQuery(initialValue.trim());
+  }
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -50,6 +57,16 @@ export function MovieAutocompleteSearch({
   const autocompleteQuery = useMovieAutocompleteQuery(debouncedQuery);
   const suggestions = autocompleteQuery.data?.data ?? [];
   const showDropdown = isOpen && debouncedQuery.length >= 1;
+
+  const liveAnnouncement = !showDropdown
+    ? ''
+    : autocompleteQuery.isFetching && suggestions.length === 0
+      ? 'Đang tìm gợi ý phim'
+      : autocompleteQuery.isError
+        ? 'Không thể tải gợi ý phim lúc này'
+        : suggestions.length === 0
+          ? `Không có gợi ý khớp với ${debouncedQuery}`
+          : `Có ${suggestions.length} gợi ý phim`;
 
   function handleSelect(movie) {
     setInputValue(movie.title);
@@ -116,7 +133,9 @@ export function MovieAutocompleteSearch({
           />
           <Input
             id={inputId}
-            type="search"
+            type="text"
+            enterKeyHint="search"
+            autoComplete="off"
             role="combobox"
             aria-autocomplete="list"
             aria-expanded={showDropdown}
@@ -144,18 +163,17 @@ export function MovieAutocompleteSearch({
             </button>
           ) : null}
         </div>
-        <Button type="submit" className="h-11 shrink-0 px-4">
+        <Button type="submit" className="h-11 shrink-0 px-3 sm:px-4">
           Tìm kiếm
         </Button>
       </form>
 
+      <div className="sr-only" aria-live="polite" aria-atomic="true">
+        {liveAnnouncement}
+      </div>
+
       {showDropdown ? (
-        <div
-          id={listboxId}
-          role="listbox"
-          aria-label="Gợi ý phim"
-          className="absolute right-0 left-0 z-40 mt-1.5 overflow-hidden rounded-xl border border-border bg-card shadow-lg"
-        >
+        <div className="absolute right-0 left-0 z-40 mt-1.5 overflow-hidden rounded-xl border border-border bg-card shadow-lg">
           {autocompleteQuery.isFetching && suggestions.length === 0 ? (
             <div className="flex items-center gap-2 px-4 py-3 text-xs text-muted-foreground">
               <Loader2 className="size-3.5 animate-spin text-primary" aria-hidden="true" />
@@ -170,36 +188,38 @@ export function MovieAutocompleteSearch({
               Không có gợi ý khớp với &ldquo;{debouncedQuery}&rdquo;. Nhấn Enter để tìm trong toàn bộ danh mục.
             </div>
           ) : (
-            <ul className="divide-y divide-border/60 py-1">
+            <ul id={listboxId} role="listbox" aria-label="Gợi ý phim" className="divide-y divide-border/60 py-1">
               {suggestions.map((movie, index) => {
                 const isActive = index === activeIndex;
                 return (
-                  <li key={movie.id} id={`${listboxId}-option-${index}`} role="option" aria-selected={isActive}>
-                    <button
-                      type="button"
-                      onMouseEnter={() => setActiveIndex(index)}
-                      onClick={() => handleSelect(movie)}
-                      className={cn(
-                        'flex w-full items-center gap-3 px-3.5 py-2.5 text-left transition-colors cursor-pointer',
-                        isActive ? 'bg-secondary text-foreground' : 'hover:bg-secondary/60',
-                      )}
-                    >
-                      <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
-                        <Film className="size-4" aria-hidden="true" />
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-semibold text-foreground">{movie.title}</p>
-                        <p className="text-xs text-muted-foreground">
-                          {STATUS_LABELS[movie.status] ?? movie.status}
-                          {movie.releaseDate ? ` · Khởi chiếu ${movie.releaseDate}` : ''}
-                        </p>
-                      </div>
-                      {movie.ageRating ? (
-                        <Badge variant="outline" className="shrink-0 text-[11px]">
-                          {movie.ageRating}
-                        </Badge>
-                      ) : null}
-                    </button>
+                  <li
+                    key={movie.id}
+                    id={`${listboxId}-option-${index}`}
+                    role="option"
+                    aria-selected={isActive}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onMouseEnter={() => setActiveIndex(index)}
+                    onClick={() => handleSelect(movie)}
+                    className={cn(
+                      'flex w-full items-center gap-3 px-3.5 py-2.5 text-left transition-colors cursor-pointer',
+                      isActive ? 'bg-secondary text-foreground' : 'hover:bg-secondary/60',
+                    )}
+                  >
+                    <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
+                      <Film className="size-4" aria-hidden="true" />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-semibold text-foreground">{movie.title}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {STATUS_LABELS[movie.status] ?? movie.status}
+                        {typeof movie.durationMinutes === 'number' ? ` · ${movie.durationMinutes} phút` : ''}
+                      </p>
+                    </div>
+                    {movie.ageRating ? (
+                      <Badge variant="outline" className="shrink-0 text-[11px]">
+                        {movie.ageRating}
+                      </Badge>
+                    ) : null}
                   </li>
                 );
               })}

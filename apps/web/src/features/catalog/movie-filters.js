@@ -1,7 +1,8 @@
 export const FORMAT_OPTIONS = Object.freeze([
   { value: 'all', label: 'Tất cả định dạng' },
-  { value: 'imax', label: 'IMAX' },
   { value: '2d', label: '2D' },
+  { value: '3d', label: '3D' },
+  { value: 'imax', label: 'IMAX' },
 ]);
 
 export const DISCOVERY_FORMAT_OPTIONS = Object.freeze([
@@ -28,9 +29,24 @@ const FORMAT_VALUES = new Set(FORMAT_OPTIONS.map((option) => option.value));
 const DISCOVERY_FORMAT_VALUES = new Set(DISCOVERY_FORMAT_OPTIONS.map((option) => option.value));
 const TIME_SLOT_VALUES = new Set(TIME_SLOT_OPTIONS.map((option) => option.value));
 const STATUS_VALUES = new Set(MOVIE_STATUS_TABS.map((tab) => tab.value));
-const DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
+const DATE_REGEX = /^(\d{4})-(\d{2})-(\d{2})$/;
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_QUERY_LENGTH = 100;
+
+/**
+ * Kiểm tra chuỗi `YYYY-MM-DD` có phải ngày lịch thực sự tồn tại (chặn `2026-02-31`, `2026-13-01`, ...).
+ */
+export function isValidCalendarDate(dateStr) {
+  const match = DATE_REGEX.exec(dateStr ?? '');
+  if (!match) {
+    return false;
+  }
+  const year = Number.parseInt(match[1], 10);
+  const month = Number.parseInt(match[2], 10);
+  const day = Number.parseInt(match[3], 10);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+}
 
 /**
  * Bộ lọc danh sách phim đặt trên URL (`?q=&format=`) để chia sẻ, tải lại hay Back/Forward
@@ -68,7 +84,7 @@ export function parseDiscoveryFilters(searchParams) {
   const cinemaId = UUID_REGEX.test(rawCinemaId) ? rawCinemaId : '';
 
   const rawDate = (searchParams.get('date') ?? '').trim();
-  const date = DATE_REGEX.test(rawDate) ? rawDate : '';
+  const date = isValidCalendarDate(rawDate) ? rawDate : '';
 
   const rawFormat = (searchParams.get('format') ?? 'all').trim().toUpperCase();
   const format = DISCOVERY_FORMAT_VALUES.has(rawFormat) ? rawFormat : 'all';
@@ -76,11 +92,13 @@ export function parseDiscoveryFilters(searchParams) {
   const rawSlot = (searchParams.get('timeSlot') ?? 'all').trim().toLowerCase();
   const timeSlot = TIME_SLOT_VALUES.has(rawSlot) ? rawSlot : 'all';
 
-  const genre = (searchParams.get('genre') ?? '').trim().slice(0, 100);
+  const rawGenreId = (searchParams.get('genreId') ?? '').trim();
+  const genreId = UUID_REGEX.test(rawGenreId) ? rawGenreId : '';
+
   const rawStatus = (searchParams.get('status') ?? 'now_showing').trim().toLowerCase();
   const status = STATUS_VALUES.has(rawStatus) ? rawStatus : 'now_showing';
 
-  return { q, cinemaId, date, format, timeSlot, genre, status };
+  return { q, cinemaId, date, format, timeSlot, genreId, status };
 }
 
 /**
@@ -103,16 +121,16 @@ export function getTodayVnDate(now = new Date()) {
  * Tính khoảng thời gian UTC (`from`, `to`) từ ngày Việt Nam (`YYYY-MM-DD`) và khung giờ.
  */
 export function getShowtimeDateRangeUtc(dateStr, timeSlot = 'all') {
-  if (!DATE_REGEX.test(dateStr ?? '')) {
+  if (!isValidCalendarDate(dateStr)) {
     return { from: undefined, to: undefined };
   }
 
   const slotRanges = {
-    morning: ['00:00:00', '11:59:59'],
-    afternoon: ['12:00:00', '16:59:59'],
-    evening: ['17:00:00', '20:59:59'],
-    late: ['21:00:00', '23:59:59'],
-    all: ['00:00:00', '23:59:59'],
+    morning: ['00:00:00.000', '11:59:59.999'],
+    afternoon: ['12:00:00.000', '16:59:59.999'],
+    evening: ['17:00:00.000', '20:59:59.999'],
+    late: ['21:00:00.000', '23:59:59.999'],
+    all: ['00:00:00.000', '23:59:59.999'],
   };
   const [startHms, endHms] = slotRanges[timeSlot] ?? slotRanges.all;
 
@@ -145,4 +163,22 @@ export function matchesTimeSlotVn(isoDateTime, timeSlot = 'all') {
   if (timeSlot === 'evening') return hour >= 17 && hour < 21;
   if (timeSlot === 'late') return hour >= 21;
   return true;
+}
+
+/**
+ * Tách nhãn tháng/ngày (`TH12`, `22`) theo múi giờ Việt Nam (`Asia/Ho_Chi_Minh`).
+ */
+export function getVnMonthDay(isoDateTime) {
+  const date = new Date(isoDateTime);
+  if (Number.isNaN(date.getTime())) {
+    return { monthLabel: 'TH--', dayLabel: '--' };
+  }
+  const parts = new Intl.DateTimeFormat('vi-VN', {
+    timeZone: 'Asia/Ho_Chi_Minh',
+    month: 'numeric',
+    day: '2-digit',
+  }).formatToParts(date);
+  const month = parts.find((p) => p.type === 'month')?.value ?? '--';
+  const day = parts.find((p) => p.type === 'day')?.value ?? '--';
+  return { monthLabel: `TH${month}`, dayLabel: day };
 }

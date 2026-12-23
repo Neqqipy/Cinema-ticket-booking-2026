@@ -24,7 +24,8 @@ export function MoviePosterCard({
   actionHref,
   actionLabel = 'Đặt vé',
 }) {
-  const [imgFailed, setImgFailed] = useState(false);
+  const [failedPosterUrl, setFailedPosterUrl] = useState(null);
+  const imgFailed = Boolean(movie.posterUrl) && failedPosterUrl === movie.posterUrl;
 
   const genreLabel =
     Array.isArray(movie.genres) && movie.genres.length > 0
@@ -36,9 +37,10 @@ export function MoviePosterCard({
   const gradient = movie.posterGradient || FALLBACK_GRADIENTS[index % FALLBACK_GRADIENTS.length];
   const hasValidPoster = Boolean(movie.posterUrl) && !imgFailed;
   const targetUrl = actionHref ?? `${PATHS.showtimes}?q=${encodeURIComponent(movie.title)}`;
+  const isHashLink = targetUrl.startsWith('#');
 
   return (
-    <Card className="group flex flex-col overflow-hidden rounded-2xl transition duration-200 hover:-translate-y-1 hover:border-rose-300 hover:shadow-md dark:bg-[#141115]/95 dark:hover:border-rose-500/50">
+    <Card className="group flex flex-col overflow-hidden rounded-2xl bg-card transition duration-200 hover:-translate-y-1 hover:border-primary/45 hover:shadow-md">
       {/* Khung poster tỷ lệ cố định 2:3 chống xô lệch bố cục (CLS) */}
       <div className={cn('relative aspect-[2/3] w-full overflow-hidden bg-gradient-to-br text-white', gradient)}>
         {hasValidPoster ? (
@@ -49,7 +51,7 @@ export function MoviePosterCard({
             height={600}
             loading={priority ? 'eager' : 'lazy'}
             decoding="async"
-            onError={() => setImgFailed(true)}
+            onError={() => setFailedPosterUrl(movie.posterUrl)}
             className="size-full object-cover transition-transform duration-300 group-hover:scale-105"
           />
         ) : (
@@ -59,10 +61,10 @@ export function MoviePosterCard({
         )}
 
         <div className="pointer-events-none absolute inset-x-0 top-0 flex items-center justify-between gap-2 bg-gradient-to-b from-black/70 to-transparent p-3">
-          <span className="rounded-full bg-black/60 px-2.5 py-0.5 text-xs font-semibold backdrop-blur-xs">
+          <span className="rounded-full bg-black/70 px-2.5 py-0.5 text-xs font-semibold text-white backdrop-blur-xs">
             {formatLabel}
           </span>
-          <Badge variant="default" className="rounded-md bg-rose-600">
+          <Badge variant="default" className="rounded-md bg-primary text-primary-foreground">
             {ageRating}
           </Badge>
         </div>
@@ -78,10 +80,10 @@ export function MoviePosterCard({
       </div>
 
       {/* Đường răng cưa vé rạp */}
-      <div className="relative flex items-center justify-between bg-card px-3 dark:bg-[#141115]" aria-hidden="true">
-        <span className="-ml-5 size-4 rounded-full border border-border bg-background dark:border-white/10 dark:bg-[#09090b]" />
-        <span className="mx-1 w-full border-b border-dashed border-border dark:border-white/15" />
-        <span className="-mr-5 size-4 rounded-full border border-border bg-background dark:border-white/10 dark:bg-[#09090b]" />
+      <div className="relative flex items-center justify-between bg-card px-3" aria-hidden="true">
+        <span className="-ml-5 size-4 rounded-full border border-border bg-background" />
+        <span className="mx-1 w-full border-b border-dashed border-border" />
+        <span className="-mr-5 size-4 rounded-full border border-border bg-background" />
       </div>
 
       <CardHeader className="pt-3 pb-3">
@@ -92,9 +94,7 @@ export function MoviePosterCard({
             {movie.durationMinutes}P
           </span>
         </div>
-        <CardTitle className="line-clamp-1 transition-colors group-hover:text-rose-500 dark:group-hover:text-rose-400">
-          {movie.title}
-        </CardTitle>
+        <CardTitle className="line-clamp-1 transition-colors group-hover:text-primary">{movie.title}</CardTitle>
         <CardDescription className="flex items-center gap-1 text-xs">
           <MapPin className="size-3.5 shrink-0 text-primary" aria-hidden="true" />
           <span className="truncate">{subtitle}</span>
@@ -126,12 +126,19 @@ export function MoviePosterCard({
         <Button
           asChild
           size="sm"
-          className="rounded-lg bg-gradient-to-r from-rose-600 to-red-700 font-bold text-white shadow-sm transition group-hover:scale-105"
+          className="rounded-lg bg-primary font-bold text-primary-foreground shadow-sm transition group-hover:scale-105 hover:bg-primary/90"
         >
-          <Link to={targetUrl}>
-            <Ticket className="size-3.5" aria-hidden="true" />
-            <span>{actionLabel}</span>
-          </Link>
+          {isHashLink ? (
+            <a href={targetUrl}>
+              <Ticket className="size-3.5" aria-hidden="true" />
+              <span>{actionLabel}</span>
+            </a>
+          ) : (
+            <Link to={targetUrl}>
+              <Ticket className="size-3.5" aria-hidden="true" />
+              <span>{actionLabel}</span>
+            </Link>
+          )}
         </Button>
       </CardFooter>
     </Card>

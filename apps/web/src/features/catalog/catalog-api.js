@@ -1,7 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { getShowtimeDateRangeUtc } from '@/features/catalog/movie-filters';
-
-const DEFAULT_CORE_API_URL = 'http://localhost:3000/api/v1';
+import { apiRequest } from '@/lib/api-client';
 
 export const catalogKeys = {
   all: ['catalog'],
@@ -12,63 +11,23 @@ export const catalogKeys = {
   showtimes: (params) => [...catalogKeys.all, 'showtimes', params],
 };
 
-function getApiBaseUrl() {
-  const configured = import.meta.env?.VITE_CORE_API_URL;
-  if (typeof configured === 'string' && configured.trim()) {
-    return configured.trim().replace(/\/+$/, '');
-  }
-  if (import.meta.env?.DEV && import.meta.env?.MODE !== 'test') {
-    return '/api/v1';
-  }
-  return DEFAULT_CORE_API_URL;
-}
-
-function buildQuery(params = {}) {
-  const search = new URLSearchParams();
-  for (const [key, value] of Object.entries(params)) {
-    if (value === undefined || value === null || value === '' || value === 'all') {
-      continue;
-    }
-    search.set(key, String(value));
-  }
-  const str = search.toString();
-  return str ? `?${str}` : '';
-}
-
-async function fetchPublicJson(path, query, signal) {
-  const url = `${getApiBaseUrl()}${path}${buildQuery(query)}`;
-  const res = await fetch(url, {
-    headers: { Accept: 'application/json' },
-    signal,
-  });
-  const body = await res.json().catch(() => null);
-  if (!res.ok) {
-    const err = new Error(body?.error?.message || 'Không thể tải dữ liệu từ máy chủ');
-    err.status = res.status;
-    err.code = body?.error?.code;
-    throw err;
-  }
-  return body;
-}
-
 export function useMovieAutocompleteQuery(query) {
   const trimmed = (query ?? '').trim();
   return useQuery({
     queryKey: catalogKeys.autocomplete(trimmed.toLowerCase()),
-    queryFn: ({ signal }) => fetchPublicJson('/movies/autocomplete', { q: trimmed, limit: 8 }, signal),
+    queryFn: ({ signal }) => apiRequest('/movies/autocomplete', { query: { q: trimmed, limit: 8 }, signal }),
     enabled: trimmed.length >= 1,
     staleTime: 60_000,
     gcTime: 5 * 60_000,
-    retry: false,
   });
 }
 
-export function useMoviesSearchQuery({ q, status = 'now_showing', genre, format, page = 1, pageSize = 20 } = {}) {
+export function useMoviesSearchQuery({ q, status = 'now_showing', genreId, format, page = 1, pageSize = 20 } = {}) {
   const normalizedFormat = format && format !== 'all' ? String(format).toUpperCase() : undefined;
   const queryParams = {
     q: q?.trim() || undefined,
     status: status || undefined,
-    genre: genre || undefined,
+    genreId: genreId || undefined,
     format: normalizedFormat,
     page,
     pageSize,
@@ -77,31 +36,29 @@ export function useMoviesSearchQuery({ q, status = 'now_showing', genre, format,
 
   return useQuery({
     queryKey: catalogKeys.moviesSearch(queryParams),
-    queryFn: ({ signal }) => fetchPublicJson('/movies/search', queryParams, signal),
+    queryFn: ({ signal }) => apiRequest('/movies/search', { query: queryParams, signal }),
     staleTime: 60_000,
     gcTime: 5 * 60_000,
-    placeholderData: (prev) => prev,
-    retry: false,
+    placeholderData: (prev, prevQuery) => (prevQuery?.queryKey?.[2]?.status === queryParams.status ? prev : undefined),
   });
 }
 
 export function usePublicCinemasQuery() {
   return useQuery({
     queryKey: catalogKeys.cinemas(),
-    queryFn: ({ signal }) => fetchPublicJson('/cinemas', { isActive: 'true', pageSize: 100, sort: 'name' }, signal),
+    queryFn: ({ signal }) =>
+      apiRequest('/cinemas', { query: { isActive: 'true', pageSize: 100, sort: 'name' }, signal }),
     staleTime: 5 * 60_000,
     gcTime: 10 * 60_000,
-    retry: false,
   });
 }
 
 export function usePublicGenresQuery() {
   return useQuery({
     queryKey: catalogKeys.genres(),
-    queryFn: ({ signal }) => fetchPublicJson('/genres', { pageSize: 100, sort: 'name' }, signal),
+    queryFn: ({ signal }) => apiRequest('/genres', { query: { pageSize: 100, sort: 'name' }, signal }),
     staleTime: 5 * 60_000,
     gcTime: 10 * 60_000,
-    retry: false,
   });
 }
 
@@ -122,10 +79,9 @@ export function usePublicShowtimesQuery({ cinemaId, movieId, format, date, timeS
 
   return useQuery({
     queryKey: catalogKeys.showtimes(queryParams),
-    queryFn: ({ signal }) => fetchPublicJson('/showtimes', queryParams, signal),
+    queryFn: ({ signal }) => apiRequest('/showtimes', { query: queryParams, signal }),
     staleTime: 60_000,
     gcTime: 5 * 60_000,
     placeholderData: (prev) => prev,
-    retry: false,
   });
 }
