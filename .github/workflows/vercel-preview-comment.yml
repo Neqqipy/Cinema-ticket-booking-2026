@@ -1,0 +1,146 @@
+name: Vercel Preview Comment
+
+on:
+  status:
+  pull_request:
+    types: [opened, reopened]
+    paths:
+      - 'apps/web/**'
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  comment:
+    name: Đăng / cập nhật bình luận Vercel Preview
+    if: >-
+      (github.event_name == 'status' &&
+       github.event.context == 'Vercel' &&
+       github.event.state == 'success') ||
+      (github.event_name == 'pull_request' &&
+       github.event.pull_request.head.repo.full_name == github.repository &&
+       github.event.pull_request.user.login != 'dependabot[bot]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Lấy URL từ Vercel Bot và bình luận trên PR
+        uses: actions/github-script@v9
+        with:
+          script: |
+            const MARKER = '<!-- vercel-frontend-preview -->';
+            const PROJECT_NAME = 'cinema-ticket-booking-frontend';
+            const { owner, repo } = context.repo;
+            const sha =
+              context.eventName === 'pull_request'
+                ? context.payload.pull_request.head.sha
+                : context.payload.sha;
+
+            let openPrs = [];
+            if (context.eventName === 'pull_request') {
+              openPrs = [context.payload.pull_request];
+            } else {
+              const { data: prs } = await github.rest.repos.listPullRequestsAssociatedWithCommit({
+                owner,
+                repo,
+                commit_sha: sha,
+              });
+              openPrs = prs.filter(
+                (pr) =>
+                  pr.state === 'open' &&
+                  pr.head.repo?.full_name === `${owner}/${repo}` &&
+                  pr.user?.login !== 'dependabot[bot]',
+              );
+            }
+            if (openPrs.length === 0) {
+              core.info(`Không có PR mở nội bộ nào cho commit ${sha.slice(0, 7)}.`);
+              return;
+            }
+
+            const parsePreviewUrl = (body) => {
+              const vcMatch = body.match(/\[vc\]:\s*#[^:]+:([A-Za-z0-9+/=]+)/);
+              if (vcMatch) {
+                try {
+                  const meta = JSON.parse(Buffer.from(vcMatch[1], 'base64').toString('utf8'));
+                  const project =
+                    meta.projects?.find((p) => p.name === PROJECT_NAME) || meta.projects?.[0];
+                  if (project?.previewUrl) {
+                    return project.previewUrl.startsWith('http')
+                      ? project.previewUrl
+                      : `https://${project.previewUrl}`;
+                  }
+                } catch {
+                  // Rơi về cách tách link markdown bên dưới nếu payload thay đổi định dạng
+                }
+              }
+              const linkMatch = body.match(/\[Preview\]\((https:\/\/[^)]+\.vercel\.app)\)/i);
+              return linkMatch ? linkMatch[1] : null;
+            };
+
+            const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+            for (const pr of openPrs) {
+              if (context.eventName === 'status') {
+                const files = await github.paginate(github.rest.pulls.listFiles, {
+                  owner,
+                  repo,
+                  pull_number: pr.number,
+                  per_page: 100,
+                });
+                const touchesWeb = files.some((f) => f.filename.startsWith('apps/web/'));
+                if (!touchesWeb) {
+                  core.info(`PR #${pr.number} không thay đổi apps/web/, bỏ qua bình luận preview.`);
+                  continue;
+                }
+              }
+
+              let previewUrl = null;
+              let existing = null;
+
+              for (let attempt = 1; attempt <= 5; attempt++) {
+                const comments = await github.paginate(github.rest.issues.listComments, {
+                  owner,
+                  repo,
+                  issue_number: pr.number,
+                  per_page: 100,
+                });
+                existing = comments.find((c) => c.user?.type === 'Bot' && c.body?.includes(MARKER));
+                const vercelComment = comments.find((c) => c.user?.login === 'vercel[bot]');
+                if (vercelComment?.body) {
+                  previewUrl = parsePreviewUrl(vercelComment.body);
+                  if (previewUrl) break;
+                }
+                if (attempt < 5) await sleep(3000);
+              }
+
+              if (!previewUrl) {
+                core.info(`Chưa tìm thấy Preview URL từ vercel[bot] trên PR #${pr.number}.`);
+                continue;
+              }
+
+              const body = [
+                MARKER,
+                '### Bản chạy thử Frontend (Vercel Preview)',
+                '',
+                `- **Commit:** \`${sha.slice(0, 7)}\``,
+                `- **Preview URL:** ${previewUrl}`,
+                '- **Ghi chú:** Bản preview tách biệt hoàn toàn với môi trường production. Nếu cần gọi API thật trên origin preview này, bổ sung domain preview tương ứng vào `CORS_ORIGIN` trên backend.',
+              ].join('\n');
+
+              if (existing) {
+                await github.rest.issues.updateComment({
+                  owner,
+                  repo,
+                  comment_id: existing.id,
+                  body,
+                });
+              } else {
+                await github.rest.issues.createComment({
+                  owner,
+                  repo,
+                  issue_number: pr.number,
+                  body,
+                });
+              }
+              core.info(`Đã cập nhật bình luận Vercel Preview cho PR #${pr.number}: ${previewUrl}`);
+            }

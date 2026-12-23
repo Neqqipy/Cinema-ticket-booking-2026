@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { QueryClientProvider } from '@tanstack/react-query';
+import { ToastProvider } from '@/components/ui/toast';
 import { ThemeProvider } from '@/contexts/ThemeContext';
 import { AuthProvider } from '@/features/auth/AuthProvider';
 import { useAuth } from '@/features/auth/auth-context';
@@ -34,7 +35,9 @@ export function AppProviders({ authStore, queryClient, defaultTheme, children })
     <ThemeProvider defaultTheme={defaultTheme}>
       <QueryClientProvider client={queryClient}>
         <AuthProvider store={authStore}>
-          <BookingWithAuth>{children}</BookingWithAuth>
+          <ToastProvider>
+            <BookingWithAuth>{children}</BookingWithAuth>
+          </ToastProvider>
         </AuthProvider>
       </QueryClientProvider>
     </ThemeProvider>

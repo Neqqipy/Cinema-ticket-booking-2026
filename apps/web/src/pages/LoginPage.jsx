@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Separator } from '@/components/ui/separator';
+import { isDevLoginEnabled } from '@/features/auth/dev-sessions';
 import { ROLE_LABELS, USER_ROLES } from '@/features/auth/roles';
 import { cn } from '@/lib/utils';
 import { PATHS, sanitizeRedirectPath } from '@/routes/paths';
@@ -202,7 +203,7 @@ export function LoginPage() {
             </Button>
           </div>
 
-          {import.meta.env.DEV ? (
+          {isDevLoginEnabled() ? (
             <div className="space-y-3 pt-1">
               <Separator />
               <div className="space-y-1">

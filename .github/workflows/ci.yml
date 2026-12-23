@@ -32,6 +32,8 @@ jobs:
         run: npm run format:check
       - name: OpenAPI Lint (Redocly)
         run: npm run openapi:lint
+      - name: Build Frontend (@cinema/web)
+        run: npm run build --workspace=@cinema/web
 
   audit:
     name: npm audit
