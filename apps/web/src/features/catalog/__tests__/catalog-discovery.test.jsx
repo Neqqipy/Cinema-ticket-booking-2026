@@ -13,6 +13,7 @@ import {
 import { MovieAutocompleteSearch } from '@/features/catalog/MovieAutocompleteSearch';
 import { MoviePosterCard } from '@/features/catalog/MoviePosterCard';
 import { HomePage } from '@/pages/HomePage';
+import { MovieDetailPage } from '@/pages/MovieDetailPage';
 import { ShowtimesDiscoveryPage } from '@/pages/ShowtimesDiscoveryPage';
 
 const CINEMA_1 = {
@@ -146,6 +147,17 @@ describe('Catalog discovery, autocomplete & CLS-safe posters (#27)', () => {
         return jsonResponse({
           data: items,
           meta: { page: 1, pageSize: 24, total: items.length, totalPages: 1, timezone: 'Asia/Ho_Chi_Minh' },
+        });
+      }
+
+      if (url.pathname.endsWith('/movies/dune-2')) {
+        return jsonResponse({
+          data: {
+            ...MOVIE_NOW_2,
+            director: 'Denis Villeneuve',
+            description: 'Hành trình trở lại hành tinh cát Arrakis.',
+            trailerUrl: 'https://www.youtube.com/watch?v=example',
+          },
         });
       }
 
@@ -364,5 +376,25 @@ describe('Catalog discovery, autocomplete & CLS-safe posters (#27)', () => {
     expect(await screen.findByRole('heading', { name: 'Avatar 3' })).toBeInTheDocument();
     expect(screen.getByText('Dune: Hành Tinh Cát 2')).toBeInTheDocument();
     expect(screen.queryByText('Suất chiếu IMAX')).not.toBeInTheDocument();
+  });
+
+  it('MovieDetailPage (/movies/:slug) hiển thị thông tin chi tiết phim, nút Xem Trailer hợp lệ và danh sách suất chiếu', async () => {
+    const router = createMemoryRouter([{ path: '/movies/:slug', element: <MovieDetailPage /> }], {
+      initialEntries: ['/movies/dune-2'],
+    });
+
+    render(
+      <QueryClientProvider client={createTestQueryClient()}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    );
+
+    expect(await screen.findByRole('heading', { name: 'Dune: Hành Tinh Cát 2' })).toBeInTheDocument();
+    expect(screen.getByText('Denis Villeneuve')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Xem Trailer/i })).toHaveAttribute(
+      'href',
+      'https://www.youtube.com/watch?v=example',
+    );
+    expect(await screen.findByText('CineVN Landmark 81')).toBeInTheDocument();
   });
 });

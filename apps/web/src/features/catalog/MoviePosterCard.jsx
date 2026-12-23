@@ -36,7 +36,11 @@ export function MoviePosterCard({
   const subtitle = movie.cinema || (movie.language ? `Ngôn ngữ: ${movie.language}` : 'Hệ thống rạp CineVN');
   const gradient = movie.posterGradient || FALLBACK_GRADIENTS[index % FALLBACK_GRADIENTS.length];
   const hasValidPoster = Boolean(movie.posterUrl) && !imgFailed;
-  const targetUrl = actionHref ?? `${PATHS.showtimes}?q=${encodeURIComponent(movie.title)}`;
+  const targetUrl =
+    actionHref ??
+    (movie.slug
+      ? `/movies/${encodeURIComponent(movie.slug)}`
+      : `${PATHS.showtimes}?q=${encodeURIComponent(movie.title)}`);
   const isHashLink = targetUrl.startsWith('#');
 
   return (

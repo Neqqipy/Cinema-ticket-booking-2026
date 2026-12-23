@@ -174,6 +174,10 @@ export function HomePage() {
   };
 
   const handleAutocompleteSelect = (movie) => {
+    if (movie.slug) {
+      navigate(`/movies/${encodeURIComponent(movie.slug)}`);
+      return;
+    }
     navigate(`${PATHS.showtimes}?q=${encodeURIComponent(movie.title)}`);
   };
 

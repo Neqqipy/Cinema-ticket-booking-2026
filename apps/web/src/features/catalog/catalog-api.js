@@ -6,6 +6,7 @@ export const catalogKeys = {
   all: ['catalog'],
   autocomplete: (q) => [...catalogKeys.all, 'autocomplete', q],
   moviesSearch: (params) => [...catalogKeys.all, 'movies-search', params],
+  movieDetail: (slugOrId) => [...catalogKeys.all, 'movie-detail', slugOrId],
   cinemas: () => [...catalogKeys.all, 'cinemas'],
   genres: () => [...catalogKeys.all, 'genres'],
   showtimes: (params) => [...catalogKeys.all, 'showtimes', params],
@@ -40,6 +41,17 @@ export function useMoviesSearchQuery({ q, status = 'now_showing', genreId, forma
     staleTime: 60_000,
     gcTime: 5 * 60_000,
     placeholderData: (prev, prevQuery) => (prevQuery?.queryKey?.[2]?.status === queryParams.status ? prev : undefined),
+  });
+}
+
+export function useMovieDetailQuery(slugOrId) {
+  const key = (slugOrId ?? '').trim();
+  return useQuery({
+    queryKey: catalogKeys.movieDetail(key),
+    queryFn: ({ signal }) => apiRequest(`/movies/${encodeURIComponent(key)}`, { signal }),
+    enabled: key.length > 0,
+    staleTime: 60_000,
+    gcTime: 5 * 60_000,
   });
 }
 
