@@ -15,6 +15,27 @@ export const envSchema = z.object({
   API_PORT: envFields.port(),
   /** CSDL riêng `cinema_core` */
   CORE_DATABASE_URL: envFields.databaseUrl(),
+  /** Số kết nối tối thiểu giữ sẵn trong Knex pool (0-10); mặc định 2 */
+  DB_POOL_MIN: z.coerce
+    .number({ error: 'Phải là số nguyên' })
+    .int('Phải là số nguyên')
+    .min(0, 'DB_POOL_MIN phải từ 0 đến 10')
+    .max(10, 'DB_POOL_MIN phải từ 0 đến 10')
+    .default(2),
+  /** Số kết nối tối đa trong Knex pool (1-50); mặc định 10 */
+  DB_POOL_MAX: z.coerce
+    .number({ error: 'Phải là số nguyên' })
+    .int('Phải là số nguyên')
+    .min(1, 'DB_POOL_MAX phải từ 1 đến 50')
+    .max(50, 'DB_POOL_MAX phải từ 1 đến 50')
+    .default(10),
+  /** Giới hạn thời gian chạy tối đa cho 1 truy vấn SQL (ms, 500-60000); mặc định 5000 */
+  DB_STATEMENT_TIMEOUT_MS: z.coerce
+    .number({ error: 'Phải là số nguyên' })
+    .int('Phải là số nguyên')
+    .min(500, 'DB_STATEMENT_TIMEOUT_MS phải từ 500 đến 60000')
+    .max(60000, 'DB_STATEMENT_TIMEOUT_MS phải từ 500 đến 60000')
+    .default(5000),
   /** Origin của SPA được phép gọi API (Task #39 sẽ siết whitelist) */
   CORS_ORIGIN: envFields.string(),
   /** Địa chỉ nội bộ của Notification Service (gửi email xác thực) */

@@ -29,7 +29,10 @@ try {
 }
 
 const logger = createLogger({ service: SERVICE_NAME, level: env.LOG_LEVEL });
-const db = createDb(env.CORE_DATABASE_URL);
+const db = createDb(env.CORE_DATABASE_URL, {
+  pool: { min: env.DB_POOL_MIN, max: env.DB_POOL_MAX },
+  statementTimeoutMs: env.DB_STATEMENT_TIMEOUT_MS,
+});
 
 const accessTokens = createAccessTokenService({
   secret: env.JWT_ACCESS_SECRET,
