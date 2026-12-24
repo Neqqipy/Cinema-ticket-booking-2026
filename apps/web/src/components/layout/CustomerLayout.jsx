@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, NavLink } from 'react-router';
-import { Film, LogIn, LogOut, Menu, Search, ShieldCheck, User } from 'lucide-react';
+import { LogIn, LogOut, Menu, Search, ShieldCheck, User } from 'lucide-react';
 import { BrandLogo } from '@/components/layout/BrandLogo';
 import { ThemeToggle } from '@/components/theme/ThemeToggle';
 import { Button } from '@/components/ui/button';
@@ -237,10 +237,9 @@ export function CustomerLayout({
       <footer className="border-t border-border bg-white dark:bg-[#070709]">
         <div className="mx-auto grid w-full max-w-7xl grid-cols-1 gap-8 px-4 py-8 sm:px-6 md:grid-cols-3 lg:px-8">
           <div className="space-y-2.5">
-            <div className="inline-flex items-center gap-2 font-bold text-foreground">
-              <Film className="size-4 text-primary" aria-hidden="true" />
-              <span>CineVN Cinema</span>
-            </div>
+            <Link to="/" aria-label="Trang chủ CineVN" className={cn('inline-flex rounded-lg', focusRing)}>
+              <BrandLogo />
+            </Link>
             <p className="text-sm leading-relaxed text-muted-foreground">
               Hệ thống đặt vé xem phim trực tuyến cho chuỗi rạp tại Việt Nam - chọn ghế thời gian thực, thanh toán và
               nhận vé QR điện tử.

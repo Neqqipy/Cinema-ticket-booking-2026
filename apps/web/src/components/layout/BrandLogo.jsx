@@ -1,4 +1,3 @@
-import { Clapperboard } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 export function BrandLogo({ subtitle, variant = 'customer', className }) {
@@ -6,12 +5,14 @@ export function BrandLogo({ subtitle, variant = 'customer', className }) {
 
   return (
     <div className={cn('inline-flex items-center gap-2.5 select-none', className)}>
-      <span
-        className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-primary to-amber-500 text-white shadow-sm"
+      <img
+        src="/logo-mark.svg"
+        alt=""
         aria-hidden="true"
-      >
-        <Clapperboard className="size-4" />
-      </span>
+        width={32}
+        height={32}
+        className={cn('shrink-0 object-contain', isOps ? 'size-7' : 'size-8')}
+      />
       <span className="flex flex-col leading-tight">
         <span className={cn('font-extrabold tracking-tight text-foreground', isOps ? 'text-sm' : 'text-lg')}>
           {isOps ? (

@@ -17,6 +17,7 @@ import { createCinemasService } from './modules/cinemas/cinemas.service.js';
 import { createConcessionsService } from './modules/pricing/concessions.service.js';
 import { createPricingRulesService } from './modules/pricing/pricing-rules.service.js';
 import { createSeatHoldsService } from './modules/seat-holds/seat-holds.service.js';
+import { createShareService } from './modules/share/share.service.js';
 import { createShowtimeService } from './modules/showtimes/showtime.service.js';
 import { createPaymentWebhookService } from './modules/webhooks/payment-webhook.service.js';
 
@@ -32,7 +33,11 @@ try {
 }
 
 const logger = createLogger({ service: SERVICE_NAME, level: env.LOG_LEVEL });
-const db = createDb(env.CORE_DATABASE_URL, { ssl: env.DB_SSL });
+const db = createDb(env.CORE_DATABASE_URL, {
+  pool: { min: env.DB_POOL_MIN, max: env.DB_POOL_MAX },
+  statementTimeoutMs: env.DB_STATEMENT_TIMEOUT_MS,
+  ssl: env.DB_SSL,
+});
 
 const accessTokens = createAccessTokenService({
   secret: env.JWT_ACCESS_SECRET,
@@ -75,6 +80,7 @@ const paymentWebhookService = createPaymentWebhookService({
   toleranceSeconds: env.WEBHOOK_TOLERANCE_SECONDS,
   logger,
 });
+const shareService = createShareService({ db, moviesService });
 // RBAC (#25): Admin toàn chuỗi; Manager giới hạn theo cụm rạp; Staff/Manager soát vé theo cụm rạp.
 const { requireAdmin, showtimeWriteGuard, staffCheckInGuard, analyticsGuard } = createAccessGuards(accessTokens);
 
@@ -102,6 +108,8 @@ const server = createApp({
   checkInRateLimitWindowMs: env.CHECK_IN_RATE_LIMIT_WINDOW_MS,
   analyticsService,
   analyticsGuard,
+  shareService,
+  webAppUrl: env.WEB_APP_URL,
   trustProxy: env.TRUST_PROXY,
   paymentWebhookService,
 }).listen(env.API_PORT, (err) => {
