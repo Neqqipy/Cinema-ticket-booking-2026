@@ -12,6 +12,7 @@ import { createStaffCheckInRouter } from './modules/check-in/check-in.routes.js'
 import { createCinemasRouter } from './modules/cinemas/cinemas.routes.js';
 import { createConcessionsRouter, createPricingRulesRouter } from './modules/pricing/pricing.routes.js';
 import { createHoldsRouter, createShowtimeSeatsRouter } from './modules/seat-holds/seat-holds.routes.js';
+import { createShareRouter } from './modules/share/share.routes.js';
 import { createShowtimesRouter } from './modules/showtimes/showtimes.routes.js';
 import { createPaymentWebhookRouter } from './modules/webhooks/payment-webhook.routes.js';
 import { generateOpenApiDocument } from './openapi/document.js';
@@ -49,6 +50,8 @@ import { generateOpenApiDocument } from './openapi/document.js';
  * @param {ReturnType<import('./modules/analytics/analytics.service.js').createAnalyticsService>} [options.analyticsService]
  * @param {import('express').RequestHandler | import('express').RequestHandler[]} [options.analyticsGuard]
  *   Middleware xác thực/phân quyền tiêm vào `/api/v1/analytics/*` (bỏ trống sẽ fail-closed 401/403).
+ * @param {ReturnType<import('./modules/share/share.service.js').createShareService>} [options.shareService]
+ * @param {string} [options.webAppUrl]
  * @param {boolean | number} [options.trustProxy=false]
  */
 export function createApp({
@@ -76,6 +79,8 @@ export function createApp({
   checkInRateLimitWindowMs,
   analyticsService,
   analyticsGuard,
+  shareService,
+  webAppUrl = '',
   trustProxy = false,
   paymentWebhookService,
 } = {}) {
@@ -164,6 +169,9 @@ export function createApp({
   }
   if (paymentWebhookService) {
     app.use('/api/v1/webhooks', createPaymentWebhookRouter({ paymentWebhookService }));
+  }
+  if (shareService) {
+    app.use('/share', createShareRouter({ shareService, webAppUrl }));
   }
 
   app.use(notFoundHandler);
