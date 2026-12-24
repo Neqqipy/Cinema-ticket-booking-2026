@@ -6,17 +6,20 @@ import { SERVICE_NAME, loadEnv } from './config/env.js';
 import { createDb } from './db/knex.js';
 import { createAccessGuards } from './http/rbac.js';
 import { createAdminUsersService } from './modules/admin-users/admin-users.service.js';
+import { createAnalyticsService } from './modules/analytics/analytics.service.js';
 import { createAuditoriumsService } from './modules/auditoriums/auditoriums.service.js';
 import { createAuthService } from './modules/auth/auth.service.js';
 import { createAccessTokenService } from './modules/auth/tokens.js';
 import { createGenresService } from './modules/catalog/genres.service.js';
 import { createMoviesService } from './modules/catalog/movies.service.js';
+import { createCheckInService } from './modules/check-in/check-in.service.js';
 import { createCinemasService } from './modules/cinemas/cinemas.service.js';
 import { createConcessionsService } from './modules/pricing/concessions.service.js';
 import { createPricingRulesService } from './modules/pricing/pricing-rules.service.js';
 import { createSeatHoldsService } from './modules/seat-holds/seat-holds.service.js';
 import { createShareService } from './modules/share/share.service.js';
 import { createShowtimeService } from './modules/showtimes/showtime.service.js';
+import { createPaymentWebhookService } from './modules/webhooks/payment-webhook.service.js';
 
 let env;
 try {
@@ -62,9 +65,20 @@ const seatHoldsService = createSeatHoldsService({
   ttlSeconds: env.SEAT_HOLD_TTL_SECONDS,
   maxSeatsPerSession: env.SEAT_HOLD_MAX_SEATS,
 });
+const checkInService = createCheckInService({
+  db,
+  qrHmacSecret: env.QR_TICKET_HMAC_SECRET,
+});
+const analyticsService = createAnalyticsService({ db });
+const paymentWebhookService = createPaymentWebhookService({
+  db,
+  secret: env.PAYMENT_WEBHOOK_HMAC_SECRET,
+  toleranceSeconds: env.WEBHOOK_TOLERANCE_SECONDS,
+  logger,
+});
 const shareService = createShareService({ db, moviesService });
-// RBAC (#25): Admin toàn chuỗi; Manager thao tác suất chiếu trong cụm rạp được phân công (scopeToCinema).
-const { requireAdmin, showtimeWriteGuard } = createAccessGuards(accessTokens);
+// RBAC (#25): Admin toàn chuỗi; Manager giới hạn theo cụm rạp; Staff/Manager soát vé theo cụm rạp.
+const { requireAdmin, showtimeWriteGuard, staffCheckInGuard, analyticsGuard } = createAccessGuards(accessTokens);
 
 const server = createApp({
   logger,
@@ -84,9 +98,16 @@ const server = createApp({
   accessTokens,
   seatHoldRateLimitMax: env.SEAT_HOLD_RATE_LIMIT_MAX,
   seatHoldRateLimitWindowMs: env.SEAT_HOLD_RATE_LIMIT_WINDOW_MS,
+  checkInService,
+  staffCheckInGuard,
+  checkInRateLimitMax: env.CHECK_IN_RATE_LIMIT_MAX,
+  checkInRateLimitWindowMs: env.CHECK_IN_RATE_LIMIT_WINDOW_MS,
+  analyticsService,
+  analyticsGuard,
   shareService,
   webAppUrl: env.WEB_APP_URL,
   trustProxy: env.TRUST_PROXY,
+  paymentWebhookService,
 }).listen(env.API_PORT, (err) => {
   if (err) throw err;
   logger.info({ port: env.API_PORT, nodeEnv: env.NODE_ENV }, `đang chạy tại http://localhost:${env.API_PORT}`);
