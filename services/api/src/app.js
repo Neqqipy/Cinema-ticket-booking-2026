@@ -1,3 +1,4 @@
+import compression from 'compression';
 import express from 'express';
 import swaggerUi from 'swagger-ui-express';
 import { createLogger, requestLogger } from '@cinema/observability';
@@ -90,6 +91,7 @@ export function createApp({
   app.disable('x-powered-by');
   app.set('trust proxy', trustProxy);
   app.use(requestLogger({ logger }));
+  app.use(compression({ threshold: 1024 }));
   app.use(
     express.json({
       limit: '100kb',

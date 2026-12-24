@@ -44,7 +44,8 @@ try {
   throw err;
 }
 
-const db = createDb(env.CORE_DATABASE_URL, { pool: { max: 1 } });
+// Tắt statement_timeout (0) cho tiến trình CLI migrate/seed để tránh ngắt giữa chừng khi tạo chỉ mục lớn
+const db = createDb(env.CORE_DATABASE_URL, { pool: { max: 1 }, statementTimeoutMs: 0 });
 try {
   await COMMANDS[command](db);
 } catch (err) {
