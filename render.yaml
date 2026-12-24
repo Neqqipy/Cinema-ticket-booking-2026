@@ -1,0 +1,130 @@
+# Render Blueprint (Task #47) - triển khai 3 dịch vụ Express lên Render gói Free.
+# Hướng dẫn đầy đủ: docs/deploy-cloud.md
+#
+# - Build bằng Dockerfile sẵn có (context là gốc repo), entrypoint tự chạy migrate/seed khi bật cờ.
+# - buildFilter: chỉ rebuild dịch vụ có thư mục bị thay đổi khi merge vào main.
+# - Biến `sync: false` phải nhập tay trên Render Dashboard (chuỗi kết nối CSDL, tài khoản SMTP).
+# - Các dịch vụ gọi nhau qua URL HTTPS công khai (gói Free không nhận traffic Private Network).
+#   Nếu Render gán tên miền khác (thêm hậu tố), sửa các URL *.onrender.com bên dưới và apps/web/vercel.json.
+
+envVarGroups:
+  - name: cinema-shared-secrets
+    envVars:
+      # Dùng chung giữa payment (ký) và api (xác thực) webhook thanh toán
+      - key: PAYMENT_WEBHOOK_HMAC_SECRET
+        generateValue: true
+
+services:
+  - type: web
+    name: cinema-ticket-booking-api
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./services/api/Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    autoDeployTrigger: commit
+    buildFilter:
+      paths:
+        - services/api/**
+        - packages/shared-schemas/**
+        - packages/observability/**
+        - docker/service-entrypoint.sh
+        - package-lock.json
+    envVars:
+      - fromGroup: cinema-shared-secrets
+      - key: TZ
+        value: Asia/Ho_Chi_Minh
+      - key: CORE_DATABASE_URL
+        sync: false
+      - key: DB_SSL
+        value: require
+      - key: DB_MIGRATE_ON_START
+        value: 'true'
+      # Bật cho lần deploy đầu để nạp dữ liệu mẫu (seed idempotent), sau đó chuyển false
+      - key: DB_SEED_ON_START
+        value: 'true'
+      - key: CORS_ORIGIN
+        value: https://cinema-ticket-booking-frontend.vercel.app
+      - key: WEB_APP_URL
+        value: https://cinema-ticket-booking-frontend.vercel.app
+      - key: NOTIFICATION_SERVICE_URL
+        value: https://cinema-ticket-booking-notification.onrender.com
+      - key: JWT_ACCESS_SECRET
+        generateValue: true
+      - key: QR_TICKET_HMAC_SECRET
+        generateValue: true
+      - key: JWT_ISSUER
+        value: cinema-core-api
+      - key: JWT_AUDIENCE
+        value: cinema-web-client
+      - key: REFRESH_COOKIE_SECURE
+        value: 'true'
+      # SPA gọi qua Vercel rewrite: client -> Vercel -> proxy Render -> api (2 hop tin cậy),
+      # để rate limit theo IP thật của khách thay vì IP chung của Vercel.
+      - key: TRUST_PROXY
+        value: '2'
+
+  - type: web
+    name: cinema-ticket-booking-payment
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./services/payment/Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    autoDeployTrigger: commit
+    buildFilter:
+      paths:
+        - services/payment/**
+        - packages/shared-schemas/**
+        - packages/observability/**
+        - docker/service-entrypoint.sh
+        - package-lock.json
+    envVars:
+      - fromGroup: cinema-shared-secrets
+      - key: TZ
+        value: Asia/Ho_Chi_Minh
+      - key: PAYMENT_DATABASE_URL
+        sync: false
+      - key: DB_SSL
+        value: require
+      - key: DB_MIGRATE_ON_START
+        value: 'true'
+      - key: CORE_WEBHOOK_URL
+        value: https://cinema-ticket-booking-api.onrender.com/api/v1/webhooks/payment
+      # Cold start của api trên gói Free có thể tới 30-60 giây
+      - key: WEBHOOK_TIMEOUT_MS
+        value: '30000'
+
+  - type: web
+    name: cinema-ticket-booking-notification
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./services/notification/Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    autoDeployTrigger: commit
+    buildFilter:
+      paths:
+        - services/notification/**
+        - packages/shared-schemas/**
+        - packages/observability/**
+        - docker/service-entrypoint.sh
+        - package-lock.json
+    envVars:
+      - key: TZ
+        value: Asia/Ho_Chi_Minh
+      # Render Free chặn cổng SMTP 25/465/587: dùng Brevo qua cổng 2525 (STARTTLS)
+      - key: SMTP_HOST
+        value: smtp-relay.brevo.com
+      - key: SMTP_PORT
+        value: '2525'
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASS
+        sync: false
+      # Phải là địa chỉ người gửi đã xác minh trên Brevo, ví dụ "CinemaVN Ticket <ban@gmail.com>"
+      - key: MAIL_FROM
+        sync: false
