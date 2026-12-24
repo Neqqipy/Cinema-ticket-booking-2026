@@ -12,8 +12,10 @@ const REQUIRED = [
   'NOTIFICATION_SERVICE_URL',
   'WEB_APP_URL',
   'JWT_ACCESS_SECRET',
+  'QR_TICKET_HMAC_SECRET',
   'JWT_ISSUER',
   'JWT_AUDIENCE',
+  'PAYMENT_WEBHOOK_HMAC_SECRET',
 ];
 
 describe('loadEnv (api)', () => {
@@ -44,6 +46,11 @@ describe('loadEnv (api)', () => {
   it('từ chối JWT_ACCESS_SECRET ngắn hơn 32 byte', () => {
     expect(() => loadEnv({ ...exampleEnv, JWT_ACCESS_SECRET: 'x'.repeat(31) })).toThrow(/tối thiểu 32 byte/);
     expect(() => loadEnv({ ...exampleEnv, JWT_ACCESS_SECRET: 'x'.repeat(32) })).not.toThrow();
+  });
+
+  it('từ chối QR_TICKET_HMAC_SECRET ngắn hơn 32 byte', () => {
+    expect(() => loadEnv({ ...exampleEnv, QR_TICKET_HMAC_SECRET: 'q'.repeat(31) })).toThrow(/tối thiểu 32 byte/);
+    expect(() => loadEnv({ ...exampleEnv, QR_TICKET_HMAC_SECRET: 'q'.repeat(32) })).not.toThrow();
   });
 
   it('REFRESH_COOKIE_SECURE mặc định true, chỉ nhận true hoặc false', () => {
@@ -78,5 +85,12 @@ describe('loadEnv (api)', () => {
     expect(loadEnv({ ...exampleEnv, TRUST_PROXY: 'true' }).TRUST_PROXY).toBe(true);
     expect(loadEnv({ ...exampleEnv, TRUST_PROXY: '1' }).TRUST_PROXY).toBe(1);
     expect(() => loadEnv({ ...exampleEnv, TRUST_PROXY: 'invalid' })).toThrow(/TRUST_PROXY/);
+  });
+
+  it('kiểm chứng PAYMENT_WEBHOOK_HMAC_SECRET >= 32 byte và WEBHOOK_TOLERANCE_SECONDS mặc định 300', () => {
+    const { WEBHOOK_TOLERANCE_SECONDS: _omit, ...withoutTol } = exampleEnv;
+    expect(loadEnv(withoutTol).WEBHOOK_TOLERANCE_SECONDS).toBe(300);
+    expect(() => loadEnv({ ...exampleEnv, PAYMENT_WEBHOOK_HMAC_SECRET: 'short' })).toThrow(/tối thiểu 32 byte/);
+    expect(() => loadEnv({ ...exampleEnv, WEBHOOK_TOLERANCE_SECONDS: '10' })).toThrow(/WEBHOOK_TOLERANCE_SECONDS/);
   });
 });

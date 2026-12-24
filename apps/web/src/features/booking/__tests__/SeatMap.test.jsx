@@ -4,6 +4,8 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
+import { AuthProvider } from '@/features/auth/AuthProvider';
+import { createAuthStore } from '@/features/auth/auth-store';
 import { BookingProvider } from '@/features/booking/BookingProvider';
 import { SeatMap } from '@/features/booking/SeatMap';
 import { SeatMapApiError, createSeatHold } from '@/features/booking/seat-map-api';
@@ -431,5 +433,158 @@ describe('SeatSelectionPage & seat-map-api (đồng bộ polling & giữ/nhả g
       }),
     ).rejects.toBeInstanceOf(SeatMapApiError);
     expect(alwaysFail).toHaveBeenCalledTimes(2);
+  });
+
+  it('tự gắn Authorization: Bearer từ authStore, không hiển thị sai ghế chưa hold trên banner và không chớp Skeleton khi đổi holdToken', async () => {
+    const user = userEvent.setup();
+    const customerAuthStore = createAuthStore({
+      user: { id: 'cust-1', email: 'khach@example.com', fullName: 'Khách Hàng', role: 'customer', cinemaId: null },
+      accessToken: 'jwt-customer-token-23',
+    });
+
+    const baseSeats = [
+      {
+        id: 'A1',
+        rowLabel: 'A',
+        seatNumber: 1,
+        seatType: 'standard',
+        coupleGroup: null,
+        isActive: true,
+        status: 'available',
+        heldByMe: false,
+        holdExpiresAt: null,
+      },
+      {
+        id: 'A2',
+        rowLabel: 'A',
+        seatNumber: 2,
+        seatType: 'standard',
+        coupleGroup: null,
+        isActive: true,
+        status: 'available',
+        heldByMe: false,
+        holdExpiresAt: null,
+      },
+      {
+        id: 'A3',
+        rowLabel: 'A',
+        seatNumber: 3,
+        seatType: 'standard',
+        coupleGroup: null,
+        isActive: true,
+        status: 'available',
+        heldByMe: false,
+        holdExpiresAt: null,
+      },
+      {
+        id: 'A4',
+        rowLabel: 'A',
+        seatNumber: 4,
+        seatType: 'standard',
+        coupleGroup: null,
+        isActive: true,
+        status: 'available',
+        heldByMe: false,
+        holdExpiresAt: null,
+      },
+    ];
+
+    let seatsFetchCount = 0;
+    let resolveDelayedSeats;
+    const fetchMock = vi.fn(async (url, init) => {
+      if (String(url).includes('/seats')) {
+        seatsFetchCount += 1;
+        // Lần fetch thứ 2 (khi đổi holdToken sau POST /holds) cố tình chậm để kiểm chứng không chớp Skeleton
+        if (seatsFetchCount === 2) {
+          await new Promise((resolve) => {
+            resolveDelayedSeats = resolve;
+          });
+        }
+        return jsonResponse({
+          data: {
+            showtimeId: SHOWTIME_ID,
+            auditoriumId: '22222222-2222-4222-8222-222222222201',
+            format: '2D',
+            startsAt: '2026-12-25T12:00:00.000Z',
+            status: 'on_sale',
+            summary: { total: 4, available: 4, held: 0, booked: 0, unavailable: 0 },
+            seats: baseSeats,
+          },
+        });
+      }
+      if (init?.method === 'POST' && String(url).endsWith('/holds')) {
+        const body = JSON.parse(init.body);
+        return jsonResponse(
+          {
+            data: {
+              holdToken: 'cccccccccccccccccccccccccccccccc',
+              showtimeId: SHOWTIME_ID,
+              seatIds: body.seatIds,
+              expiresAt: new Date(Date.now() + 7 * 60 * 1000).toISOString(),
+              ttlSeconds: 420,
+            },
+          },
+          201,
+        );
+      }
+      if (init?.method === 'DELETE' && String(url).includes('/holds/')) {
+        return new Response(null, { status: 204 });
+      }
+      return jsonResponse({ error: { code: 'NOT_FOUND', message: 'Not found' } }, 404);
+    });
+
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+
+    render(
+      <MemoryRouter initialEntries={[`/showtimes/${SHOWTIME_ID}/seats`]}>
+        <QueryClientProvider client={queryClient}>
+          <AuthProvider store={customerAuthStore}>
+            <BookingProvider user={customerAuthStore.getUser()}>
+              <SeatSelectionPage showtimeId={SHOWTIME_ID} pollIntervalMs={false} fetchImpl={fetchMock} />
+            </BookingProvider>
+          </AuthProvider>
+        </QueryClientProvider>
+      </MemoryRouter>,
+    );
+
+    await user.click(await screen.findByRole('button', { name: 'Ghế A1, Ghế thường, Còn trống' }));
+    await user.click(screen.getByRole('button', { name: 'Ghế A2, Ghế thường, Còn trống' }));
+    await user.click(screen.getByRole('button', { name: /giữ ghế đã chọn/i }));
+
+    // Xác minh banner thành công hiển thị đúng A1, A2 và không chớp Skeleton trong lúc refetch với holdToken mới
+    await waitFor(() => {
+      expect(screen.getByRole('status')).toHaveTextContent(/Đã giữ thành công A1, A2\./i);
+    });
+    expect(screen.queryByLabelText(/đang tải sơ đồ ghế/i)).not.toBeInTheDocument();
+    expect(screen.getByRole('grid', { name: /sơ đồ ghế phòng chiếu/i })).toBeInTheDocument();
+
+    // Kiểm tra POST /holds đã tự gắn Authorization: Bearer từ AuthProvider/authStore
+    const postHoldCall = fetchMock.mock.calls.find(
+      ([url, init]) => init?.method === 'POST' && String(url).endsWith('/holds'),
+    );
+    expect(postHoldCall?.[1]?.headers?.Authorization).toBe('Bearer jwt-customer-token-23');
+
+    if (resolveDelayedSeats) {
+      resolveDelayedSeats();
+    }
+
+    // Chọn thêm A3 khi chưa bấm Cập nhật giữ ghế -> banner vẫn chỉ báo A1, A2 kèm gợi ý cập nhật
+    await user.click(screen.getByRole('button', { name: 'Ghế A3, Ghế thường, Còn trống' }));
+    const statusBanner = screen.getByRole('status');
+    expect(statusBanner).toHaveTextContent(/Đã giữ thành công A1, A2\./i);
+    expect(statusBanner).not.toHaveTextContent(/Đã giữ thành công A1, A2, A3/i);
+    expect(statusBanner).toHaveTextContent(/Cập nhật giữ ghế/i);
+
+    // Hủy giữ ghế cũng tự gắn Authorization: Bearer từ authStore
+    await user.click(screen.getByRole('button', { name: /hủy giữ ghế/i }));
+    await waitFor(() => {
+      expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    });
+    const deleteHoldCall = fetchMock.mock.calls.find(
+      ([url, init]) => init?.method === 'DELETE' && String(url).includes('/holds/'),
+    );
+    expect(deleteHoldCall?.[1]?.headers?.Authorization).toBe('Bearer jwt-customer-token-23');
   });
 });

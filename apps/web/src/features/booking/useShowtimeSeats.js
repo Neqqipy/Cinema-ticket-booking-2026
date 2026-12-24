@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { fetchShowtimeSeats } from '@/features/booking/seat-map-api';
 
 export const DEFAULT_SEAT_POLL_INTERVAL_MS = 3000;
@@ -19,6 +19,7 @@ export function useShowtimeSeats(
     queryKey: [...showtimeSeatsQueryKey(showtimeId), holdToken ?? null],
     queryFn: ({ signal }) => fetchShowtimeSeats(showtimeId, { holdToken, signal, fetchImpl }),
     enabled: Boolean(showtimeId) && enabled,
+    placeholderData: keepPreviousData,
     refetchInterval,
     refetchIntervalInBackground: false,
     refetchOnWindowFocus: true,

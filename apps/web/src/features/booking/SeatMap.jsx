@@ -67,7 +67,7 @@ const SEAT_STATE_STYLES = Object.freeze({
   booked:
     'bg-slate-300 border-slate-500 text-slate-800 cursor-not-allowed dark:bg-zinc-800 dark:border-zinc-600 dark:text-zinc-400',
   unavailable:
-    'bg-slate-200 border-dashed border-slate-500 text-slate-700 cursor-not-allowed dark:bg-zinc-900 dark:border-zinc-700 dark:text-zinc-500',
+    'bg-slate-200 border-dashed border-slate-500 text-slate-700 cursor-not-allowed dark:bg-zinc-900 dark:border-zinc-700 dark:text-zinc-400',
 });
 
 /**
@@ -237,7 +237,7 @@ export function SeatMap({
                         onClick={() => handleToggleSeat(seat)}
                         onKeyDown={(event) => handleSeatKeyDown(event, rowIndex, colIndex)}
                         className={cn(
-                          'relative inline-flex h-8 min-w-8 items-center justify-center rounded-md border text-[11px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:h-9 sm:min-w-9 sm:text-xs',
+                          'relative inline-flex h-8 min-w-8 items-center justify-center rounded-md border text-[11px] font-semibold transition-colors focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:h-9 sm:min-w-9 sm:text-xs',
                           SEAT_STATE_STYLES[visualState],
                           isCoupleStart && 'rounded-r-none border-r-0',
                           isCoupleEnd && 'rounded-l-none',

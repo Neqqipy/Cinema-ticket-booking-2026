@@ -47,6 +47,8 @@ describe('OpenAPI 3.1 & Swagger UI (api)', () => {
     expect(doc.paths?.['/api/v1/holds']?.post?.responses).toHaveProperty('409');
     expect(doc.paths?.['/api/v1/holds']?.post?.responses).toHaveProperty('429');
     expect(doc.paths?.['/api/v1/holds/{holdToken}']?.delete?.operationId).toBe('releaseSeatHold');
+    expect(doc.paths?.['/api/v1/webhooks/payment']?.post?.operationId).toBe('receivePaymentWebhook');
+    expect(doc.paths?.['/api/v1/webhooks/payment']?.post?.responses).toHaveProperty('401');
     expect(doc.components?.securitySchemes).toHaveProperty('bearerAuth');
     expect(doc.security).toEqual([{ bearerAuth: [] }]);
   });

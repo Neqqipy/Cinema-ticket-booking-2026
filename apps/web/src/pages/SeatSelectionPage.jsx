@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { DEFAULT_MAX_SEATS_PER_SELECTION, validateSeatSelection } from '@cinema/shared-schemas/seat-rules';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { AlertCircle, CheckCircle2, Clock, RefreshCw, Ticket } from 'lucide-react';
@@ -7,6 +7,8 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
+import { AuthStoreContext } from '@/features/auth/auth-context';
+import { authStore as defaultAuthStore } from '@/features/auth/auth-store';
 import { useBooking } from '@/features/booking/booking-context';
 import { SeatMap } from '@/features/booking/SeatMap';
 import { createSeatHold, releaseSeatHold } from '@/features/booking/seat-map-api';
@@ -41,37 +43,48 @@ export function SeatSelectionPage({
   const showtimeId = propShowtimeId ?? params.showtimeId ?? '';
   const queryClient = useQueryClient();
   const { state: bookingState, selectShowtime, setSeats, setError, clearError } = useBooking();
+  const activeAuthStore = useContext(AuthStoreContext) ?? defaultAuthStore;
+  const authSession = useSyncExternalStore(
+    activeAuthStore.subscribe,
+    activeAuthStore.getSession,
+    activeAuthStore.getSession,
+  );
+  const currentUserId = authSession?.user?.id ?? null;
+  const resolvedAccessToken = accessToken !== undefined ? accessToken : (authSession?.accessToken ?? null);
 
-  const [holdToken, setHoldToken] = useState(null);
-  const [holdExpiresAt, setHoldExpiresAt] = useState(null);
+  const holdScopeKey = `${showtimeId}:${currentUserId ?? 'guest'}`;
+  const [holdSession, setHoldSession] = useState({
+    scopeKey: null,
+    holdToken: null,
+    holdExpiresAt: null,
+    heldSeatIds: [],
+  });
   const [nowMs, setNowMs] = useState(() => Date.now());
 
-  const prevShowtimeIdRef = useRef(showtimeId);
-  const holdTokenRef = useRef(holdToken);
+  const isSameScope = holdSession.scopeKey === holdScopeKey;
+  const activeHoldToken = isSameScope && bookingState.showtime?.id === showtimeId ? holdSession.holdToken : null;
+  const activeHoldExpiresAt =
+    isSameScope && bookingState.showtime?.id === showtimeId ? holdSession.holdExpiresAt : null;
+  const activeHeldSeatIds = useMemo(
+    () => (isSameScope && bookingState.showtime?.id === showtimeId ? holdSession.heldSeatIds : []),
+    [isSameScope, bookingState.showtime?.id, showtimeId, holdSession.heldSeatIds],
+  );
 
-  useEffect(() => {
-    holdTokenRef.current = holdToken;
-  }, [holdToken]);
+  const remainingSeconds = activeHoldExpiresAt
+    ? Math.max(0, Math.ceil((new Date(activeHoldExpiresAt).getTime() - nowMs) / 1000))
+    : 0;
+  const isHoldActive = Boolean(activeHoldToken) && remainingSeconds > 0;
+  const isHoldExpired = Boolean(activeHoldExpiresAt) && remainingSeconds === 0;
 
-  // Khi chuyển sang suất chiếu khác, nhả hold cũ (nếu có) và xóa holdToken trong RAM
-  useEffect(() => {
-    const previousId = prevShowtimeIdRef.current;
-    if (previousId && previousId !== showtimeId && holdTokenRef.current) {
-      releaseSeatHold({
-        holdToken: holdTokenRef.current,
-        showtimeId: previousId,
-        accessToken,
-        fetchImpl,
-      }).catch(() => {});
-    }
-    prevShowtimeIdRef.current = showtimeId;
-  }, [showtimeId, accessToken, fetchImpl]);
-
-  const activeHoldToken = bookingState.showtime?.id === showtimeId ? holdToken : null;
-  const activeHoldExpiresAt = bookingState.showtime?.id === showtimeId ? holdExpiresAt : null;
+  const prevScopeRef = useRef({
+    showtimeId,
+    userId: currentUserId,
+    accessToken: resolvedAccessToken,
+    holdToken: null,
+  });
 
   const seatsQuery = useShowtimeSeats(showtimeId, {
-    holdToken: activeHoldToken,
+    holdToken: isHoldActive ? activeHoldToken : null,
     refetchInterval: pollIntervalMs,
     enabled: Boolean(showtimeId),
     fetchImpl,
@@ -135,12 +148,6 @@ export function SeatSelectionPage({
     return () => clearInterval(timer);
   }, [activeHoldExpiresAt]);
 
-  const remainingSeconds = activeHoldExpiresAt
-    ? Math.max(0, Math.ceil((new Date(activeHoldExpiresAt).getTime() - nowMs) / 1000))
-    : 0;
-  const isHoldActive = Boolean(activeHoldToken) && remainingSeconds > 0;
-  const isHoldExpired = Boolean(activeHoldExpiresAt) && remainingSeconds === 0;
-
   const handleSelectionChange = useCallback(
     (nextIds) => {
       clearError();
@@ -174,27 +181,63 @@ export function SeatSelectionPage({
         showtimeId,
         seatIds: selectedSeatIds,
         holdToken: isHoldActive ? activeHoldToken : null,
-        accessToken,
+        accessToken: resolvedAccessToken,
         fetchImpl,
       }),
     onSuccess: (hold) => {
       clearError();
       setNowMs(Date.now());
-      if (hold?.holdToken) {
-        setHoldToken(hold.holdToken);
-      }
-      if (hold?.expiresAt) {
-        setHoldExpiresAt(hold.expiresAt);
-      }
+      setHoldSession({
+        scopeKey: holdScopeKey,
+        holdToken: hold?.holdToken ?? activeHoldToken ?? null,
+        holdExpiresAt: hold?.expiresAt ?? activeHoldExpiresAt ?? null,
+        heldSeatIds: Array.isArray(hold?.seatIds) ? hold.seatIds : [],
+      });
       queryClient.invalidateQueries({ queryKey: showtimeSeatsQueryKey(showtimeId) });
+    },
+    onError: (err) => {
+      if (err?.status === 409) {
+        queryClient.invalidateQueries({ queryKey: showtimeSeatsQueryKey(showtimeId) });
+      }
     },
   });
 
+  const resetHoldMutation = holdMutation.reset;
+
+  // Khi đổi suất chiếu hoặc đổi tài khoản / đăng xuất: nhả hold cũ (nếu đổi suất chiếu) và reset trạng thái mutation
+  useEffect(() => {
+    const previous = prevScopeRef.current;
+    const scopeChanged = previous.showtimeId !== showtimeId || previous.userId !== currentUserId;
+    if (scopeChanged) {
+      if (previous.showtimeId && previous.showtimeId !== showtimeId && previous.holdToken) {
+        releaseSeatHold({
+          holdToken: previous.holdToken,
+          showtimeId: previous.showtimeId,
+          accessToken: previous.accessToken,
+          fetchImpl,
+        }).catch(() => {});
+      }
+      resetHoldMutation();
+    }
+    prevScopeRef.current = {
+      showtimeId,
+      userId: currentUserId,
+      accessToken: resolvedAccessToken,
+      holdToken: isHoldActive ? activeHoldToken : null,
+    };
+  }, [showtimeId, currentUserId, resolvedAccessToken, isHoldActive, activeHoldToken, fetchImpl, resetHoldMutation]);
+
   const releaseMutation = useMutation({
-    mutationFn: () => releaseSeatHold({ holdToken: activeHoldToken, showtimeId, accessToken, fetchImpl }),
+    mutationFn: () =>
+      releaseSeatHold({
+        holdToken: activeHoldToken,
+        showtimeId,
+        accessToken: resolvedAccessToken,
+        fetchImpl,
+      }),
     onSuccess: () => {
-      setHoldToken(null);
-      setHoldExpiresAt(null);
+      setHoldSession({ scopeKey: holdScopeKey, holdToken: null, holdExpiresAt: null, heldSeatIds: [] });
+      resetHoldMutation();
       setSeats([]);
       clearError();
       queryClient.invalidateQueries({ queryKey: showtimeSeatsQueryKey(showtimeId) });
@@ -208,6 +251,21 @@ export function SeatSelectionPage({
       return found ? getSeatCode(found) : id;
     });
   }, [normalizedSeats, selectedSeatIds]);
+
+  const heldCodes = useMemo(() => {
+    const seatById = new Map(normalizedSeats.map((seat) => [seat.id, seat]));
+    return activeHeldSeatIds.map((id) => {
+      const found = seatById.get(id);
+      return found ? getSeatCode(found) : id;
+    });
+  }, [normalizedSeats, activeHeldSeatIds]);
+
+  const hasUnappliedSelectionChanges = useMemo(() => {
+    if (!isHoldActive || activeHeldSeatIds.length === 0) return false;
+    if (selectedSeatIds.length !== activeHeldSeatIds.length) return true;
+    const heldSet = new Set(activeHeldSeatIds);
+    return selectedSeatIds.some((id) => !heldSet.has(id));
+  }, [isHoldActive, activeHeldSeatIds, selectedSeatIds]);
 
   const canHold =
     selectedSeatIds.length > 0 &&
@@ -243,7 +301,10 @@ export function SeatSelectionPage({
             onClick={() => seatsQuery.refetch()}
             disabled={seatsQuery.isFetching}
           >
-            <RefreshCw className={`mr-1.5 h-3.5 w-3.5 ${seatsQuery.isFetching ? 'animate-spin' : ''}`} />
+            <RefreshCw
+              aria-hidden="true"
+              className={`mr-1.5 h-3.5 w-3.5 ${seatsQuery.isFetching ? 'animate-spin' : ''}`}
+            />
             Làm mới
           </Button>
         </div>
@@ -269,13 +330,18 @@ export function SeatSelectionPage({
         </div>
       ) : null}
 
-      {holdMutation.isSuccess && isHoldActive ? (
+      {holdMutation.isSuccess && isHoldActive && heldCodes.length > 0 ? (
         <div
           role="status"
           className="flex items-center gap-2 rounded-lg border border-success/40 bg-success/10 px-3.5 py-2 text-sm text-success dark:text-emerald-300"
         >
           <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>Đã giữ thành công {selectedCodes.join(', ')}. Hoàn tất đặt vé trước khi hết thời gian giữ ghế.</span>
+          <span>
+            Đã giữ thành công {heldCodes.join(', ')}. Hoàn tất đặt vé trước khi hết thời gian giữ ghế.
+            {hasUnappliedSelectionChanges
+              ? ' Bạn vừa thay đổi lựa chọn ghế, hãy bấm "Cập nhật giữ ghế" để lưu thay đổi.'
+              : ''}
+          </span>
         </div>
       ) : null}
 

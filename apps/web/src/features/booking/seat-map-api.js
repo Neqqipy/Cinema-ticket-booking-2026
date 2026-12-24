@@ -1,4 +1,7 @@
-const DEFAULT_CORE_API_URL = 'http://localhost:3000/api/v1';
+import { authStore } from '@/features/auth/auth-store';
+import { getCoreApiBaseUrl } from '@/lib/api-client';
+
+export { getCoreApiBaseUrl };
 
 export class SeatMapApiError extends Error {
   constructor({ status, code, message, details = [] }) {
@@ -10,9 +13,11 @@ export class SeatMapApiError extends Error {
   }
 }
 
-export function getCoreApiBaseUrl() {
-  const configured = typeof import.meta !== 'undefined' ? import.meta.env?.VITE_CORE_API_URL : undefined;
-  return (configured || DEFAULT_CORE_API_URL).replace(/\/+$/, '');
+function resolveAccessToken(accessToken) {
+  if (accessToken !== undefined) {
+    return accessToken;
+  }
+  return authStore.getAccessToken();
 }
 
 async function parseJsonSafe(response) {
@@ -62,8 +67,9 @@ async function postHoldOnce({ showtimeId, seatIds, holdToken, accessToken, fetch
     Accept: 'application/json',
     'Content-Type': 'application/json',
   };
-  if (accessToken) {
-    headers.Authorization = `Bearer ${accessToken}`;
+  const resolvedToken = resolveAccessToken(accessToken);
+  if (resolvedToken) {
+    headers.Authorization = `Bearer ${resolvedToken}`;
   }
 
   const body = { showtimeId, seatIds };
@@ -104,8 +110,9 @@ export async function createSeatHold({ showtimeId, seatIds, holdToken, accessTok
 export async function releaseSeatHold({ holdToken, showtimeId, accessToken, fetchImpl = fetch }) {
   if (!holdToken) return;
   const headers = { Accept: 'application/json' };
-  if (accessToken) {
-    headers.Authorization = `Bearer ${accessToken}`;
+  const resolvedToken = resolveAccessToken(accessToken);
+  if (resolvedToken) {
+    headers.Authorization = `Bearer ${resolvedToken}`;
   }
 
   const query = showtimeId ? `?${new URLSearchParams({ showtimeId })}` : '';
