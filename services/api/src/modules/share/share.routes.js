@@ -1,12 +1,5 @@
 import { Router } from 'express';
-import {
-  renderMovieShareHtml,
-  renderNotFoundShareHtml,
-  renderTicketShareHtml,
-  sanitizeShareUrl,
-} from './share.html.js';
-
-const BOOKING_CODE_REGEX = /^[A-Za-z0-9_-]{4,40}$/;
+import { renderMovieShareHtml, renderNotFoundShareHtml, sanitizeShareUrl } from './share.html.js';
 
 function buildRequestOrigin(req) {
   const host = req.get('host');
@@ -26,7 +19,7 @@ function buildSpaUrl(webAppUrl, pathname) {
 }
 
 /**
- * Router SSR công khai (`/share/movies/:slug`, `/share/tickets/:code`).
+ * Router SSR công khai (`/share/movies/:slug`).
  * Phải được gắn TRƯỚC `notFoundHandler` để crawler mạng xã hội và `curl` nhận trực tiếp HTML có OpenGraph.
  */
 export function createShareRouter({ shareService, webAppUrl = '' }) {
@@ -81,63 +74,6 @@ export function createShareRouter({ shareService, webAppUrl = '' }) {
     } catch (err) {
       if (err?.status === 504) {
         res.set('Cache-Control', 'no-store');
-        return res.status(504).send(
-          renderNotFoundShareHtml({
-            title: 'Tạm thời quá tải',
-            message: err.message,
-            spaUrl: fallbackSpaUrl,
-          }),
-        );
-      }
-      return next(err);
-    }
-  });
-
-  router.get('/tickets/:code', async (req, res, next) => {
-    const code = String(req.params.code ?? '').trim();
-    const fallbackSpaUrl = buildSpaUrl(safeWebOrigin, '/booking-lookup');
-
-    res.set('Content-Type', 'text/html; charset=utf-8');
-    res.set('X-Content-Type-Options', 'nosniff');
-    res.set('Cache-Control', 'no-store');
-
-    if (!BOOKING_CODE_REGEX.test(code)) {
-      return res.status(404).send(
-        renderNotFoundShareHtml({
-          title: 'Không tìm thấy vé chia sẻ',
-          message: 'Mã đặt chỗ không hợp lệ hoặc không tồn tại.',
-          spaUrl: fallbackSpaUrl,
-        }),
-      );
-    }
-
-    try {
-      const ticket = await shareService.getTicketShareData(code);
-      if (!ticket) {
-        return res.status(404).send(
-          renderNotFoundShareHtml({
-            title: 'Không tìm thấy vé chia sẻ',
-            message: 'Không tìm thấy thông tin vé tương ứng với mã đặt chỗ này.',
-            spaUrl: fallbackSpaUrl,
-          }),
-        );
-      }
-
-      const origin = buildRequestOrigin(req);
-      const shareUrl = origin ? `${origin}/share/tickets/${encodeURIComponent(ticket.bookingCode)}` : '';
-      const spaUrl = ticket.movieSlug
-        ? buildSpaUrl(safeWebOrigin, `/movies/${encodeURIComponent(ticket.movieSlug)}`)
-        : fallbackSpaUrl;
-
-      return res.status(200).send(
-        renderTicketShareHtml({
-          ticket,
-          shareUrl,
-          spaUrl,
-        }),
-      );
-    } catch (err) {
-      if (err?.status === 504) {
         return res.status(504).send(
           renderNotFoundShareHtml({
             title: 'Tạm thời quá tải',

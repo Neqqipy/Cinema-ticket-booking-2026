@@ -8,13 +8,6 @@ const HTML_ESCAPE_MAP = Object.freeze({
   "'": '&#39;',
 });
 
-const BOOKING_STATUS_LABELS = Object.freeze({
-  confirmed: 'Đã xác nhận',
-  pending_payment: 'Chờ thanh toán',
-  cancelled: 'Đã hủy',
-  expired: 'Đã hết hạn',
-});
-
 const MOVIE_STATUS_LABELS = Object.freeze({
   now_showing: 'Đang chiếu',
   coming_soon: 'Sắp chiếu',
@@ -133,10 +126,6 @@ const SHARED_STYLES = `
   .showtime-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
   .showtime-item { background: #18181b; border: 1px solid #27272a; border-radius: 12px; padding: 12px 14px; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
   .showtime-time { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 800; color: #fbbf24; font-size: 14px; white-space: nowrap; }
-  .ticket-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; margin-top: 16px; }
-  .ticket-cell { background: #18181b; border: 1px solid #27272a; border-radius: 12px; padding: 12px 14px; }
-  .ticket-label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: #a1a1aa; margin-bottom: 4px; }
-  .ticket-value { font-size: 15px; font-weight: 700; color: #f4f4f5; }
   footer { margin-top: 28px; font-size: 12px; color: #71717a; text-align: center; }
 `;
 
@@ -154,7 +143,7 @@ export function renderMovieShareHtml({ movie, showtimes = [], shareUrl = '', spa
   const safeOgImage = sanitizeShareUrl(movie.posterUrl, { baseOrigin: webOrigin, requireAbsoluteHttp: true });
   const safeImgSrc = sanitizeShareUrl(movie.posterUrl, { baseOrigin: webOrigin });
 
-  const pageTitle = `${title} — Đặt vé tại CineVN`;
+  const pageTitle = `${title} - Đặt vé tại CineVN`;
 
   const ogImageTags = safeOgImage
     ? `
@@ -239,76 +228,6 @@ export function renderMovieShareHtml({ movie, showtimes = [], shareUrl = '', spa
 </html>`;
 }
 
-export function renderTicketShareHtml({ ticket, shareUrl = '', spaUrl = '/' }) {
-  const movieTitle = ticket.movieTitle ?? 'Vé xem phim CineVN';
-  const statusLabel = BOOKING_STATUS_LABELS[ticket.status] ?? ticket.status ?? 'Đang xử lý';
-  const startsAtLabel = formatVnDateTime(ticket.startsAt);
-  const seatsLabel = Array.isArray(ticket.seats) && ticket.seats.length > 0 ? ticket.seats.join(', ') : 'Đang cập nhật';
-  const ogTitle = `Vé xem phim ${movieTitle} (${ticket.bookingCode})`;
-  const ogDesc = `Suất chiếu ${startsAtLabel} tại ${ticket.cinemaName || 'CineVN'} · Trạng thái: ${statusLabel}.`;
-
-  const safeShareUrl = sanitizeShareUrl(shareUrl, { requireAbsoluteHttp: true });
-  const safeSpaUrl = sanitizeShareUrl(spaUrl) ?? '/';
-  const canonicalTags = safeShareUrl
-    ? `
-  <link rel="canonical" href="${escapeHtml(safeShareUrl)}" />
-  <meta property="og:url" content="${escapeHtml(safeShareUrl)}" />`
-    : '';
-
-  return `<!DOCTYPE html>
-<html lang="vi">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="robots" content="noindex, nofollow" />
-  <title>${escapeHtml(ogTitle)}</title>
-  <meta name="description" content="${escapeHtml(ogDesc)}" />${canonicalTags}
-  <meta property="og:type" content="website" />
-  <meta property="og:site_name" content="CineVN" />
-  <meta property="og:locale" content="vi_VN" />
-  <meta property="og:title" content="${escapeHtml(ogTitle)}" />
-  <meta property="og:description" content="${escapeHtml(ogDesc)}" />
-  <style>${SHARED_STYLES}</style>
-</head>
-<body>
-  <main class="wrap">
-    <a class="brand" href="${escapeHtml(safeSpaUrl)}"><span class="brand-dot" aria-hidden="true"></span>CineVN Cinema</a>
-    <article class="card">
-      <div class="badges">
-        <span class="badge badge-primary">Mã vé: ${escapeHtml(ticket.bookingCode)}</span>
-        <span class="badge badge-warn">${escapeHtml(statusLabel)}</span>
-        ${ticket.format ? `<span class="badge">${escapeHtml(ticket.format)}</span>` : ''}
-      </div>
-      <h1>${escapeHtml(movieTitle)}</h1>
-      <p class="meta">Thông tin chia sẻ suất chiếu (đã ẩn toàn bộ dữ liệu cá nhân của khách hàng).</p>
-      <div class="ticket-grid">
-        <div class="ticket-cell">
-          <div class="ticket-label">Cụm rạp</div>
-          <div class="ticket-value">${escapeHtml(ticket.cinemaName || 'Hệ thống rạp CineVN')}</div>
-        </div>
-        <div class="ticket-cell">
-          <div class="ticket-label">Phòng chiếu</div>
-          <div class="ticket-value">${escapeHtml(ticket.auditoriumName || 'Đang cập nhật')}</div>
-        </div>
-        <div class="ticket-cell">
-          <div class="ticket-label">Suất chiếu (UTC+7)</div>
-          <div class="ticket-value">${escapeHtml(startsAtLabel)}</div>
-        </div>
-        <div class="ticket-cell">
-          <div class="ticket-label">Vị trí ghế</div>
-          <div class="ticket-value">${escapeHtml(seatsLabel)}</div>
-        </div>
-      </div>
-      <div style="margin-top:20px">
-        <a class="cta" href="${escapeHtml(safeSpaUrl)}">Mở ứng dụng CineVN</a>
-      </div>
-    </article>
-    <footer>Trang chia sẻ vé SSR · Không lưu bộ nhớ đệm · Múi giờ Asia/Ho_Chi_Minh (UTC+7)</footer>
-  </main>
-</body>
-</html>`;
-}
-
 export function renderNotFoundShareHtml({
   title = 'Không tìm thấy nội dung chia sẻ',
   message = 'Đường dẫn chia sẻ không tồn tại hoặc đã bị gỡ bỏ.',
@@ -321,7 +240,7 @@ export function renderNotFoundShareHtml({
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="robots" content="noindex, nofollow" />
-  <title>${escapeHtml(title)} — CineVN</title>
+  <title>${escapeHtml(title)} - CineVN</title>
   <style>${SHARED_STYLES}</style>
 </head>
 <body>

@@ -1,6 +1,8 @@
 import request from 'supertest';
-import { describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../src/app.js';
+import { createDb } from '../src/db/knex.js';
+import { createMoviesService } from '../src/modules/catalog/movies.service.js';
 import { escapeHtml, sanitizeShareUrl } from '../src/modules/share/share.html.js';
 import { createShareService } from '../src/modules/share/share.service.js';
 
@@ -27,19 +29,7 @@ const SAMPLE_SHOWTIMES = [
   },
 ];
 
-const SAMPLE_TICKET = {
-  bookingCode: 'CINE-2026-AB12',
-  status: 'confirmed',
-  startsAt: '2026-12-25T12:30:00.000Z',
-  format: 'IMAX',
-  movieTitle: 'Dune: Hành Tinh Cát 2',
-  movieSlug: 'dune-2',
-  cinemaName: 'CineVN Landmark 81',
-  auditoriumName: 'Phòng 03',
-  seats: ['E5', 'E6'],
-};
-
-describe('SSR Share helpers & routes (/share/movies/:slug, /share/tickets/:code)', () => {
+describe('SSR Share helpers & route (/share/movies/:slug)', () => {
   it('escapeHtml chuyển đổi đầy đủ ký tự đặc biệt HTML chống XSS', () => {
     expect(escapeHtml(`<script>alert("xss" & '1')</script>`)).toBe(
       '&lt;script&gt;alert(&quot;xss&quot; &amp; &#39;1&#39;)&lt;/script&gt;',
@@ -64,7 +54,6 @@ describe('SSR Share helpers & routes (/share/movies/:slug, /share/tickets/:code)
   it('GET /share/movies/:slug trả về HTML SSR đầy đủ thẻ OpenGraph og:title, og:description, og:image', async () => {
     const shareService = {
       getMovieShareData: vi.fn().mockResolvedValue({ movie: SAMPLE_MOVIE, showtimes: SAMPLE_SHOWTIMES }),
-      getTicketShareData: vi.fn(),
     };
     const app = createApp({ shareService, webAppUrl: 'https://cinevn.vn' });
 
@@ -92,7 +81,6 @@ describe('SSR Share helpers & routes (/share/movies/:slug, /share/tickets/:code)
     };
     const shareService = {
       getMovieShareData: vi.fn().mockResolvedValue({ movie: xssMovie, showtimes: [] }),
-      getTicketShareData: vi.fn(),
     };
     const app = createApp({ shareService, webAppUrl: 'https://cinevn.vn' });
 
@@ -109,7 +97,6 @@ describe('SSR Share helpers & routes (/share/movies/:slug, /share/tickets/:code)
   it('GET /share/movies/:slug trả về 404 HTML thân thiện khi không tìm thấy phim', async () => {
     const shareService = {
       getMovieShareData: vi.fn().mockResolvedValue(null),
-      getTicketShareData: vi.fn(),
     };
     const app = createApp({ shareService, webAppUrl: 'https://cinevn.vn' });
 
@@ -118,25 +105,6 @@ describe('SSR Share helpers & routes (/share/movies/:slug, /share/tickets/:code)
     expect(res.status).toBe(404);
     expect(res.headers['content-type']).toMatch(/text\/html/);
     expect(res.text).toContain('Không tìm thấy phim');
-    expect(res.text).toContain('noindex, nofollow');
-  });
-
-  it('GET /share/tickets/:code trả về HTML SSR kèm Cache-Control: no-store và không lộ PII', async () => {
-    const shareService = {
-      getMovieShareData: vi.fn(),
-      getTicketShareData: vi.fn().mockResolvedValue(SAMPLE_TICKET),
-    };
-    const app = createApp({ shareService, webAppUrl: 'https://cinevn.vn' });
-
-    const res = await request(app).get('/share/tickets/CINE-2026-AB12');
-
-    expect(res.status).toBe(200);
-    expect(res.headers['content-type']).toMatch(/text\/html/);
-    expect(res.headers['cache-control']).toBe('no-store');
-    expect(res.text).toContain('CINE-2026-AB12');
-    expect(res.text).toContain('Dune: Hành Tinh Cát 2');
-    expect(res.text).toContain('E5, E6');
-    expect(res.text).toContain('Đã xác nhận');
     expect(res.text).toContain('noindex, nofollow');
   });
 
@@ -157,5 +125,56 @@ describe('SSR Share helpers & routes (/share/movies/:slug, /share/tickets/:code)
     expect(res.headers['content-type']).toMatch(/text\/html/);
     expect(res.headers['cache-control']).toBe('no-store');
     expect(res.text).toContain('Quá thời gian tải dữ liệu trang chia sẻ');
+  });
+});
+
+describe.skipIf(!process.env.TEST_CORE_DATABASE_URL)('SSR Share integration (PostgreSQL 17)', () => {
+  let db;
+  let app;
+  let testMovieId;
+  const testSlug = `ssr-xss-check-${Date.now()}`;
+
+  beforeAll(async () => {
+    db = createDb(process.env.TEST_CORE_DATABASE_URL, { pool: { min: 0, max: 2 } });
+    await db.migrate.latest();
+
+    const [inserted] = await db('movies')
+      .insert({
+        title: 'Phim kiểm thử <script>alert(1)</script> "SSR"',
+        slug: testSlug,
+        description: 'Mô tả tích hợp PostgreSQL 17',
+        director: 'Đạo diễn kiểm thử',
+        duration_minutes: 120,
+        age_rating: 'T13',
+        poster_url: '/images/posters/test-ssr.jpg',
+        status: 'now_showing',
+      })
+      .returning(['id']);
+    testMovieId = inserted.id;
+
+    const moviesService = createMoviesService({ db });
+    const shareService = createShareService({ db, moviesService });
+    app = createApp({ shareService, webAppUrl: 'https://cinevn.vn' });
+  });
+
+  afterAll(async () => {
+    if (testMovieId) {
+      await db('movies').where({ id: testMovieId }).del();
+    }
+    if (db) {
+      await db.destroy();
+    }
+  });
+
+  it('truy vấn thật PostgreSQL 17 và render HTML SSR đã escape XSS đầy đủ', async () => {
+    const res = await request(app).get(`/share/movies/${testSlug}`);
+
+    expect(res.status).toBe(200);
+    expect(res.headers['content-type']).toMatch(/text\/html/);
+    expect(res.text).not.toContain('<script>alert(1)</script>');
+    expect(res.text).toContain(
+      '<meta property="og:title" content="Phim kiểm thử &lt;script&gt;alert(1)&lt;/script&gt; &quot;SSR&quot;" />',
+    );
+    expect(res.text).toContain('<meta property="og:image" content="https://cinevn.vn/images/posters/test-ssr.jpg" />');
   });
 });

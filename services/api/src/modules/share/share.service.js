@@ -4,7 +4,7 @@ const DEFAULT_TIMEOUT_MS = 3000;
 
 /**
  * Bọc tác vụ đọc dữ liệu SSR với timeout ngắn dùng `AbortSignal.timeout`
- * để tránh treo kết nối nếu truy vấn nội bộ hoặc dịch vụ phụ trợ phản hồi chậm.
+ * (kết hợp Knex `.timeout(ms, { cancel: true })` cho truy vấn SQL để hủy truy vấn thật trên PostgreSQL).
  */
 async function runWithTimeout(taskFn, timeoutMs = DEFAULT_TIMEOUT_MS) {
   const signal = AbortSignal.timeout(timeoutMs);
@@ -23,14 +23,18 @@ async function runWithTimeout(taskFn, timeoutMs = DEFAULT_TIMEOUT_MS) {
 
   try {
     return await Promise.race([Promise.resolve().then(() => taskFn(signal)), timeoutPromise]);
+  } catch (err) {
+    if (err?.name === 'KnexTimeoutError' || err?.code === '57014') {
+      throw new HttpError(504, 'SHARE_TIMEOUT', 'Quá thời gian tải dữ liệu trang chia sẻ. Vui lòng thử lại sau.');
+    }
+    throw err;
   } finally {
     signal.removeEventListener('abort', onAbort);
   }
 }
 
 /**
- * Dịch vụ đọc dữ liệu công khai cho các trang chia sẻ SSR (`/share/movies/:slug`, `/share/tickets/:code`).
- * Luôn lọc tối thiểu trường cần thiết và không bao giờ truy vấn/trả về PII khách hàng (email, SĐT, họ tên).
+ * Dịch vụ đọc dữ liệu công khai cho trang chia sẻ phim SSR (`/share/movies/:slug`).
  */
 export function createShareService({ db, moviesService, timeoutMs = DEFAULT_TIMEOUT_MS }) {
   return {
@@ -60,68 +64,12 @@ export function createShareService({ db, moviesService, timeoutMs = DEFAULT_TIME
             .andWhere('s.starts_at', '>=', db.fn.now())
             .orderBy('s.starts_at', 'asc')
             .limit(6)
-            .select('s.id', 's.starts_at as startsAt', 's.format', 'c.name as cinemaName', 'a.name as auditoriumName');
+            .select('s.id', 's.starts_at as startsAt', 's.format', 'c.name as cinemaName', 'a.name as auditoriumName')
+            .timeout(timeoutMs, { cancel: true });
           showtimes = rows;
         }
 
         return { movie, showtimes };
-      }, timeoutMs);
-    },
-
-    async getTicketShareData(bookingCode) {
-      return runWithTimeout(async () => {
-        if (!db) {
-          return null;
-        }
-        const normalizedCode = String(bookingCode ?? '')
-          .trim()
-          .toUpperCase();
-        if (!normalizedCode) {
-          return null;
-        }
-
-        // Chỉ chọn trường hiển thị vé không chứa PII (tuyệt đối không đọc email/SĐT/họ tên)
-        const row = await db('bookings as b')
-          .join('showtimes as s', 's.id', 'b.showtime_id')
-          .join('movies as m', 'm.id', 's.movie_id')
-          .join('cinemas as c', 'c.id', 's.cinema_id')
-          .join('auditoriums as a', 'a.id', 's.auditorium_id')
-          .where('b.booking_code', normalizedCode)
-          .first(
-            'b.id',
-            'b.booking_code as bookingCode',
-            'b.status',
-            's.starts_at as startsAt',
-            's.format',
-            'm.title as movieTitle',
-            'm.slug as movieSlug',
-            'c.name as cinemaName',
-            'a.name as auditoriumName',
-          );
-
-        if (!row) {
-          return null;
-        }
-
-        const seatRows = await db('booking_seats as bs')
-          .join('seats as st', 'st.id', 'bs.seat_id')
-          .where('bs.booking_id', row.id)
-          .andWhere('bs.is_active', true)
-          .orderBy('st.row_label', 'asc')
-          .orderBy('st.seat_number', 'asc')
-          .select('st.row_label as rowLabel', 'st.seat_number as seatNumber');
-
-        return {
-          bookingCode: row.bookingCode,
-          status: row.status,
-          startsAt: row.startsAt,
-          format: row.format,
-          movieTitle: row.movieTitle,
-          movieSlug: row.movieSlug,
-          cinemaName: row.cinemaName,
-          auditoriumName: row.auditoriumName,
-          seats: seatRows.map((s) => `${s.rowLabel}${s.seatNumber}`),
-        };
       }, timeoutMs);
     },
   };
