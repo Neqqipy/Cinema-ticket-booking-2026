@@ -7,145 +7,150 @@ export const SERVICE_NAME = 'api';
  * Biến môi trường bắt buộc của dịch vụ `api`.
  * Thêm biến mới tại đây (kèm cập nhật `.env.example` ở gốc repo) để dịch vụ báo lỗi rõ ràng khi thiếu.
  */
-export const envSchema = z.object({
-  NODE_ENV: envFields.nodeEnv(),
-  /** Mức log pino (fatal…trace, silent); mặc định info */
-  LOG_LEVEL: envFields.logLevel(),
-  /** Cổng HTTP của Core API */
-  API_PORT: envFields.port(),
-  /** CSDL riêng `cinema_core` */
-  CORE_DATABASE_URL: envFields.databaseUrl(),
-  /** Số kết nối tối thiểu giữ sẵn trong Knex pool (0-10); mặc định 2 */
-  DB_POOL_MIN: z.coerce
-    .number({ error: 'Phải là số nguyên' })
-    .int('Phải là số nguyên')
-    .min(0, 'DB_POOL_MIN phải từ 0 đến 10')
-    .max(10, 'DB_POOL_MIN phải từ 0 đến 10')
-    .default(2),
-  /** Số kết nối tối đa trong Knex pool (1-50); mặc định 10 */
-  DB_POOL_MAX: z.coerce
-    .number({ error: 'Phải là số nguyên' })
-    .int('Phải là số nguyên')
-    .min(1, 'DB_POOL_MAX phải từ 1 đến 50')
-    .max(50, 'DB_POOL_MAX phải từ 1 đến 50')
-    .default(10),
-  /** Giới hạn thời gian chạy tối đa cho 1 truy vấn SQL (ms, 500-60000); mặc định 5000 */
-  DB_STATEMENT_TIMEOUT_MS: z.coerce
-    .number({ error: 'Phải là số nguyên' })
-    .int('Phải là số nguyên')
-    .min(500, 'DB_STATEMENT_TIMEOUT_MS phải từ 500 đến 60000')
-    .max(60000, 'DB_STATEMENT_TIMEOUT_MS phải từ 500 đến 60000')
-    .default(5000),
-  /** Origin của SPA được phép gọi API (Task #39 sẽ siết whitelist) */
-  CORS_ORIGIN: envFields.string(),
-  /** Địa chỉ nội bộ của Notification Service (gửi email xác thực) */
-  NOTIFICATION_SERVICE_URL: envFields.url(),
-  /** Origin công khai của SPA, dùng dựng liên kết trong email (ví dụ /verify-email?token=...) */
-  WEB_APP_URL: envFields.url(),
-  /** Chi phí bcrypt (4-15); mặc định 12 */
-  BCRYPT_ROUNDS: z.coerce
-    .number({ error: 'Phải là số nguyên' })
-    .int('Phải là số nguyên')
-    .min(4, 'BCRYPT_ROUNDS phải từ 4 đến 15')
-    .max(15, 'BCRYPT_ROUNDS phải từ 4 đến 15')
-    .default(12),
-  /** Thời gian dọn phòng mặc định giữa 2 suất chiếu liên tiếp (phút, 0-120); mặc định 15 */
-  SHOWTIME_CLEANING_MINUTES: z.coerce
-    .number({ error: 'Phải là số nguyên' })
-    .int('Phải là số nguyên')
-    .min(0, 'SHOWTIME_CLEANING_MINUTES phải từ 0 đến 120')
-    .max(120, 'SHOWTIME_CLEANING_MINUTES phải từ 0 đến 120')
-    .default(15),
-  /** Thời hạn giữ ghế tạm thời (giây, 60-1800); mặc định 420 (7 phút) */
-  SEAT_HOLD_TTL_SECONDS: z.coerce
-    .number({ error: 'Phải là số nguyên' })
-    .int('Phải là số nguyên')
-    .min(60, 'SEAT_HOLD_TTL_SECONDS phải từ 60 đến 1800')
-    .max(1800, 'SEAT_HOLD_TTL_SECONDS phải từ 60 đến 1800')
-    .default(420),
-  /** Số ghế tối đa cho mỗi phiên giữ ghế (1-20); mặc định 8 */
-  SEAT_HOLD_MAX_SEATS: z.coerce
-    .number({ error: 'Phải là số nguyên' })
-    .int('Phải là số nguyên')
-    .min(1, 'SEAT_HOLD_MAX_SEATS phải từ 1 đến 20')
-    .max(20, 'SEAT_HOLD_MAX_SEATS phải từ 1 đến 20')
-    .default(8),
-  /** Giới hạn số lần gọi POST /holds trong mỗi cửa sổ rate limit (1-1000); mặc định 20 */
-  SEAT_HOLD_RATE_LIMIT_MAX: z.coerce
-    .number({ error: 'Phải là số nguyên' })
-    .int('Phải là số nguyên')
-    .min(1, 'SEAT_HOLD_RATE_LIMIT_MAX phải từ 1 đến 1000')
-    .max(1000, 'SEAT_HOLD_RATE_LIMIT_MAX phải từ 1 đến 1000')
-    .default(20),
-  /** Độ dài cửa sổ rate limit giữ ghế (ms, 1000-3600000); mặc định 60000 (1 phút) */
-  SEAT_HOLD_RATE_LIMIT_WINDOW_MS: z.coerce
-    .number({ error: 'Phải là số nguyên' })
-    .int('Phải là số nguyên')
-    .min(1000, 'SEAT_HOLD_RATE_LIMIT_WINDOW_MS phải từ 1000 đến 3600000')
-    .max(3600000, 'SEAT_HOLD_RATE_LIMIT_WINDOW_MS phải từ 1000 đến 3600000')
-    .default(60000),
-  /** Giới hạn số lần gọi POST /staff/check-in trong mỗi cửa sổ rate limit (1-1000); mặc định 60 */
-  CHECK_IN_RATE_LIMIT_MAX: z.coerce
-    .number({ error: 'Phải là số nguyên' })
-    .int('Phải là số nguyên')
-    .min(1, 'CHECK_IN_RATE_LIMIT_MAX phải từ 1 đến 1000')
-    .max(1000, 'CHECK_IN_RATE_LIMIT_MAX phải từ 1 đến 1000')
-    .default(60),
-  /** Độ dài cửa sổ rate limit soát vé (ms, 1000-3600000); mặc định 60000 (1 phút) */
-  CHECK_IN_RATE_LIMIT_WINDOW_MS: z.coerce
-    .number({ error: 'Phải là số nguyên' })
-    .int('Phải là số nguyên')
-    .min(1000, 'CHECK_IN_RATE_LIMIT_WINDOW_MS phải từ 1000 đến 3600000')
-    .max(3600000, 'CHECK_IN_RATE_LIMIT_WINDOW_MS phải từ 1000 đến 3600000')
-    .default(60000),
-  /** Cấu hình Express `trust proxy` khi chạy sau reverse proxy (`false`, `true` hoặc số hop >= 0); mặc định false */
-  TRUST_PROXY: z
-    .union([z.boolean(), z.string()])
-    .default('false')
-    .transform((value, ctx) => {
-      if (typeof value === 'boolean') return value;
-      const trimmed = value.trim().toLowerCase();
-      if (trimmed === '' || trimmed === 'false') return false;
-      if (trimmed === 'true') return true;
-      if (/^\d+$/.test(trimmed)) return Number(trimmed);
-      ctx.addIssue({
-        code: 'custom',
-        message: 'TRUST_PROXY chỉ nhận true, false hoặc số nguyên không âm (số hop proxy)',
-      });
-      return z.NEVER;
-    }),
-  /** Khóa ký HS256 của Access Token: tối thiểu 32 byte (256 bit) theo yêu cầu bảo mật 3.1 */
-  JWT_ACCESS_SECRET: envFields
-    .string()
-    .refine((value) => Buffer.byteLength(value, 'utf8') >= 32, 'JWT_ACCESS_SECRET phải dài tối thiểu 32 byte'),
-  /** Khóa ký HMAC-SHA256 riêng cho mã QR vé điện tử khi soát vé check-in (tối thiểu 32 byte) */
-  QR_TICKET_HMAC_SECRET: envFields
-    .string()
-    .refine((value) => Buffer.byteLength(value, 'utf8') >= 32, 'QR_TICKET_HMAC_SECRET phải dài tối thiểu 32 byte'),
-  /** Claim `iss` của Access Token */
-  JWT_ISSUER: envFields.string(),
-  /** Claim `aud` của Access Token */
-  JWT_AUDIENCE: envFields.string(),
-  /** Gắn cờ `Secure` cho cookie refresh token; chỉ tắt khi chạy local qua http. Mặc định true */
-  REFRESH_COOKIE_SECURE: z
-    .enum(['true', 'false'], { error: 'Chỉ nhận true hoặc false' })
-    .default('true')
-    .transform((value) => value === 'true'),
-  /** Khóa bí mật xác thực chữ ký HMAC-SHA256 cho webhook thanh toán (tối thiểu 32 byte) */
-  PAYMENT_WEBHOOK_HMAC_SECRET: envFields
-    .string()
-    .refine(
-      (value) => Buffer.byteLength(value, 'utf8') >= 32,
-      'PAYMENT_WEBHOOK_HMAC_SECRET phải dài tối thiểu 32 byte',
-    ),
-  /** Cửa sổ thời gian chống phát lại webhook (giây, 30-1800); mặc định 300 (5 phút) */
-  WEBHOOK_TOLERANCE_SECONDS: z.coerce
-    .number({ error: 'Phải là số nguyên' })
-    .int('Phải là số nguyên')
-    .min(30, 'WEBHOOK_TOLERANCE_SECONDS phải từ 30 đến 1800')
-    .max(1800, 'WEBHOOK_TOLERANCE_SECONDS phải từ 30 đến 1800')
-    .default(300),
-});
+export const envSchema = z
+  .object({
+    NODE_ENV: envFields.nodeEnv(),
+    /** Mức log pino (fatal…trace, silent); mặc định info */
+    LOG_LEVEL: envFields.logLevel(),
+    /** Cổng HTTP của Core API */
+    API_PORT: envFields.port(),
+    /** CSDL riêng `cinema_core` */
+    CORE_DATABASE_URL: envFields.databaseUrl(),
+    /** Số kết nối tối thiểu giữ sẵn trong Knex pool (0-10); mặc định 2 */
+    DB_POOL_MIN: z.coerce
+      .number({ error: 'Phải là số nguyên' })
+      .int('Phải là số nguyên')
+      .min(0, 'DB_POOL_MIN phải từ 0 đến 10')
+      .max(10, 'DB_POOL_MIN phải từ 0 đến 10')
+      .default(2),
+    /** Số kết nối tối đa trong Knex pool (1-50); mặc định 10 */
+    DB_POOL_MAX: z.coerce
+      .number({ error: 'Phải là số nguyên' })
+      .int('Phải là số nguyên')
+      .min(1, 'DB_POOL_MAX phải từ 1 đến 50')
+      .max(50, 'DB_POOL_MAX phải từ 1 đến 50')
+      .default(10),
+    /** Giới hạn thời gian chạy tối đa cho 1 truy vấn SQL (ms, 500-60000); mặc định 5000 */
+    DB_STATEMENT_TIMEOUT_MS: z.coerce
+      .number({ error: 'Phải là số nguyên' })
+      .int('Phải là số nguyên')
+      .min(500, 'DB_STATEMENT_TIMEOUT_MS phải từ 500 đến 60000')
+      .max(60000, 'DB_STATEMENT_TIMEOUT_MS phải từ 500 đến 60000')
+      .default(5000),
+    /** Origin của SPA được phép gọi API (Task #39 sẽ siết whitelist) */
+    CORS_ORIGIN: envFields.string(),
+    /** Địa chỉ nội bộ của Notification Service (gửi email xác thực) */
+    NOTIFICATION_SERVICE_URL: envFields.url(),
+    /** Origin công khai của SPA, dùng dựng liên kết trong email (ví dụ /verify-email?token=...) */
+    WEB_APP_URL: envFields.url(),
+    /** Chi phí bcrypt (4-15); mặc định 12 */
+    BCRYPT_ROUNDS: z.coerce
+      .number({ error: 'Phải là số nguyên' })
+      .int('Phải là số nguyên')
+      .min(4, 'BCRYPT_ROUNDS phải từ 4 đến 15')
+      .max(15, 'BCRYPT_ROUNDS phải từ 4 đến 15')
+      .default(12),
+    /** Thời gian dọn phòng mặc định giữa 2 suất chiếu liên tiếp (phút, 0-120); mặc định 15 */
+    SHOWTIME_CLEANING_MINUTES: z.coerce
+      .number({ error: 'Phải là số nguyên' })
+      .int('Phải là số nguyên')
+      .min(0, 'SHOWTIME_CLEANING_MINUTES phải từ 0 đến 120')
+      .max(120, 'SHOWTIME_CLEANING_MINUTES phải từ 0 đến 120')
+      .default(15),
+    /** Thời hạn giữ ghế tạm thời (giây, 60-1800); mặc định 420 (7 phút) */
+    SEAT_HOLD_TTL_SECONDS: z.coerce
+      .number({ error: 'Phải là số nguyên' })
+      .int('Phải là số nguyên')
+      .min(60, 'SEAT_HOLD_TTL_SECONDS phải từ 60 đến 1800')
+      .max(1800, 'SEAT_HOLD_TTL_SECONDS phải từ 60 đến 1800')
+      .default(420),
+    /** Số ghế tối đa cho mỗi phiên giữ ghế (1-20); mặc định 8 */
+    SEAT_HOLD_MAX_SEATS: z.coerce
+      .number({ error: 'Phải là số nguyên' })
+      .int('Phải là số nguyên')
+      .min(1, 'SEAT_HOLD_MAX_SEATS phải từ 1 đến 20')
+      .max(20, 'SEAT_HOLD_MAX_SEATS phải từ 1 đến 20')
+      .default(8),
+    /** Giới hạn số lần gọi POST /holds trong mỗi cửa sổ rate limit (1-1000); mặc định 20 */
+    SEAT_HOLD_RATE_LIMIT_MAX: z.coerce
+      .number({ error: 'Phải là số nguyên' })
+      .int('Phải là số nguyên')
+      .min(1, 'SEAT_HOLD_RATE_LIMIT_MAX phải từ 1 đến 1000')
+      .max(1000, 'SEAT_HOLD_RATE_LIMIT_MAX phải từ 1 đến 1000')
+      .default(20),
+    /** Độ dài cửa sổ rate limit giữ ghế (ms, 1000-3600000); mặc định 60000 (1 phút) */
+    SEAT_HOLD_RATE_LIMIT_WINDOW_MS: z.coerce
+      .number({ error: 'Phải là số nguyên' })
+      .int('Phải là số nguyên')
+      .min(1000, 'SEAT_HOLD_RATE_LIMIT_WINDOW_MS phải từ 1000 đến 3600000')
+      .max(3600000, 'SEAT_HOLD_RATE_LIMIT_WINDOW_MS phải từ 1000 đến 3600000')
+      .default(60000),
+    /** Giới hạn số lần gọi POST /staff/check-in trong mỗi cửa sổ rate limit (1-1000); mặc định 60 */
+    CHECK_IN_RATE_LIMIT_MAX: z.coerce
+      .number({ error: 'Phải là số nguyên' })
+      .int('Phải là số nguyên')
+      .min(1, 'CHECK_IN_RATE_LIMIT_MAX phải từ 1 đến 1000')
+      .max(1000, 'CHECK_IN_RATE_LIMIT_MAX phải từ 1 đến 1000')
+      .default(60),
+    /** Độ dài cửa sổ rate limit soát vé (ms, 1000-3600000); mặc định 60000 (1 phút) */
+    CHECK_IN_RATE_LIMIT_WINDOW_MS: z.coerce
+      .number({ error: 'Phải là số nguyên' })
+      .int('Phải là số nguyên')
+      .min(1000, 'CHECK_IN_RATE_LIMIT_WINDOW_MS phải từ 1000 đến 3600000')
+      .max(3600000, 'CHECK_IN_RATE_LIMIT_WINDOW_MS phải từ 1000 đến 3600000')
+      .default(60000),
+    /** Cấu hình Express `trust proxy` khi chạy sau reverse proxy (`false`, `true` hoặc số hop >= 0); mặc định false */
+    TRUST_PROXY: z
+      .union([z.boolean(), z.string()])
+      .default('false')
+      .transform((value, ctx) => {
+        if (typeof value === 'boolean') return value;
+        const trimmed = value.trim().toLowerCase();
+        if (trimmed === '' || trimmed === 'false') return false;
+        if (trimmed === 'true') return true;
+        if (/^\d+$/.test(trimmed)) return Number(trimmed);
+        ctx.addIssue({
+          code: 'custom',
+          message: 'TRUST_PROXY chỉ nhận true, false hoặc số nguyên không âm (số hop proxy)',
+        });
+        return z.NEVER;
+      }),
+    /** Khóa ký HS256 của Access Token: tối thiểu 32 byte (256 bit) theo yêu cầu bảo mật 3.1 */
+    JWT_ACCESS_SECRET: envFields
+      .string()
+      .refine((value) => Buffer.byteLength(value, 'utf8') >= 32, 'JWT_ACCESS_SECRET phải dài tối thiểu 32 byte'),
+    /** Khóa ký HMAC-SHA256 riêng cho mã QR vé điện tử khi soát vé check-in (tối thiểu 32 byte) */
+    QR_TICKET_HMAC_SECRET: envFields
+      .string()
+      .refine((value) => Buffer.byteLength(value, 'utf8') >= 32, 'QR_TICKET_HMAC_SECRET phải dài tối thiểu 32 byte'),
+    /** Claim `iss` của Access Token */
+    JWT_ISSUER: envFields.string(),
+    /** Claim `aud` của Access Token */
+    JWT_AUDIENCE: envFields.string(),
+    /** Gắn cờ `Secure` cho cookie refresh token; chỉ tắt khi chạy local qua http. Mặc định true */
+    REFRESH_COOKIE_SECURE: z
+      .enum(['true', 'false'], { error: 'Chỉ nhận true hoặc false' })
+      .default('true')
+      .transform((value) => value === 'true'),
+    /** Khóa bí mật xác thực chữ ký HMAC-SHA256 cho webhook thanh toán (tối thiểu 32 byte) */
+    PAYMENT_WEBHOOK_HMAC_SECRET: envFields
+      .string()
+      .refine(
+        (value) => Buffer.byteLength(value, 'utf8') >= 32,
+        'PAYMENT_WEBHOOK_HMAC_SECRET phải dài tối thiểu 32 byte',
+      ),
+    /** Cửa sổ thời gian chống phát lại webhook (giây, 30-1800); mặc định 300 (5 phút) */
+    WEBHOOK_TOLERANCE_SECONDS: z.coerce
+      .number({ error: 'Phải là số nguyên' })
+      .int('Phải là số nguyên')
+      .min(30, 'WEBHOOK_TOLERANCE_SECONDS phải từ 30 đến 1800')
+      .max(1800, 'WEBHOOK_TOLERANCE_SECONDS phải từ 30 đến 1800')
+      .default(300),
+  })
+  .refine((data) => data.DB_POOL_MIN <= data.DB_POOL_MAX, {
+    path: ['DB_POOL_MIN'],
+    message: 'DB_POOL_MIN không được lớn hơn DB_POOL_MAX',
+  });
 
 /** Đọc và kiểm chứng env; ném `EnvValidationError` liệt kê mọi biến thiếu/sai. */
 export function loadEnv(source = process.env) {

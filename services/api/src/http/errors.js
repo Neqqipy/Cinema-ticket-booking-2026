@@ -52,6 +52,13 @@ export function errorHandler(err, req, res, next) {
     const [status, code, message] = parserError;
     return sendError(res, status, { code, message });
   }
+  if (err?.code === '57014') {
+    getLogger(req.log)?.warn({ err }, 'Truy vấn CSDL vượt quá giới hạn statement_timeout');
+    return sendError(res, 504, {
+      code: 'DB_STATEMENT_TIMEOUT',
+      message: 'Truy vấn xử lý quá thời gian cho phép, vui lòng thử lại sau',
+    });
+  }
 
   getLogger(req.log)?.error({ err }, 'Lỗi không xử lý được');
   return sendError(res, 500, { code: 'INTERNAL_ERROR', message: 'Hệ thống đang gặp sự cố, vui lòng thử lại sau' });

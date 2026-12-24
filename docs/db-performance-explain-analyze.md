@@ -18,12 +18,17 @@ Bên cạnh các chỉ mục nền tảng trên `cinemas`, `auditoriums`, `seats
 | `idx_bookings_user_created`               | `bookings (user_id, created_at DESC)`   | Partial (`WHERE user_id IS NOT NULL`)  | Lịch sử đặt vé cá nhân (`/account/bookings`) sắp xếp mới nhất      |
 | `idx_bookings_showtime_confirmed_checkin` | `bookings (showtime_id, checked_in_at)` | Partial (`WHERE status = 'confirmed'`) | Danh sách khán giả soát vé Staff Check-in & thống kê doanh thu     |
 
+> **So sánh Partial Index mới (`idx_showtimes_on_sale_cinema_starts`) với Composite Index có sẵn (`idx_showtimes_cinema_starts`):**
+>
+> - Chỉ mục tổng hợp `idx_showtimes_cinema_starts (cinema_id, starts_at)` từ migration ban đầu lưu toàn bộ suất chiếu mọi trạng thái (`draft`, `on_sale`, `started`, `completed`, `cancelled`), nên kích thước chỉ mục tăng dần theo lịch sử vận hành và vẫn phải kiểm tra lọc lại cột `status`.
+> - Chỉ mục từng phần `idx_showtimes_on_sale_cinema_starts (cinema_id, starts_at) WHERE status = 'on_sale'` chỉ lập chỉ mục cho các suất đang mở bán (chiếm tỷ lệ nhỏ so với dữ liệu lịch sử đã chiếu), giữ kích thước chỉ mục gọn nhẹ nằm trọn trong bộ nhớ đệm (`shared_buffers`), bỏ qua bước lọc `status` và hỗ trợ `Index Scan` kèm thứ tự `starts_at` không cần `Sort` cho luồng đặt vé.
+
 ### 1.2. Cấu hình Knex Connection Pool & PostgreSQL `statement_timeout`
 
-Trong `services/api/src/db/knex.js` (đồng bộ `env.js` và `.env.example`):
+Trong `services/api/src/db/knex.js` (đồng bộ `env.js`, `.env.example` và `docker-compose.yml`):
 
-- **Connection Pool:** `min: 2` (`DB_POOL_MIN`), `max: 10` (`DB_POOL_MAX`, tự động kẹp `min <= max` cho các tiến trình CLI chạy `max: 1`), `idleTimeoutMillis: 30000`, `acquireTimeoutMillis: 10000`.
-- **PostgreSQL `statement_timeout`:** Mặc định **`5000 ms`** (`DB_STATEMENT_TIMEOUT_MS`), gắn trực tiếp vào cấu hình kết nối `pg` để chủ động hủy truy vấn chạy quá lâu, ngăn chặn tình trạng 1 truy vấn chậm làm treo và cạn kiệt toàn bộ pool (`max: 10`).
+- **Connection Pool:** `min: 2` (`DB_POOL_MIN`), `max: 10` (`DB_POOL_MAX`, kiểm chứng fail-fast `DB_POOL_MIN <= DB_POOL_MAX` trong `env.js`), `idleTimeoutMillis: 30000`, `acquireTimeoutMillis: 10000`.
+- **PostgreSQL `statement_timeout`:** Mặc định **`5000 ms`** (`DB_STATEMENT_TIMEOUT_MS`), gắn trực tiếp vào cấu hình kết nối `pg` để chủ động hủy truy vấn chạy quá lâu (trả lỗi `57014`, được `errorHandler` chuyển sang HTTP `504 DB_STATEMENT_TIMEOUT` thân thiện), ngăn chặn tình trạng 1 truy vấn chậm làm treo và cạn kiệt toàn bộ pool (`max: 10`). Riêng tiến trình CLI `migrate`/`seed` (`services/api/src/db/cli.js`) đặt tường minh `statementTimeoutMs: 0` để không bị ngắt giữa chừng khi tạo chỉ mục lớn.
 
 ### 1.3. Nén HTTP Response (`compression`)
 
@@ -109,12 +114,14 @@ Execution Time: 0.021 ms
 
 ---
 
-## 3. Đối chiếu với chỉ tiêu hiệu năng (SLA)
+## 3. Đối chiếu với chỉ tiêu hiệu năng (SLA - SQL & HTTP End-to-End)
 
-| Hạng mục đo                                                   | Chỉ tiêu mục tiêu               | Kết quả đo thực tế (SQL Execution)                                       | Trạng thái |
-| :------------------------------------------------------------ | :------------------------------ | :----------------------------------------------------------------------- | :--------- |
-| Truy vấn danh sách suất chiếu (`showtimes`)                   | `< 200 ms`                      | **`0.056 ms`** (`Index Scan` trên `idx_showtimes_on_sale_cinema_starts`) | **Đạt**    |
-| Truy vấn trạng thái ghế (`seats` + `holds` + `booking_seats`) | `< 100 ms`                      | **`0.914 ms`** (`Index Scan` / `Bitmap Index Scan` trên cả 3 bảng)       | **Đạt**    |
-| Tra cứu đơn theo mã đặt chỗ (`booking_code`)                  | `< 100 ms`                      | **`0.021 ms`** (`Index Scan` trên `uq_bookings_booking_code`)            | **Đạt**    |
-| Nén phản hồi HTTP (`compression`, payload ≥ 1 KB)             | Bật `gzip`                      | Xác nhận header `Content-Encoding: gzip` qua Supertest                   | **Đạt**    |
-| Bảo vệ connection pool khỏi truy vấn treo                     | `max: 10` + `statement_timeout` | `DB_POOL_MAX=10`, `DB_STATEMENT_TIMEOUT_MS=5000`                         | **Đạt**    |
+Đo thời gian phản hồi HTTP (5 lần chạy nối tiếp sau 1 lần warm-up, lấy trung vị, có bật `Accept-Encoding: gzip` qua Express 5 + Zod + `compression`) kết hợp cùng `Execution Time` thực tế trên PostgreSQL 17:
+
+| Hạng mục đo                                                   | Chỉ tiêu mục tiêu               | SQL Execution (PG 17)                                                    | HTTP Pipeline (trung vị 5 lần, gzip)                   | Trạng thái |
+| :------------------------------------------------------------ | :------------------------------ | :----------------------------------------------------------------------- | :----------------------------------------------------- | :--------- |
+| `GET /api/v1/showtimes` (lọc `on_sale` theo cụm rạp)          | `< 200 ms`                      | **`0.056 ms`** (`Index Scan` trên `idx_showtimes_on_sale_cinema_starts`) | **`4.98 ms`** (`3.76 KB` nén `gzip`)                   | **Đạt**    |
+| `GET /api/v1/showtimes/:id/seats` (80 ghế + holds + bookings) | `< 100 ms`                      | **`0.914 ms`** (`Index Scan` / `Bitmap Index Scan` trên cả 3 bảng)       | **`4.22 ms`** (`7.20 KB` nén `gzip`)                   | **Đạt**    |
+| Tra cứu đơn theo mã đặt chỗ (`booking_code`)                  | `< 100 ms`                      | **`0.021 ms`** (`Index Scan` trên `uq_bookings_booking_code`)            | `< 10 ms`                                              | **Đạt**    |
+| Nén phản hồi HTTP (`compression`, payload >= 1 KB)            | Bật `gzip`                      | N/A                                                                      | Header `Content-Encoding: gzip` xác minh qua Supertest | **Đạt**    |
+| Bảo vệ connection pool khỏi truy vấn treo                     | `max: 10` + `statement_timeout` | Hủy `pg_sleep(0.5)` với mã `57014` (`50ms`)                              | Chuyển sang HTTP `504 DB_STATEMENT_TIMEOUT`            | **Đạt**    |

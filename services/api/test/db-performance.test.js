@@ -1,9 +1,11 @@
+import { EnvValidationError } from '@cinema/shared-schemas/env';
 import request from 'supertest';
 import { describe, expect, it, vi } from 'vitest';
 import { createApp } from '../src/app.js';
 import { loadEnv } from '../src/config/env.js';
 import {
   buildDbConfig,
+  createDb,
   DEFAULT_DB_ACQUIRE_TIMEOUT_MS,
   DEFAULT_DB_IDLE_TIMEOUT_MS,
   DEFAULT_DB_POOL_MAX,
@@ -20,6 +22,8 @@ const BASE_ENV = {
   NOTIFICATION_SERVICE_URL: 'http://localhost:3002',
   WEB_APP_URL: 'http://localhost:5173',
   JWT_ACCESS_SECRET: 'change_me_test_secret_at_least_32_characters_long',
+  QR_TICKET_HMAC_SECRET: 'change_me_qr_hmac_secret_at_least_32_characters',
+  PAYMENT_WEBHOOK_HMAC_SECRET: 'change_me_webhook_hmac_secret_at_least_32_chars',
   JWT_ISSUER: 'cinema-core-api',
   JWT_AUDIENCE: 'cinema-web-client',
 };
@@ -68,6 +72,37 @@ describe('DB performance config (Knex pool, statement_timeout) & HTTP gzip compr
     expect(custom.DB_POOL_MIN).toBe(1);
     expect(custom.DB_POOL_MAX).toBe(20);
     expect(custom.DB_STATEMENT_TIMEOUT_MS).toBe(8000);
+
+    expect(() =>
+      loadEnv({
+        ...BASE_ENV,
+        DB_POOL_MIN: '8',
+        DB_POOL_MAX: '4',
+      }),
+    ).toThrow(EnvValidationError);
+  });
+
+  it('buildDbConfig giữ statement_timeout=0 cho CLI migrate/seed', () => {
+    const cfg = buildDbConfig('postgresql://postgres:postgres_test_only@localhost:5432/cinema_core', {
+      pool: { max: 1 },
+      statementTimeoutMs: 0,
+    });
+    expect(cfg.connection.statement_timeout).toBe(0);
+    expect(cfg.pool.min).toBe(1);
+    expect(cfg.pool.max).toBe(1);
+  });
+
+  it('errorHandler chuyển mã lỗi PostgreSQL 57014 (statement_timeout) sang HTTP 504 an toàn', async () => {
+    const moviesService = {
+      list: vi
+        .fn()
+        .mockRejectedValue(Object.assign(new Error('canceling statement due to statement timeout'), { code: '57014' })),
+    };
+    const app = createApp({ moviesService });
+
+    const res = await request(app).get('/api/v1/movies');
+    expect(res.status).toBe(504);
+    expect(res.body.error.code).toBe('DB_STATEMENT_TIMEOUT');
   });
 
   it('compression nén gzip cho JSON response >= 1KB và bỏ qua response nhỏ (/health)', async () => {
@@ -98,5 +133,19 @@ describe('DB performance config (Knex pool, statement_timeout) & HTTP gzip compr
     const smallRes = await request(app).get('/health').set('Accept-Encoding', 'gzip');
     expect(smallRes.status).toBe(200);
     expect(smallRes.headers['content-encoding']).toBeUndefined();
+  });
+});
+
+describe.skipIf(!process.env.TEST_CORE_DATABASE_URL)('PostgreSQL 17 statement_timeout integration', () => {
+  it('hủy truy vấn vượt quá statementTimeoutMs và trả mã lỗi PostgreSQL 57014', async () => {
+    const db = createDb(process.env.TEST_CORE_DATABASE_URL, {
+      pool: { min: 0, max: 1 },
+      statementTimeoutMs: 50,
+    });
+    try {
+      await expect(db.raw('SELECT pg_sleep(0.5)')).rejects.toMatchObject({ code: '57014' });
+    } finally {
+      await db.destroy();
+    }
   });
 });
