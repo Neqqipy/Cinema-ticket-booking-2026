@@ -210,4 +210,16 @@ describe('createAccessGuards()', () => {
     await request(app).get('/probe').set('Authorization', bearer('staffA')).expect(403);
     await request(app).get('/probe').set('Authorization', bearer('customerA')).expect(403);
   });
+
+  it('staffCheckInGuard: Admin toàn chuỗi, Staff/Manager gắn cụm rạp, Customer 403', async () => {
+    const app = buildGuardedApp(createAccessGuards(accessTokens).staffCheckInGuard);
+    const admin = await request(app).get('/probe').set('Authorization', bearer('admin')).expect(200);
+    expect(admin.body.scopedCinemaId).toBeNull();
+    const staff = await request(app).get('/probe').set('Authorization', bearer('staffA')).expect(200);
+    expect(staff.body.scopedCinemaId).toBe(CINEMA_A);
+    const manager = await request(app).get('/probe').set('Authorization', bearer('managerA')).expect(200);
+    expect(manager.body.scopedCinemaId).toBe(CINEMA_A);
+    await request(app).get('/probe').set('Authorization', bearer('staffNoCinema')).expect(403);
+    await request(app).get('/probe').set('Authorization', bearer('customerA')).expect(403);
+  });
 });

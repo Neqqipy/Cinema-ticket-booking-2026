@@ -15,6 +15,22 @@ export const envSchema = z.object({
   PAYMENT_PORT: envFields.port(),
   /** CSDL riêng `cinema_payment` */
   PAYMENT_DATABASE_URL: envFields.databaseUrl(),
+  /** Khóa bí mật ký HMAC-SHA256 cho webhook thanh toán (tối thiểu 32 byte) */
+  PAYMENT_WEBHOOK_HMAC_SECRET: envFields
+    .string()
+    .refine(
+      (value) => Buffer.byteLength(value, 'utf8') >= 32,
+      'PAYMENT_WEBHOOK_HMAC_SECRET phải dài tối thiểu 32 byte',
+    ),
+  /** URL đích trên Core API để đẩy webhook thanh toán */
+  CORE_WEBHOOK_URL: envFields.url(),
+  /** Thời gian chờ tối đa cho mỗi lần gọi webhook (ms, 500-30000); mặc định 5000 */
+  WEBHOOK_TIMEOUT_MS: z.coerce
+    .number({ error: 'Phải là số nguyên' })
+    .int('Phải là số nguyên')
+    .min(500, 'WEBHOOK_TIMEOUT_MS phải từ 500 đến 30000')
+    .max(30000, 'WEBHOOK_TIMEOUT_MS phải từ 500 đến 30000')
+    .default(5000),
 });
 
 /** Đọc và kiểm chứng env; ném `EnvValidationError` liệt kê mọi biến thiếu/sai. */

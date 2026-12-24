@@ -84,6 +84,20 @@ export const envSchema = z.object({
     .min(1000, 'SEAT_HOLD_RATE_LIMIT_WINDOW_MS phải từ 1000 đến 3600000')
     .max(3600000, 'SEAT_HOLD_RATE_LIMIT_WINDOW_MS phải từ 1000 đến 3600000')
     .default(60000),
+  /** Giới hạn số lần gọi POST /staff/check-in trong mỗi cửa sổ rate limit (1-1000); mặc định 60 */
+  CHECK_IN_RATE_LIMIT_MAX: z.coerce
+    .number({ error: 'Phải là số nguyên' })
+    .int('Phải là số nguyên')
+    .min(1, 'CHECK_IN_RATE_LIMIT_MAX phải từ 1 đến 1000')
+    .max(1000, 'CHECK_IN_RATE_LIMIT_MAX phải từ 1 đến 1000')
+    .default(60),
+  /** Độ dài cửa sổ rate limit soát vé (ms, 1000-3600000); mặc định 60000 (1 phút) */
+  CHECK_IN_RATE_LIMIT_WINDOW_MS: z.coerce
+    .number({ error: 'Phải là số nguyên' })
+    .int('Phải là số nguyên')
+    .min(1000, 'CHECK_IN_RATE_LIMIT_WINDOW_MS phải từ 1000 đến 3600000')
+    .max(3600000, 'CHECK_IN_RATE_LIMIT_WINDOW_MS phải từ 1000 đến 3600000')
+    .default(60000),
   /** Cấu hình Express `trust proxy` khi chạy sau reverse proxy (`false`, `true` hoặc số hop >= 0); mặc định false */
   TRUST_PROXY: z
     .union([z.boolean(), z.string()])
@@ -104,6 +118,10 @@ export const envSchema = z.object({
   JWT_ACCESS_SECRET: envFields
     .string()
     .refine((value) => Buffer.byteLength(value, 'utf8') >= 32, 'JWT_ACCESS_SECRET phải dài tối thiểu 32 byte'),
+  /** Khóa ký HMAC-SHA256 riêng cho mã QR vé điện tử khi soát vé check-in (tối thiểu 32 byte) */
+  QR_TICKET_HMAC_SECRET: envFields
+    .string()
+    .refine((value) => Buffer.byteLength(value, 'utf8') >= 32, 'QR_TICKET_HMAC_SECRET phải dài tối thiểu 32 byte'),
   /** Claim `iss` của Access Token */
   JWT_ISSUER: envFields.string(),
   /** Claim `aud` của Access Token */
@@ -113,6 +131,20 @@ export const envSchema = z.object({
     .enum(['true', 'false'], { error: 'Chỉ nhận true hoặc false' })
     .default('true')
     .transform((value) => value === 'true'),
+  /** Khóa bí mật xác thực chữ ký HMAC-SHA256 cho webhook thanh toán (tối thiểu 32 byte) */
+  PAYMENT_WEBHOOK_HMAC_SECRET: envFields
+    .string()
+    .refine(
+      (value) => Buffer.byteLength(value, 'utf8') >= 32,
+      'PAYMENT_WEBHOOK_HMAC_SECRET phải dài tối thiểu 32 byte',
+    ),
+  /** Cửa sổ thời gian chống phát lại webhook (giây, 30-1800); mặc định 300 (5 phút) */
+  WEBHOOK_TOLERANCE_SECONDS: z.coerce
+    .number({ error: 'Phải là số nguyên' })
+    .int('Phải là số nguyên')
+    .min(30, 'WEBHOOK_TOLERANCE_SECONDS phải từ 30 đến 1800')
+    .max(1800, 'WEBHOOK_TOLERANCE_SECONDS phải từ 30 đến 1800')
+    .default(300),
 });
 
 /** Đọc và kiểm chứng env; ném `EnvValidationError` liệt kê mọi biến thiếu/sai. */

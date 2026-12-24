@@ -4,6 +4,7 @@ import { createApp } from './app.js';
 import { SERVICE_NAME, loadEnv } from './config/env.js';
 import { createDb } from './db/knex.js';
 import { createPaymentService } from './modules/payments/payment.service.js';
+import { createWebhookDispatcher } from './modules/webhooks/webhook-dispatcher.js';
 
 let env;
 try {
@@ -18,7 +19,14 @@ try {
 
 const logger = createLogger({ service: SERVICE_NAME, level: env.LOG_LEVEL });
 const db = createDb(env.PAYMENT_DATABASE_URL);
-const paymentService = createPaymentService({ db, logger });
+const webhookDispatcher = createWebhookDispatcher({
+  db,
+  targetUrl: env.CORE_WEBHOOK_URL,
+  secret: env.PAYMENT_WEBHOOK_HMAC_SECRET,
+  timeoutMs: env.WEBHOOK_TIMEOUT_MS,
+  logger,
+});
+const paymentService = createPaymentService({ db, logger, webhookDispatcher });
 
 const server = createApp({ logger, paymentService }).listen(env.PAYMENT_PORT, (err) => {
   if (err) throw err;
