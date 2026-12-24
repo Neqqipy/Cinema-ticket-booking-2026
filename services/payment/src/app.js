@@ -14,8 +14,13 @@ import { openApiDocument } from './openapi.js';
  * @param {object} [options]
  * @param {import('pino').Logger} [options.logger]
  * @param {ReturnType<import('./modules/payments/payment.service.js').createPaymentService>} [options.paymentService]
+ * @param {boolean} [options.exposeOpenApi=true] Công khai `/openapi.json`; server.js tắt khi NODE_ENV=production
  */
-export function createApp({ logger = createLogger({ service: SERVICE_NAME }), paymentService } = {}) {
+export function createApp({
+  logger = createLogger({ service: SERVICE_NAME }),
+  paymentService,
+  exposeOpenApi = true,
+} = {}) {
   const app = express();
   app.disable('x-powered-by');
   app.use(requestLogger({ logger }));
@@ -25,9 +30,11 @@ export function createApp({ logger = createLogger({ service: SERVICE_NAME }), pa
     res.json({ status: 'ok', service: SERVICE_NAME });
   });
 
-  app.get('/openapi.json', (_req, res) => {
-    res.json(openApiDocument);
-  });
+  if (exposeOpenApi) {
+    app.get('/openapi.json', (_req, res) => {
+      res.json(openApiDocument);
+    });
+  }
 
   if (paymentService) {
     app.use('/api/v1/payments', createPaymentsRouter({ paymentService }));

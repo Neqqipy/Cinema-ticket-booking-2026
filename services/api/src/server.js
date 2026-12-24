@@ -32,7 +32,7 @@ try {
 }
 
 const logger = createLogger({ service: SERVICE_NAME, level: env.LOG_LEVEL });
-const db = createDb(env.CORE_DATABASE_URL);
+const db = createDb(env.CORE_DATABASE_URL, { ssl: env.DB_SSL });
 
 const accessTokens = createAccessTokenService({
   secret: env.JWT_ACCESS_SECRET,

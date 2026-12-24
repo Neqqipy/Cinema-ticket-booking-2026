@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { envFields, parseEnv } from '@cinema/shared-schemas/env';
+import { envFields, parseEnv, withPlatformPort } from '@cinema/shared-schemas/env';
 
 export const SERVICE_NAME = 'api';
 
@@ -15,6 +15,8 @@ export const envSchema = z.object({
   API_PORT: envFields.port(),
   /** CSDL riêng `cinema_core` */
   CORE_DATABASE_URL: envFields.databaseUrl(),
+  /** SSL tới PostgreSQL: disable (local) | require (Supabase/Render) | verify-full; mặc định disable */
+  DB_SSL: envFields.dbSsl(),
   /** Origin của SPA được phép gọi API (Task #39 sẽ siết whitelist) */
   CORS_ORIGIN: envFields.string(),
   /** Địa chỉ nội bộ của Notification Service (gửi email xác thực) */
@@ -126,7 +128,10 @@ export const envSchema = z.object({
     .default(300),
 });
 
-/** Đọc và kiểm chứng env; ném `EnvValidationError` liệt kê mọi biến thiếu/sai. */
+/**
+ * Đọc và kiểm chứng env; ném `EnvValidationError` liệt kê mọi biến thiếu/sai.
+ * Khi chạy trên Cloud (Render), `API_PORT` lấy theo `PORT` do nền tảng cấp nếu chưa khai báo.
+ */
 export function loadEnv(source = process.env) {
-  return parseEnv(SERVICE_NAME, envSchema, source);
+  return parseEnv(SERVICE_NAME, envSchema, withPlatformPort(source, 'API_PORT'));
 }

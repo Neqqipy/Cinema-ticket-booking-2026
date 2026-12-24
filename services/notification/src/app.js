@@ -13,8 +13,9 @@ import { createNotificationsRouter } from './routes/notifications.routes.js';
  * @param {object} [options]
  * @param {import('pino').Logger} [options.logger]
  * @param {ReturnType<import('./mail/mailer.js').createMailer>} [options.mailer]
+ * @param {boolean} [options.exposeOpenApi=true] Công khai `/openapi.json`; server.js tắt khi NODE_ENV=production
  */
-export function createApp({ logger = createLogger({ service: SERVICE_NAME }), mailer } = {}) {
+export function createApp({ logger = createLogger({ service: SERVICE_NAME }), mailer, exposeOpenApi = true } = {}) {
   const app = express();
   app.disable('x-powered-by');
   app.use(requestLogger({ logger }));
@@ -24,9 +25,11 @@ export function createApp({ logger = createLogger({ service: SERVICE_NAME }), ma
     res.json({ status: 'ok', service: SERVICE_NAME });
   });
 
-  app.get('/openapi.json', (_req, res) => {
-    res.json(openApiDocument);
-  });
+  if (exposeOpenApi) {
+    app.get('/openapi.json', (_req, res) => {
+      res.json(openApiDocument);
+    });
+  }
 
   if (mailer) {
     app.use('/api/v1/notifications', createNotificationsRouter({ mailer }));

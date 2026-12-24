@@ -29,4 +29,21 @@ describe('loadEnv (notification)', () => {
   it('ép kiểu cổng sang số', () => {
     expect(loadEnv(exampleEnv).NOTIFICATION_PORT).toBeTypeOf('number');
   });
+
+  it('lắng nghe theo PORT của nền tảng Cloud khi không khai báo NOTIFICATION_PORT', () => {
+    const { NOTIFICATION_PORT: _omit, ...rest } = exampleEnv;
+    expect(loadEnv({ ...rest, PORT: '10000' }).NOTIFICATION_PORT).toBe(10000);
+  });
+
+  it('mặc định không đăng nhập SMTP, nhận cặp SMTP_USER/SMTP_PASS cho SMTP Cloud', () => {
+    expect(loadEnv(exampleEnv)).toMatchObject({ SMTP_SECURE: false, SMTP_USER: '', SMTP_PASS: '' });
+    const cloud = loadEnv({ ...exampleEnv, SMTP_USER: 'brevo-login', SMTP_PASS: 'smtp-key', SMTP_SECURE: 'true' });
+    expect(cloud).toMatchObject({ SMTP_SECURE: true, SMTP_USER: 'brevo-login', SMTP_PASS: 'smtp-key' });
+  });
+
+  it('báo lỗi khi chỉ khai báo một trong SMTP_USER/SMTP_PASS', () => {
+    expect(() => loadEnv({ ...exampleEnv, SMTP_USER: 'brevo-login' })).toThrow(
+      'SMTP_USER và SMTP_PASS phải khai báo cùng nhau',
+    );
+  });
 });

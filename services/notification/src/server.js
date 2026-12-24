@@ -16,9 +16,17 @@ try {
 }
 
 const logger = createLogger({ service: SERVICE_NAME, level: env.LOG_LEVEL });
-const mailer = createMailer({ host: env.SMTP_HOST, port: env.SMTP_PORT, from: env.MAIL_FROM });
+const mailer = createMailer({
+  host: env.SMTP_HOST,
+  port: env.SMTP_PORT,
+  secure: env.SMTP_SECURE,
+  user: env.SMTP_USER,
+  pass: env.SMTP_PASS,
+  from: env.MAIL_FROM,
+});
 
-createApp({ logger, mailer }).listen(env.NOTIFICATION_PORT, (err) => {
+// Production (Cloud) không công khai /openapi.json của dịch vụ nội bộ.
+createApp({ logger, mailer, exposeOpenApi: env.NODE_ENV !== 'production' }).listen(env.NOTIFICATION_PORT, (err) => {
   if (err) throw err;
   logger.info(
     { port: env.NOTIFICATION_PORT, nodeEnv: env.NODE_ENV },

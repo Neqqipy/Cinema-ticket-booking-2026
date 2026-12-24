@@ -34,4 +34,9 @@ describe('createApp (payment)', () => {
     const reused = await request(app).get('/health').set('x-request-id', 'trace-web-001');
     expect(reused.headers['x-request-id']).toBe('trace-web-001');
   });
+
+  it('ẩn /openapi.json khi tắt exposeOpenApi (production)', async () => {
+    expect((await request(app).get('/openapi.json')).status).toBe(200);
+    expect((await request(createApp({ exposeOpenApi: false })).get('/openapi.json')).status).toBe(404);
+  });
 });

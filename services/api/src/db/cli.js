@@ -35,7 +35,7 @@ if (!COMMANDS[command]) {
 
 let env;
 try {
-  env = parseEnv('api:db', z.object({ CORE_DATABASE_URL: envFields.databaseUrl() }));
+  env = parseEnv('api:db', z.object({ CORE_DATABASE_URL: envFields.databaseUrl(), DB_SSL: envFields.dbSsl() }));
 } catch (err) {
   if (err instanceof EnvValidationError) {
     console.error(err.message);
@@ -44,7 +44,7 @@ try {
   throw err;
 }
 
-const db = createDb(env.CORE_DATABASE_URL, { pool: { max: 1 } });
+const db = createDb(env.CORE_DATABASE_URL, { pool: { max: 1 }, ssl: env.DB_SSL });
 try {
   await COMMANDS[command](db);
 } catch (err) {
