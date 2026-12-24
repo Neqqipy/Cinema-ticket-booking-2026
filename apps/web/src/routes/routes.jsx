@@ -66,6 +66,10 @@ export function createAppRoutes(authStore) {
               lazy: lazyComponent(() => import('@/pages/MovieDetailPage'), 'MovieDetailPage'),
             },
             {
+              path: 'showtimes/:showtimeId/seats',
+              lazy: lazyComponent(() => import('@/pages/SeatSelectionPage'), 'SeatSelectionPage'),
+            },
+            {
               path: 'booking-lookup',
               lazy: lazyPlaceholder({
                 areaLabel: 'Công khai · Khách',

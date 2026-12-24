@@ -11,6 +11,7 @@ export default defineConfig({
   resolve: {
     alias: {
       '@': path.resolve(__dirname, './src'),
+      '@cinema/shared-schemas/seat-rules': path.resolve(__dirname, '../../packages/shared-schemas/src/seat-rules.js'),
     },
   },
   server: {
