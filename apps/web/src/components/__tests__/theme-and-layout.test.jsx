@@ -85,7 +85,11 @@ describe('Theme system and responsive layouts', () => {
       </MemoryRouter>,
     );
 
-    expect(screen.getByRole('link', { name: /CineVN/i })).toHaveAttribute('href', '/');
+    const logoLinks = screen.getAllByRole('link', { name: /CineVN/i });
+    expect(logoLinks).toHaveLength(2);
+    logoLinks.forEach((link) => {
+      expect(link).toHaveAttribute('href', '/');
+    });
     expect(screen.getByText('Nội dung trống')).toBeInTheDocument();
   });
 });
