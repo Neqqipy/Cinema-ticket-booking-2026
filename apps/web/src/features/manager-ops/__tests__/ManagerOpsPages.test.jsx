@@ -215,4 +215,41 @@ describe('ManagerShowtimesPage and ManagerBookingsPage', () => {
     expect(screen.getByText('A2')).toBeInTheDocument();
     expect(screen.getByText('Đã check-in')).toBeInTheDocument();
   });
+
+  it('ignores non-UUID showtimeId query param and blocks invalid fromDate > toDate range', async () => {
+    const user = userEvent.setup();
+    const bookingUrls = [];
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url) => {
+        const str = String(url);
+        if (str.includes('/cinemas')) {
+          return makeJsonResponse({
+            data: [{ id: CINEMA_ID, name: 'CineVN Nguyễn Văn Cừ' }],
+            meta: { page: 1, pageSize: 100, total: 1, totalPages: 1 },
+          });
+        }
+        if (str.includes('/showtimes/bookings')) {
+          bookingUrls.push(str);
+          return makeJsonResponse({ data: [], meta: { page: 1, pageSize: 10, total: 0, totalPages: 0 } });
+        }
+        return makeJsonResponse({ data: [] });
+      }),
+    );
+
+    renderOpsPage(<ManagerBookingsPage />, { initialEntry: '/manager/bookings?showtimeId=khong-hop-le' });
+
+    await waitFor(() => {
+      expect(bookingUrls.length).toBeGreaterThanOrEqual(1);
+    });
+    expect(bookingUrls.every((url) => !url.includes('showtimeId=khong-hop-le'))).toBe(true);
+
+    const countBefore = bookingUrls.length;
+    await user.type(screen.getByLabelText('Ngày tạo đơn từ'), '2026-12-28');
+    await user.type(screen.getByLabelText('Đến ngày'), '2026-12-20');
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Ngày kết thúc phải lớn hơn hoặc bằng ngày bắt đầu.');
+    expect(bookingUrls.length).toBe(countBefore + 1);
+  });
 });

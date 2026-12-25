@@ -66,6 +66,8 @@ export function ManagerShowtimesPage() {
 
   const effectiveCinemaId = isAdmin ? tableState.state.filters.cinemaId || '' : (user?.cinemaId ?? '');
   const hasCinemaScope = isAdmin || Boolean(effectiveCinemaId);
+  const dateRangeError =
+    fromDate && toDate && fromDate > toDate ? 'Ngày kết thúc phải lớn hơn hoặc bằng ngày bắt đầu.' : null;
 
   const cinemasQuery = useManagerCinemasQuery({ enabled: hasCinemaScope });
   const auditoriumsQuery = useManagerAuditoriumsQuery(effectiveCinemaId, { enabled: hasCinemaScope });
@@ -83,7 +85,7 @@ export function ManagerShowtimesPage() {
       sortBy: tableState.state.sort.key || 'startsAt',
       sortDir: tableState.state.sort.direction || 'asc',
     },
-    { enabled: hasCinemaScope },
+    { enabled: hasCinemaScope && !dateRangeError },
   );
 
   const createMutation = useCreateShowtimeMutation();
@@ -414,56 +416,70 @@ export function ManagerShowtimesPage() {
             </Card>
           </div>
 
-          <div className="flex flex-col gap-3 rounded-xl border border-border bg-card p-3 sm:flex-row sm:items-end">
-            <div className="flex flex-1 flex-col gap-1">
-              <label htmlFor="showtime-filter-from" className="text-xs font-semibold text-muted-foreground">
-                Từ ngày chiếu
-              </label>
-              <div className="relative flex items-center">
-                <Calendar
-                  aria-hidden="true"
-                  className="pointer-events-none absolute left-3 size-4 text-muted-foreground"
-                />
-                <Input
-                  id="showtime-filter-from"
-                  type="date"
-                  value={fromDate}
-                  onChange={(event) => setFromDate(event.target.value)}
-                  className="h-9 pl-9 text-sm"
-                />
+          <div className="space-y-2 rounded-xl border border-border bg-card p-3">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+              <div className="flex flex-1 flex-col gap-1">
+                <label htmlFor="showtime-filter-from" className="text-xs font-semibold text-muted-foreground">
+                  Từ ngày chiếu
+                </label>
+                <div className="relative flex items-center">
+                  <Calendar
+                    aria-hidden="true"
+                    className="pointer-events-none absolute left-3 size-4 text-muted-foreground"
+                  />
+                  <Input
+                    id="showtime-filter-from"
+                    type="date"
+                    value={fromDate}
+                    onChange={(event) => {
+                      setFromDate(event.target.value);
+                      tableState.setPage(1);
+                    }}
+                    className="h-9 pl-9 text-sm"
+                  />
+                </div>
               </div>
-            </div>
-            <div className="flex flex-1 flex-col gap-1">
-              <label htmlFor="showtime-filter-to" className="text-xs font-semibold text-muted-foreground">
-                Đến ngày chiếu
-              </label>
-              <div className="relative flex items-center">
-                <Calendar
-                  aria-hidden="true"
-                  className="pointer-events-none absolute left-3 size-4 text-muted-foreground"
-                />
-                <Input
-                  id="showtime-filter-to"
-                  type="date"
-                  value={toDate}
-                  onChange={(event) => setToDate(event.target.value)}
-                  className="h-9 pl-9 text-sm"
-                />
+              <div className="flex flex-1 flex-col gap-1">
+                <label htmlFor="showtime-filter-to" className="text-xs font-semibold text-muted-foreground">
+                  Đến ngày chiếu
+                </label>
+                <div className="relative flex items-center">
+                  <Calendar
+                    aria-hidden="true"
+                    className="pointer-events-none absolute left-3 size-4 text-muted-foreground"
+                  />
+                  <Input
+                    id="showtime-filter-to"
+                    type="date"
+                    value={toDate}
+                    onChange={(event) => {
+                      setToDate(event.target.value);
+                      tableState.setPage(1);
+                    }}
+                    className="h-9 pl-9 text-sm"
+                  />
+                </div>
               </div>
+              {hasDateFilters ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-9"
+                  onClick={() => {
+                    setFromDate('');
+                    setToDate('');
+                    tableState.setPage(1);
+                  }}
+                >
+                  Xóa lọc ngày
+                </Button>
+              ) : null}
             </div>
-            {hasDateFilters ? (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="h-9"
-                onClick={() => {
-                  setFromDate('');
-                  setToDate('');
-                }}
-              >
-                Xóa lọc ngày
-              </Button>
+            {dateRangeError ? (
+              <p role="alert" className="text-xs font-medium text-destructive">
+                {dateRangeError}
+              </p>
             ) : null}
           </div>
 

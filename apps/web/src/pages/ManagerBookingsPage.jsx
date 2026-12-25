@@ -14,6 +14,7 @@ import { formatCurrency, formatDateTime, formatNumber } from '@/lib/intl';
 
 const BOOKING_SORTABLE_COLUMNS = ['createdAt', 'totalAmountVnd', 'status'];
 const BOOKING_PAGE_SIZE_OPTIONS = [10, 20, 50];
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const BOOKING_FILTER_DEFINITIONS = {
   status: { defaultValue: '', allowedValues: ['confirmed', 'pending_payment', 'cancelled', 'expired'] },
@@ -107,7 +108,8 @@ export function ManagerBookingsPage() {
   const { user } = useAuth();
   const isAdmin = user?.role === ROLES.ADMIN;
   const [searchParams, setSearchParams] = useSearchParams();
-  const showtimeIdParam = (searchParams.get('showtimeId') ?? '').trim();
+  const rawShowtimeId = (searchParams.get('showtimeId') ?? '').trim();
+  const showtimeIdParam = UUID_REGEX.test(rawShowtimeId) ? rawShowtimeId : '';
 
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
@@ -122,6 +124,8 @@ export function ManagerBookingsPage() {
 
   const effectiveCinemaId = isAdmin ? tableState.state.filters.cinemaId || '' : (user?.cinemaId ?? '');
   const hasCinemaScope = isAdmin || Boolean(effectiveCinemaId);
+  const dateRangeError =
+    fromDate && toDate && fromDate > toDate ? 'Ngày kết thúc phải lớn hơn hoặc bằng ngày bắt đầu.' : null;
 
   const cinemasQuery = useManagerCinemasQuery({ enabled: hasCinemaScope });
   const cinemas = useMemo(() => cinemasQuery.data?.data ?? [], [cinemasQuery.data]);
@@ -145,7 +149,7 @@ export function ManagerBookingsPage() {
       sortBy: tableState.state.sort.key || 'createdAt',
       sortDir: tableState.state.sort.direction || 'desc',
     },
-    { enabled: hasCinemaScope },
+    { enabled: hasCinemaScope && !dateRangeError },
   );
 
   const bookings = useMemo(() => bookingsQuery.data?.data ?? [], [bookingsQuery.data]);
@@ -289,56 +293,70 @@ export function ManagerBookingsPage() {
             </div>
           ) : null}
 
-          <div className="flex flex-col gap-3 rounded-xl border border-border bg-card p-3 sm:flex-row sm:items-end">
-            <div className="flex flex-1 flex-col gap-1">
-              <label htmlFor="booking-filter-from" className="text-xs font-semibold text-muted-foreground">
-                Ngày tạo đơn từ
-              </label>
-              <div className="relative flex items-center">
-                <Calendar
-                  aria-hidden="true"
-                  className="pointer-events-none absolute left-3 size-4 text-muted-foreground"
-                />
-                <Input
-                  id="booking-filter-from"
-                  type="date"
-                  value={fromDate}
-                  onChange={(event) => setFromDate(event.target.value)}
-                  className="h-9 pl-9 text-sm"
-                />
+          <div className="space-y-2 rounded-xl border border-border bg-card p-3">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+              <div className="flex flex-1 flex-col gap-1">
+                <label htmlFor="booking-filter-from" className="text-xs font-semibold text-muted-foreground">
+                  Ngày tạo đơn từ
+                </label>
+                <div className="relative flex items-center">
+                  <Calendar
+                    aria-hidden="true"
+                    className="pointer-events-none absolute left-3 size-4 text-muted-foreground"
+                  />
+                  <Input
+                    id="booking-filter-from"
+                    type="date"
+                    value={fromDate}
+                    onChange={(event) => {
+                      setFromDate(event.target.value);
+                      tableState.setPage(1);
+                    }}
+                    className="h-9 pl-9 text-sm"
+                  />
+                </div>
               </div>
-            </div>
-            <div className="flex flex-1 flex-col gap-1">
-              <label htmlFor="booking-filter-to" className="text-xs font-semibold text-muted-foreground">
-                Đến ngày
-              </label>
-              <div className="relative flex items-center">
-                <Calendar
-                  aria-hidden="true"
-                  className="pointer-events-none absolute left-3 size-4 text-muted-foreground"
-                />
-                <Input
-                  id="booking-filter-to"
-                  type="date"
-                  value={toDate}
-                  onChange={(event) => setToDate(event.target.value)}
-                  className="h-9 pl-9 text-sm"
-                />
+              <div className="flex flex-1 flex-col gap-1">
+                <label htmlFor="booking-filter-to" className="text-xs font-semibold text-muted-foreground">
+                  Đến ngày
+                </label>
+                <div className="relative flex items-center">
+                  <Calendar
+                    aria-hidden="true"
+                    className="pointer-events-none absolute left-3 size-4 text-muted-foreground"
+                  />
+                  <Input
+                    id="booking-filter-to"
+                    type="date"
+                    value={toDate}
+                    onChange={(event) => {
+                      setToDate(event.target.value);
+                      tableState.setPage(1);
+                    }}
+                    className="h-9 pl-9 text-sm"
+                  />
+                </div>
               </div>
+              {hasDateFilters ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-9"
+                  onClick={() => {
+                    setFromDate('');
+                    setToDate('');
+                    tableState.setPage(1);
+                  }}
+                >
+                  Xóa lọc ngày
+                </Button>
+              ) : null}
             </div>
-            {hasDateFilters ? (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="h-9"
-                onClick={() => {
-                  setFromDate('');
-                  setToDate('');
-                }}
-              >
-                Xóa lọc ngày
-              </Button>
+            {dateRangeError ? (
+              <p role="alert" className="text-xs font-medium text-destructive">
+                {dateRangeError}
+              </p>
             ) : null}
           </div>
 
