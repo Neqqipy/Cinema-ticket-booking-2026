@@ -46,4 +46,22 @@ describe('loadEnv (notification)', () => {
       'SMTP_USER và SMTP_PASS phải khai báo cùng nhau',
     );
   });
+
+  it('mặc định gửi qua SMTP và từ chối MAIL_TRANSPORT lạ', () => {
+    const { MAIL_TRANSPORT: _omit, ...rest } = exampleEnv;
+    expect(loadEnv(rest).MAIL_TRANSPORT).toBe('smtp');
+    expect(() => loadEnv({ ...exampleEnv, MAIL_TRANSPORT: 'gmail' })).toThrow(
+      'MAIL_TRANSPORT: Chỉ nhận một trong: smtp, gmail-api',
+    );
+  });
+
+  it('gmail-api chỉ bắt buộc nhóm GMAIL_*, không cần SMTP_*', () => {
+    const base = { NOTIFICATION_PORT: '3002', MAIL_FROM: 'a@gmail.com', MAIL_TRANSPORT: 'gmail-api' };
+    const gmail = { GMAIL_CLIENT_ID: 'id', GMAIL_CLIENT_SECRET: 'secret', GMAIL_REFRESH_TOKEN: 'refresh' };
+    expect(loadEnv({ ...base, ...gmail })).toMatchObject({ MAIL_TRANSPORT: 'gmail-api', ...gmail });
+
+    for (const key of Object.keys(gmail)) {
+      expect(() => loadEnv({ ...base, ...gmail, [key]: '' })).toThrow(`${key}: Thiếu biến môi trường bắt buộc`);
+    }
+  });
 });
