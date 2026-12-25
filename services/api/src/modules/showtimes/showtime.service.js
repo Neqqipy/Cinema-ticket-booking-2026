@@ -122,12 +122,18 @@ function resolveEffectiveCinemaId(requestedCinemaId, scopedCinemaId) {
   return { empty: false, cinemaId: scopedCinemaId };
 }
 
-function applyListFilters(queryBuilder, filters, effectiveCinemaId, { excludeDraft = false } = {}) {
+function applyListFilters(queryBuilder, filters, effectiveCinemaId, { excludeDraft = false, draftCinemaId } = {}) {
   if (effectiveCinemaId) queryBuilder.where('cinema_id', effectiveCinemaId);
   if (filters.movieId) queryBuilder.where('movie_id', filters.movieId);
   if (filters.auditoriumId) queryBuilder.where('auditorium_id', filters.auditoriumId);
   if (filters.status) queryBuilder.where('status', filters.status);
-  if (excludeDraft) queryBuilder.whereNot('status', 'draft');
+  if (excludeDraft) {
+    if (draftCinemaId) {
+      queryBuilder.where((qb) => qb.whereNot('status', 'draft').orWhere('cinema_id', draftCinemaId));
+    } else {
+      queryBuilder.whereNot('status', 'draft');
+    }
+  }
   if (filters.format) queryBuilder.where('format', filters.format);
   if (filters.from) queryBuilder.where('starts_at', '>=', new Date(filters.from));
   if (filters.to) queryBuilder.where('starts_at', '<=', new Date(filters.to));
@@ -242,11 +248,16 @@ export function createShowtimeService({ db, cleaningMinutes = DEFAULT_CLEANING_M
 
   return {
     /** Lấy danh sách suất chiếu có phân trang, lọc theo cụm rạp/phim/phòng/thời gian và sắp xếp whitelist. */
-    async list(filters, { scopedCinemaId, includeDraft = false } = {}) {
+    async list(filters, { scopedCinemaId, includeDraft = false, draftCinemaId } = {}) {
       const { page, pageSize, sortBy, sortDir } = filters;
       const scope = resolveEffectiveCinemaId(filters.cinemaId, scopedCinemaId);
 
-      if (scope.empty || (!includeDraft && filters.status === 'draft')) {
+      const isUnauthorizedDraftFilter =
+        !includeDraft &&
+        filters.status === 'draft' &&
+        (!draftCinemaId || (scope.cinemaId && scope.cinemaId !== draftCinemaId));
+
+      if (scope.empty || isUnauthorizedDraftFilter) {
         return {
           data: [],
           meta: { page, pageSize, total: 0, totalPages: 0 },
@@ -255,7 +266,7 @@ export function createShowtimeService({ db, cleaningMinutes = DEFAULT_CLEANING_M
 
       const sortColumn = SORT_COLUMN_MAP[sortBy] ?? 'starts_at';
       const offset = (page - 1) * pageSize;
-      const filterOptions = { excludeDraft: !includeDraft };
+      const filterOptions = { excludeDraft: !includeDraft, draftCinemaId };
 
       const countRow = await applyListFilters(db('showtimes'), filters, scope.cinemaId, filterOptions)
         .count({ total: '*' })
@@ -283,14 +294,18 @@ export function createShowtimeService({ db, cleaningMinutes = DEFAULT_CLEANING_M
       };
     },
 
-    /** Lấy chi tiết một suất chiếu theo ID (có cô lập theo `scopedCinemaId` và ẩn `draft` ở chế độ công khai). */
-    async getById(id, { scopedCinemaId, includeDraft = false } = {}) {
+    /** Lấy chi tiết một suất chiếu theo ID (cô lập `scopedCinemaId`, ẩn `draft` ngoài phạm vi). */
+    async getById(id, { scopedCinemaId, includeDraft = false, draftCinemaId } = {}) {
       const query = db('showtimes').where({ id });
       if (scopedCinemaId) {
         query.andWhere({ cinema_id: scopedCinemaId });
       }
       if (!includeDraft) {
-        query.whereNot({ status: 'draft' });
+        if (draftCinemaId) {
+          query.where((qb) => qb.whereNot('status', 'draft').orWhere('cinema_id', draftCinemaId));
+        } else {
+          query.whereNot({ status: 'draft' });
+        }
       }
       const row = await query.first(SHOWTIME_COLUMNS);
       if (!row) throw showtimeNotFound();

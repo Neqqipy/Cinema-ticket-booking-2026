@@ -376,6 +376,7 @@ describe('Showtimes routes (tầng HTTP)', () => {
       });
 
       expect(res.status).toBe(200);
+      expect(res.headers['cache-control']).toBe('no-store');
       expect(ShowtimeBookingListResponseSchema.parse(res.body).data).toHaveLength(1);
       expect(showtimeService.getById).not.toHaveBeenCalled();
       expect(showtimeService.listBookings).toHaveBeenCalledWith(
@@ -411,6 +412,7 @@ describe('Showtimes routes (tầng HTTP)', () => {
 
       const okRes = await request(app).get(`/api/v1/showtimes/${SHOWTIME_ID}/bookings`).query({ status: 'confirmed' });
       expect(okRes.status).toBe(200);
+      expect(okRes.headers['cache-control']).toBe('no-store');
       expect(ShowtimeBookingListResponseSchema.parse(okRes.body).data[0].bookingCode).toBe('CNM-20261222-ABCD');
       expect(showtimeService.listBookingsByShowtime).toHaveBeenCalledWith(
         SHOWTIME_ID,
@@ -517,8 +519,8 @@ describe('Showtimes routes (tầng HTTP)', () => {
         .set('Authorization', 'Bearer manager.jwt.token')
         .expect(200);
       expect(showtimeService.getById).toHaveBeenLastCalledWith(SHOWTIME_ID, {
-        scopedCinemaId: CINEMA_ID,
-        includeDraft: true,
+        includeDraft: false,
+        draftCinemaId: CINEMA_ID,
       });
     });
   });

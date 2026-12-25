@@ -116,19 +116,41 @@ describe('createShowtimeService (unit nghiệp vụ, thứ tự khóa & retry st
       data: [],
       meta: { page: 1, pageSize: 20, total: 0, totalPages: 0 },
     });
+
+    const foreignManagerDraftResult = await service.list(
+      { page: 1, pageSize: 20, sortBy: 'startsAt', sortDir: 'asc', status: 'draft', cinemaId: CINEMA_B },
+      { includeDraft: false, draftCinemaId: CINEMA_A },
+    );
+    expect(foreignManagerDraftResult).toEqual({
+      data: [],
+      meta: { page: 1, pageSize: 20, total: 0, totalPages: 0 },
+    });
     expect(db).not.toHaveBeenCalled();
   });
 
-  it('getById tự động loại trừ suất chiếu draft ở chế độ công khai (includeDraft = false)', async () => {
-    const chain = createChain({ firstResult: undefined });
-    const { db } = createMockDb({ showtimes: [chain] });
+  it('getById tự động loại trừ suất chiếu draft ở chế độ công khai và chỉ mở draft đúng cụm rạp cho Manager', async () => {
+    const publicChain = createChain({ firstResult: undefined });
+    const managerChain = createChain({ firstResult: undefined });
+    const { db } = createMockDb({ showtimes: [publicChain, managerChain] });
     const service = createShowtimeService({ db, now: FIXED_NOW });
 
     await expect(service.getById(SHOWTIME_ID, { includeDraft: false })).rejects.toMatchObject({
       status: 404,
       code: 'SHOWTIME_NOT_FOUND',
     });
-    expect(chain.whereNot).toHaveBeenCalledWith({ status: 'draft' });
+    expect(publicChain.whereNot).toHaveBeenCalledWith({ status: 'draft' });
+
+    await expect(service.getById(SHOWTIME_ID, { includeDraft: false, draftCinemaId: CINEMA_A })).rejects.toMatchObject({
+      status: 404,
+      code: 'SHOWTIME_NOT_FOUND',
+    });
+    const draftPredicate = managerChain.where.mock.calls.find((call) => typeof call[0] === 'function')?.[0];
+    expect(draftPredicate).toBeTypeOf('function');
+    const qb = { whereNot: vi.fn(), orWhere: vi.fn() };
+    qb.whereNot.mockReturnValue(qb);
+    draftPredicate(qb);
+    expect(qb.whereNot).toHaveBeenCalledWith('status', 'draft');
+    expect(qb.orWhere).toHaveBeenCalledWith('cinema_id', CINEMA_A);
   });
 
   it('create và update chặn 422 SHOWTIME_START_IN_PAST khi startsAt <= now()', async () => {

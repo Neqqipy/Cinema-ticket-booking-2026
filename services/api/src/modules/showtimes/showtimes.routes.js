@@ -60,8 +60,11 @@ function createOptionalReadAuth(accessTokens) {
 }
 
 /**
- * Xác định phạm vi xem suất chiếu (ẩn `draft` cho truy cập công khai,
- * chỉ cho phép Admin toàn chuỗi và Manager trong phạm vi cụm rạp phụ trách xem suất `draft`).
+ * Xác định phạm vi xem suất chiếu trên route đọc công khai:
+ * - Admin: xem toàn chuỗi bao gồm `draft` (`includeDraft: true`).
+ * - Manager: vẫn xem được suất công khai (`status <> 'draft'`) của các cụm rạp khác khi duyệt trang khách,
+ *   nhưng chỉ xem được suất `draft` thuộc đúng cụm rạp phụ trách (`draftCinemaId`).
+ * - Công khai / Customer / Staff: ẩn hoàn toàn suất `draft` (`includeDraft: false`).
  */
 function resolveReadScope(req) {
   const explicitScope = req.scopedCinemaId ?? req.cinemaScopeId ?? undefined;
@@ -74,7 +77,7 @@ function resolveReadScope(req) {
   if (req.auth?.role === 'manager') {
     const cinemaId = typeof req.auth.cinemaId === 'string' ? req.auth.cinemaId.trim() : '';
     if (cinemaId) {
-      return { scopedCinemaId: cinemaId, includeDraft: true };
+      return { includeDraft: false, draftCinemaId: cinemaId };
     }
   }
   return { includeDraft: false };
@@ -103,6 +106,7 @@ export function createShowtimesRouter({ showtimeService, writeGuard, accessToken
   // Đặt trước `/:id` để `/bookings` không bị khớp nhầm thành tham số UUID `:id`.
   router.get('/bookings', ...writeGuards, validateQuery(listShowtimeBookingsQuerySchema), async (req, res) => {
     const result = await showtimeService.listBookings(req.validatedQuery, resolveScope(req));
+    res.set('Cache-Control', 'no-store');
     res.json(result);
   });
 
@@ -117,6 +121,7 @@ export function createShowtimesRouter({ showtimeService, writeGuard, accessToken
         req.validatedQuery,
         resolveScope(req),
       );
+      res.set('Cache-Control', 'no-store');
       res.json(result);
     },
   );
