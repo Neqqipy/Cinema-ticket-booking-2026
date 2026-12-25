@@ -12,7 +12,7 @@ Vercel (apps/web, SPA)  https://cinema-ticket-booking-frontend.vercel.app
 Render Free (Docker)
    - cinemavn-2026-api           -> Supabase project 1 (cinema_core)
    - cinemavn-2026-payment       -> Supabase project 2 (cinema_payment)
-   - cinemavn-2026-notification  -> Gmail SMTP (cổng 465, đang thử nghiệm)
+   - cinemavn-2026-notification  -> Gmail API (HTTPS)
 ```
 
 - Mỗi dịch vụ có CSDL riêng (Supabase Free cho phép 2 project), giữ đúng nguyên tắc SOA như Docker Compose.
@@ -28,20 +28,21 @@ Render Free (Docker)
    - Mật khẩu có ký tự đặc biệt thì phải mã hóa URL (ví dụ `@` -> `%40`).
 3. Không cần tạo bảng tay: dịch vụ tự chạy migrate khi khởi động (`DB_MIGRATE_ON_START=true`).
 
-## 2. Chuẩn bị SMTP gửi email
+## 2. Chuẩn bị gửi email bằng Gmail API
 
-Mặc định thử **Gmail SMTP** (`smtp.gmail.com:465`, TLS):
+Render Free [chặn cổng SMTP 25, 465 và 587](https://render.com/docs/free) (đã thử Gmail SMTP 465: `ETIMEDOUT`), nên
+notification gửi thư qua **Gmail API** (HTTPS cổng 443, `MAIL_TRANSPORT=gmail-api`). Đăng nhập bằng tài khoản Gmail dùng để gửi thư:
 
-1. Tài khoản Google bật **Xác minh 2 bước**, rồi tạo **App Password** (16 ký tự) tại `https://myaccount.google.com/apppasswords`.
-2. `SMTP_USER` là địa chỉ Gmail, `SMTP_PASS` là App Password viết liền không dấu cách.
-3. `MAIL_FROM` dùng đúng địa chỉ Gmail đó.
+1. [Google Cloud Console](https://console.cloud.google.com): tạo project, bật **Gmail API**.
+2. Cấu hình **OAuth consent screen**: loại **External**, rồi chuyển trạng thái sang **In production**.
+   Để ở **Testing** thì refresh token hết hạn sau 7 ngày và email ngừng gửi.
+3. Tạo **OAuth Client ID** loại **Web application**, thêm redirect URI `https://developers.google.com/oauthplayground`.
+4. Mở [OAuth Playground](https://developers.google.com/oauthplayground), bánh răng -> **Use your own OAuth credentials**, nhập
+   Client ID và Secret. Nhập scope `https://www.googleapis.com/auth/gmail.send`, bấm **Authorize APIs**, rồi
+   **Exchange authorization code for tokens** và sao chép **Refresh token**.
 
-> **Đang thử nghiệm:** tài liệu Render ghi gói Free
-> [chặn cổng 25, 465 và 587](https://render.com/docs/free). Kiểm tra ngay sau khi deploy theo mục 5.
-
-Nếu log của `cinemavn-2026-notification` báo `ETIMEDOUT` hoặc `ESOCKET`, chuyển sang SMTP cổng `2525` (không cần sửa code):
-đổi `SMTP_HOST`, `SMTP_PORT=2525`, `SMTP_SECURE=false` trong `render.yaml`, rồi nhập lại `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM`
-trên Render. SMTP2GO gửi tới hộp thư thật; Mailtrap Sandbox chỉ giữ thư để xem thử, không gửi đi.
+Client Secret và refresh token là khóa bí mật: chỉ nhập trên Render, không commit, không gửi qua chat. Nếu lộ, thu hồi quyền tại
+`https://myaccount.google.com/permissions` rồi lấy token mới. Lấy token **sau** khi đã chuyển sang In production.
 
 ## 3. Deploy 3 dịch vụ lên Render bằng Blueprint
 
@@ -53,9 +54,12 @@ trên Render. SMTP2GO gửi tới hộp thư thật; Mailtrap Sandbox chỉ gi�
    | ------------ | ---------------------- | ------------------------------------------------------ |
    | api          | `CORE_DATABASE_URL`    | Chuỗi Session pooler của project `cinema-core`         |
    | payment      | `PAYMENT_DATABASE_URL` | Chuỗi Session pooler của project `cinema-payment`      |
-   | notification | `SMTP_USER`            | Địa chỉ Gmail                                          |
-   | notification | `SMTP_PASS`            | App Password 16 ký tự, viết liền                       |
+   | notification | `GMAIL_CLIENT_ID`      | OAuth Client ID ở mục 2                                |
+   | notification | `GMAIL_CLIENT_SECRET`  | OAuth Client Secret ở mục 2                            |
+   | notification | `GMAIL_REFRESH_TOKEN`  | Refresh token ở mục 2                                  |
    | notification | `MAIL_FROM`            | `CinemaVN Ticket <địa-chỉ-gmail>` (không kèm dấu nháy) |
+
+   Render chỉ hỏi biến `sync: false` khi tạo dịch vụ lần đầu. Dịch vụ đã có sẵn thì tự thêm biến mới ở tab **Environment**.
 
    Các khóa bí mật (`JWT_ACCESS_SECRET`, `QR_TICKET_HMAC_SECRET`, `PAYMENT_WEBHOOK_HMAC_SECRET`) do Render tự sinh
    (256 bit). `PAYMENT_WEBHOOK_HMAC_SECRET` nằm trong nhóm biến dùng chung nên api và payment luôn khớp nhau.
@@ -72,8 +76,10 @@ Ghi chú cấu hình:
 - Dịch vụ tự lắng nghe theo biến `PORT` do Render cấp khi không khai báo `API_PORT`/`PAYMENT_PORT`/`NOTIFICATION_PORT`.
 - `NODE_ENV=production` đặt sẵn trong Dockerfile; khi đó payment và notification không công khai `/openapi.json`.
 - `DB_SSL=require`: kết nối PostgreSQL qua TLS (Supabase dùng CA riêng nên không kiểm chứng chuỗi chứng chỉ).
-- `TRUST_PROXY=2`: request đi qua 2 proxy (Vercel rewrite, proxy của Render) nên rate limit lấy đúng IP khách.
-  Hạn chế: gọi thẳng `*.onrender.com` chỉ qua 1 proxy nên người gọi có thể giả mạo `X-Forwarded-For` để né rate limit.
+- `TRUST_PROXY=4`: request của khách đi qua Vercel rewrite, Cloudflare, proxy của Render và proxy trong máy chạy dịch vụ
+  (`::1`). Log Render cho thấy gọi thẳng `*.onrender.com` có `X-Forwarded-For: <khách>, <Cloudflare>, <10.x>`; đặt nhỏ hơn thì
+  rate limit tính theo IP chung của Cloudflare/Vercel. Sau khi bật rewrite trên Vercel, kiểm tra lại số hop bằng log request.
+  Hạn chế: gọi thẳng `*.onrender.com` qua ít proxy hơn 1 lớp nên người gọi có thể giả mạo `X-Forwarded-For` để né rate limit.
   Tạm chấp nhận cho demo Mốc 1 (khách đi qua Vercel), sẽ siết sau.
 - `buildFilter`: merge PR chỉ rebuild dịch vụ có thư mục thay đổi (thư mục dịch vụ, `packages/*`,
   `docker/service-entrypoint.sh`, `package-lock.json`).
@@ -104,7 +110,7 @@ curl -fsS -o /dev/null -w '%{http_code}\n' $WEB/movies/abc   # 200 (SPA fallback
 - Swagger UI: `https://cinemavn-2026-api.onrender.com/api-docs`.
 - Đăng nhập tài khoản demo trên SPA, F5 vẫn giữ phiên (refresh token cookie hoạt động).
 - Đăng ký tài khoản mới bằng email thật và nhận email xác thực.
-- Kiểm tra riêng SMTP (chỉ dùng được khi Issue #26 chưa merge), thay địa chỉ nhận bằng email của bạn:
+- Kiểm tra riêng việc gửi email (chỉ dùng được khi Issue #26 chưa merge), thay địa chỉ nhận bằng email của bạn:
 
   ```bash
   curl -sS -w '\n%{http_code} %{time_total}s\n' -H 'content-type: application/json' \
@@ -112,8 +118,8 @@ curl -fsS -o /dev/null -w '%{http_code}\n' $WEB/movies/abc   # 200 (SPA fallback
     https://cinemavn-2026-notification.onrender.com/api/v1/notifications/email-verification
   ```
 
-  `202` là gửi được. `502` sau khoảng 10 giây là cổng SMTP bị chặn; `502` trả về nhanh thường do sai App Password.
-  Mã lỗi cụ thể nằm trong log của dịch vụ trên Render.
+  `202` là Gmail đã nhận thư. `502` thì xem log của dịch vụ trên Render: `invalid_grant` là refresh token hỏng hoặc hết hạn,
+  `invalid_client` là sai Client ID/Secret, `PERMISSION_DENIED` thường do chưa bật Gmail API hoặc thiếu scope `gmail.send`.
 
 ## 6. Giới hạn gói Free và keep-alive
 

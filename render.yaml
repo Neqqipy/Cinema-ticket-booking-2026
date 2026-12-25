@@ -3,7 +3,7 @@
 #
 # - Build bằng Dockerfile sẵn có (context là gốc repo), entrypoint tự chạy migrate/seed khi bật cờ.
 # - buildFilter: chỉ rebuild dịch vụ có thư mục bị thay đổi khi merge vào main.
-# - Biến `sync: false` phải nhập tay trên Render Dashboard (chuỗi kết nối CSDL, tài khoản SMTP).
+# - Biến `sync: false` phải nhập tay trên Render Dashboard (chuỗi kết nối CSDL, khóa Gmail API).
 # - Các dịch vụ gọi nhau qua URL HTTPS công khai (gói Free không nhận traffic Private Network).
 #   Nếu Render gán tên miền khác (thêm hậu tố), sửa các URL *.onrender.com bên dưới và apps/web/vercel.json.
 
@@ -63,10 +63,10 @@ services:
         value: cinema-web-client
       - key: REFRESH_COOKIE_SECURE
         value: 'true'
-      # SPA gọi qua Vercel rewrite: client -> Vercel -> proxy Render -> api (2 hop tin cậy),
-      # để rate limit theo IP thật của khách thay vì IP chung của Vercel.
+      # client -> Vercel -> Cloudflare -> proxy Render -> proxy trong máy -> api: 4 hop tin cậy, để rate limit
+      # theo IP thật của khách thay vì IP chung của Vercel/Cloudflare. Xem ghi chú trong docs/deploy-cloud.md.
       - key: TRUST_PROXY
-        value: '2'
+        value: '4'
 
   # Lưu ý: /api/v1/payments/* và trang giả lập /checkout/* đang mở công khai, chưa có xác thực S2S
   # hay kiểm tra ownership cho tới khi Issue #26 hoàn tất. Chỉ dùng cho demo.
@@ -121,18 +121,15 @@ services:
     envVars:
       - key: TZ
         value: Asia/Ho_Chi_Minh
-      # Đang thử nghiệm Gmail SMTP cổng 465. Tài liệu Render ghi gói Free chặn 25/465/587:
-      # nếu log báo ETIMEDOUT thì chuyển sang SMTP cổng 2525, xem mục 2 docs/deploy-cloud.md
-      - key: SMTP_HOST
-        value: smtp.gmail.com
-      - key: SMTP_PORT
-        value: '465'
-      - key: SMTP_SECURE
-        value: 'true'
-      - key: SMTP_USER
+      # Render Free chặn cổng SMTP 25/465/587 nên gửi qua Gmail API (HTTPS), xem mục 2 docs/deploy-cloud.md
+      - key: MAIL_TRANSPORT
+        value: gmail-api
+      - key: GMAIL_CLIENT_ID
         sync: false
-      - key: SMTP_PASS
+      - key: GMAIL_CLIENT_SECRET
         sync: false
-      # Trùng địa chỉ SMTP_USER, nhập không kèm dấu nháy: CinemaVN Ticket <ban@gmail.com>
+      - key: GMAIL_REFRESH_TOKEN
+        sync: false
+      # Đúng tài khoản Gmail đã cấp quyền, nhập không kèm dấu nháy: CinemaVN Ticket <ban@gmail.com>
       - key: MAIL_FROM
         sync: false
