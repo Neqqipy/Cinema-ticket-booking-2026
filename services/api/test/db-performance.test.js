@@ -21,6 +21,7 @@ const BASE_ENV = {
   CORE_DATABASE_URL: 'postgresql://postgres:postgres_test_only@localhost:5432/cinema_core',
   CORS_ORIGIN: 'http://localhost:5173',
   NOTIFICATION_SERVICE_URL: 'http://localhost:3002',
+  PAYMENT_SERVICE_URL: 'http://localhost:3001',
   WEB_APP_URL: 'http://localhost:5173',
   JWT_ACCESS_SECRET: 'change_me_test_secret_at_least_32_characters_long',
   QR_TICKET_HMAC_SECRET: 'change_me_qr_hmac_secret_at_least_32_characters',

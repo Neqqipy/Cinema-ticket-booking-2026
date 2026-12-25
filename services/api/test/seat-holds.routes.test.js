@@ -113,13 +113,17 @@ describe('Seat holds & showtime seats routes', () => {
     return { app, seatHoldsService };
   }
 
-  it('GET /api/v1/showtimes/:id/seats truyền X-Hold-Token vào service và trả 200', async () => {
+  it('GET /api/v1/showtimes/:id/seats chỉ nhận X-Hold-Token qua header và bỏ qua query ?holdToken=', async () => {
     const { app, seatHoldsService } = buildTestApp();
 
-    const res = await request(app).get(`/api/v1/showtimes/${SHOWTIME_ID}/seats`).set('X-Hold-Token', VALID_TOKEN);
-
-    expect(res.status).toBe(200);
+    const headerRes = await request(app).get(`/api/v1/showtimes/${SHOWTIME_ID}/seats`).set('X-Hold-Token', VALID_TOKEN);
+    expect(headerRes.status).toBe(200);
     expect(seatHoldsService.getShowtimeSeats).toHaveBeenCalledWith(SHOWTIME_ID, { holdToken: VALID_TOKEN });
+
+    seatHoldsService.getShowtimeSeats.mockClear();
+    const queryRes = await request(app).get(`/api/v1/showtimes/${SHOWTIME_ID}/seats?holdToken=${VALID_TOKEN}`);
+    expect(queryRes.status).toBe(200);
+    expect(seatHoldsService.getShowtimeSeats).toHaveBeenCalledWith(SHOWTIME_ID, { holdToken: undefined });
   });
 
   it('GET /api/v1/showtimes/:id/seats từ chối UUID hoặc header X-Hold-Token không hợp lệ với 422', async () => {
