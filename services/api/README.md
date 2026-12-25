@@ -6,6 +6,7 @@
 - Đăng ký tài khoản (`bcrypt`, kiểm chứng Zod) và xác thực email: mã xác thực chỉ lưu bản băm SHA-256, hạn 24 giờ, dùng một lần; liên kết xác thực được gửi qua `services/notification`.
 - Đăng nhập JWT (BR-08): Access Token HS256 ký bằng `jose`, hạn 15 phút, kiểm tra `iss`, `aud`, `exp` và chỉ chấp nhận thuật toán `HS256` (chặn `alg: none`). Refresh token ngẫu nhiên 256 bit chỉ lưu bản băm SHA-256 trong `refresh_tokens`, gửi qua cookie `refresh_token` (`HttpOnly`, `Secure`, `SameSite=Strict`, `Path=/api/v1/auth`), hạn 7 ngày.
 - Mỗi lần `/auth/refresh` thu hồi token cũ và cấp token mới cùng họ (`family_id`). Gửi lại token đã thu hồi bị coi là token bị đánh cắp: thu hồi cả họ, kể cả phiên mới nhất, và ghi log cảnh báo.
+- Gọi dịch vụ nội bộ qua `src/clients` (`notification-client.js`, `payment-client.js`): mỗi lời gọi kèm API key và Service Token Ed25519 mới, hạn 60 giây.
 - Khi khởi động, kiểm chứng biến môi trường bằng Zod (`src/config/env.js`); thiếu/sai biến sẽ in danh sách lỗi và thoát với mã 1.
 - Ghi log JSON bằng `pino` (`@cinema/observability`): mọi phản hồi có header `x-request-id`, log của cùng một request có chung `requestId`, token/mật khẩu bị che.
 - Lỗi trả về dạng chuẩn `{ "error": { "code", "message", "details?", "requestId" } }`, không lộ stack trace hay lỗi thô của PostgreSQL. Response người dùng chỉ gồm các trường trong whitelist (`src/modules/auth/user.dto.js`), không bao giờ có `password_hash`.
