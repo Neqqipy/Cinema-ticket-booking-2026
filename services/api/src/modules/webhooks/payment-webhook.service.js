@@ -6,6 +6,7 @@ import {
   verifyWebhookSignature,
 } from '@cinema/shared-schemas/webhook';
 import { HttpError } from '../../http/errors.js';
+import { signQrTicket } from '../check-in/qr-signature.js';
 
 /**
  * Nghiệp vụ tiếp nhận Webhook thanh toán ký HMAC-SHA256 chống phát lại (Task #30):
@@ -21,6 +22,9 @@ import { HttpError } from '../../http/errors.js';
  * @param {import('pino').Logger} [deps.logger]
  * @param {() => Date} [deps.now]
  * @param {(booking: object) => Promise<void> | void} [deps.onBookingConfirmed]
+ * @param {(info: object) => Promise<void> | void} [deps.onLatePaymentRefunded]
+ * @param {ReturnType<import('../../clients/payment-client.js').createPaymentClient>} [deps.paymentClient]
+ * @param {string} [deps.qrHmacSecret]
  */
 export function createPaymentWebhookService({
   db,
@@ -29,6 +33,9 @@ export function createPaymentWebhookService({
   logger,
   now = () => new Date(),
   onBookingConfirmed,
+  onLatePaymentRefunded,
+  paymentClient,
+  qrHmacSecret,
 }) {
   return {
     async handlePaymentWebhook({ rawBody, headers, parsedBody }) {
@@ -82,6 +89,7 @@ export function createPaymentWebhookService({
       }
 
       let confirmedBooking = null;
+      let latePaymentContext = null;
 
       const result = await db.transaction(async (trx) => {
         const insertedEvents = await trx('processed_webhook_events')
@@ -114,6 +122,16 @@ export function createPaymentWebhookService({
 
         if (!booking) {
           if (payload.eventType === 'payment.succeeded') {
+            latePaymentContext = {
+              bookingCode: payload.bookingCode,
+              transactionId: payload.transactionId,
+              amountVnd: payload.amountVnd,
+              previousStatus: null,
+              customerEmail: null,
+              customerName: null,
+              eventId: payload.eventId,
+              reason: 'LATE_PAYMENT_BOOKING_NOT_FOUND',
+            };
             getLogger(logger)?.warn(
               {
                 eventId: payload.eventId,
@@ -167,16 +185,34 @@ export function createPaymentWebhookService({
                 .del();
             }
             nextStatus = 'confirmed';
+            const qrPayload = qrHmacSecret
+              ? signQrTicket({
+                  bookingCode: booking.booking_code,
+                  showtimeId: booking.showtime_id,
+                  secret: qrHmacSecret,
+                }).qrPayload
+              : null;
             confirmedBooking = {
               id: booking.id,
               bookingCode: booking.booking_code,
               showtimeId: booking.showtime_id,
-              totalAmountVnd: booking.total_amount_vnd,
+              totalAmountVnd: Number(booking.total_amount_vnd),
               customerEmail: booking.customer_email,
               customerName: booking.customer_name,
+              qrPayload,
               eventId: payload.eventId,
             };
           } else if (booking.status !== 'confirmed') {
+            latePaymentContext = {
+              bookingCode: booking.booking_code,
+              transactionId: payload.transactionId,
+              amountVnd: payload.amountVnd,
+              previousStatus: booking.status,
+              customerEmail: booking.customer_email,
+              customerName: booking.customer_name,
+              eventId: payload.eventId,
+              reason: 'LATE_PAYMENT_BOOKING_EXPIRED',
+            };
             warningLog = {
               meta: {
                 eventId: payload.eventId,
@@ -246,6 +282,52 @@ export function createPaymentWebhookService({
             { eventId: payload.eventId, bookingCode: payload.bookingCode, err: err?.message },
             'Lỗi hậu xử lý sau khi xác nhận đơn từ webhook thanh toán',
           );
+        }
+      }
+
+      if (latePaymentContext) {
+        let refunded = false;
+        if (paymentClient && typeof paymentClient.refund === 'function') {
+          try {
+            await paymentClient.refund(latePaymentContext.transactionId, {
+              reason: latePaymentContext.reason,
+            });
+            refunded = true;
+            getLogger(logger)?.info(
+              {
+                eventId: latePaymentContext.eventId,
+                bookingCode: latePaymentContext.bookingCode,
+                transactionId: latePaymentContext.transactionId,
+                reason: latePaymentContext.reason,
+              },
+              'Đã kích hoạt hoàn tiền tự động cho giao dịch thanh toán về muộn (Late Payment)',
+            );
+          } catch (err) {
+            getLogger(logger)?.error(
+              {
+                eventId: latePaymentContext.eventId,
+                bookingCode: latePaymentContext.bookingCode,
+                transactionId: latePaymentContext.transactionId,
+                err: err?.message,
+              },
+              'Lỗi gọi hoàn tiền tự động cho giao dịch thanh toán về muộn (Late Payment)',
+            );
+          }
+        }
+
+        if (typeof onLatePaymentRefunded === 'function') {
+          try {
+            await onLatePaymentRefunded({ ...latePaymentContext, refunded });
+          } catch (err) {
+            getLogger(logger)?.error(
+              {
+                eventId: latePaymentContext.eventId,
+                bookingCode: latePaymentContext.bookingCode,
+                err: err?.message,
+              },
+              'Lỗi gửi thông báo hoàn tiền cho khách hàng (Late Payment)',
+            );
+          }
         }
       }
 
