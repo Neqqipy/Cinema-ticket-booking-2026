@@ -35,7 +35,7 @@ if (!COMMANDS[command]) {
 
 let env;
 try {
-  env = parseEnv('api:db', z.object({ CORE_DATABASE_URL: envFields.databaseUrl() }));
+  env = parseEnv('api:db', z.object({ CORE_DATABASE_URL: envFields.databaseUrl(), DB_SSL: envFields.dbSsl() }));
 } catch (err) {
   if (err instanceof EnvValidationError) {
     console.error(err.message);
@@ -45,7 +45,7 @@ try {
 }
 
 // Tắt statement_timeout (0) cho tiến trình CLI migrate/seed để tránh ngắt giữa chừng khi tạo chỉ mục lớn
-const db = createDb(env.CORE_DATABASE_URL, { pool: { max: 1 }, statementTimeoutMs: 0 });
+const db = createDb(env.CORE_DATABASE_URL, { pool: { max: 1 }, statementTimeoutMs: 0, ssl: env.DB_SSL });
 try {
   await COMMANDS[command](db);
 } catch (err) {

@@ -29,18 +29,20 @@
 }
 ```
 
-| Mã    | Khi nào                                                     | Body                                                 |
-| ----- | ----------------------------------------------------------- | ---------------------------------------------------- |
-| `202` | Máy chủ SMTP đã nhận thư                                    | `{ "data": { "messageId": "<...@cinemavn.demo>" } }` |
-| `400` | Body không phải JSON (`INVALID_JSON`)                       | `{ "error": { code, message, requestId } }`          |
-| `401` | Thiếu/sai API key, token, `aud`, `scope` hoặc token hết hạn | như trên                                             |
-| `413` | Body vượt 16 KB (`PAYLOAD_TOO_LARGE`)                       | như trên                                             |
-| `422` | Sai dữ liệu (`VALIDATION_ERROR`)                            | như trên, kèm `details: [{ field, message }]`        |
-| `502` | SMTP từ chối / không kết nối được (`MAIL_DELIVERY_FAILED`)  | như trên; lỗi SMTP thô chỉ ghi log                   |
+| Mã    | Khi nào                                                             | Body                                                 |
+| ----- | ------------------------------------------------------------------- | ---------------------------------------------------- |
+| `202` | Máy chủ SMTP/Gmail đã nhận thư                                      | `{ "data": { "messageId": "<...@cinemavn.demo>" } }` |
+| `400` | Body không phải JSON (`INVALID_JSON`)                               | `{ "error": { code, message, requestId } }`          |
+| `401` | Thiếu/sai API key, token, `aud`, `scope` hoặc token hết hạn         | như trên                                             |
+| `413` | Body vượt 16 KB (`PAYLOAD_TOO_LARGE`)                               | như trên                                             |
+| `422` | Sai dữ liệu (`VALIDATION_ERROR`)                                    | như trên, kèm `details: [{ field, message }]`        |
+| `502` | SMTP/Gmail từ chối hoặc không kết nối được (`MAIL_DELIVERY_FAILED`) | như trên; lỗi gốc chỉ ghi log                        |
 
 ## 3. Biến môi trường & CSDL
 
-- Biến bắt buộc: `NOTIFICATION_PORT`, `SMTP_HOST`, `SMTP_PORT`, `MAIL_FROM`, `INTERNAL_API_KEY`, `SERVICE_TOKEN_ED25519_PUBLIC_KEY_BASE64` (xem `.env.example` ở gốc repo); `NODE_ENV` tùy chọn, mặc định `development`; `LOG_LEVEL` tùy chọn, mặc định `info`.
+- Biến bắt buộc: `NOTIFICATION_PORT`, `MAIL_FROM`, `INTERNAL_API_KEY`, `SERVICE_TOKEN_ED25519_PUBLIC_KEY_BASE64` và nhóm biến theo `MAIL_TRANSPORT` (xem `.env.example` ở gốc repo); `NODE_ENV` tùy chọn, mặc định `development`; `LOG_LEVEL` tùy chọn, mặc định `info`.
+- `MAIL_TRANSPORT=smtp` (mặc định): cần `SMTP_HOST`, `SMTP_PORT`; `SMTP_USER`/`SMTP_PASS` khai báo cùng nhau khi máy chủ yêu cầu đăng nhập.
+- `MAIL_TRANSPORT=gmail-api`: gửi qua Gmail API (HTTPS) khi nền tảng chặn cổng SMTP; cần `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`, `GMAIL_REFRESH_TOKEN` (cách lấy: `docs/deploy-cloud.md` mục 2).
 - `SMTP_PORT=465` dùng TLS ngay từ đầu; cổng khác (Mailpit `1025`) gửi thường, tự STARTTLS nếu máy chủ hỗ trợ.
 - CSDL sở hữu: không có (dịch vụ không lưu dữ liệu riêng).
 

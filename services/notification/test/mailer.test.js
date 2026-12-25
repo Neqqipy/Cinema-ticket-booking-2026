@@ -1,5 +1,5 @@
 import nodemailer from 'nodemailer';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createMailer } from '../src/mail/mailer.js';
 
 describe('createMailer', () => {
@@ -45,5 +45,19 @@ describe('createMailer', () => {
     const mailer = createMailer({ host: 'localhost', port: 1025, from: 'no-reply@cinemavn.demo' });
 
     expect(() => mailer.close()).not.toThrow();
+  });
+
+  it('đăng nhập SMTP Cloud khi có user/pass và bật TLS theo secure', () => {
+    const spy = vi.spyOn(nodemailer, 'createTransport');
+    try {
+      createMailer({ host: 'smtp-relay.brevo.com', port: 2525, user: 'u', pass: 'p', from: 'a@b.vn' }).close();
+      expect(spy.mock.calls[0][0]).toMatchObject({ port: 2525, secure: false, auth: { user: 'u', pass: 'p' } });
+
+      createMailer({ host: 'smtp.gmail.com', port: 2465, secure: true, from: 'a@b.vn' }).close();
+      expect(spy.mock.calls[1][0]).toMatchObject({ secure: true });
+      expect(spy.mock.calls[1][0]).not.toHaveProperty('auth');
+    } finally {
+      spy.mockRestore();
+    }
   });
 });

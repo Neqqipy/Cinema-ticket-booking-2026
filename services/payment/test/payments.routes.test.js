@@ -128,6 +128,14 @@ describe('Payment routes (tầng HTTP)', () => {
     expect(JSON.stringify(internalErr.body)).not.toMatch(/relation|payment_transactions|at\s/);
   });
 
+  it('tắt enableMockCheckout thì ẩn /checkout/:id nhưng vẫn giữ API thanh toán', async () => {
+    const { paymentService } = await buildApp();
+    const app = createApp({ paymentService, serviceAuth, checkoutTokens, enableMockCheckout: false });
+    const api = await internalClient(app);
+    expect((await request(app).get(`/checkout/${SAMPLE_ID}`)).status).toBe(404);
+    expect((await api.get(`/api/v1/payments/${SAMPLE_ID}`)).status).toBe(200);
+  });
+
   it('GET /openapi.json và GET /checkout/:id hoạt động đúng', async () => {
     const { app } = await buildApp();
 

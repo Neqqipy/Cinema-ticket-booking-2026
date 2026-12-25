@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { EnvValidationError, envFields, parseEnv } from '../src/env.js';
+import { EnvValidationError, envFields, parseEnv, toPgSsl, withPlatformPort } from '../src/env.js';
 
 const schema = z.object({
   NODE_ENV: envFields.nodeEnv(),
@@ -94,5 +94,36 @@ describe('parseEnv', () => {
     });
     const err = captureError(() => parseEnv('test-svc', urlSchema, { URL: 'ftp://host' }));
     expect(err.message).toContain('URL: Phải là URL http(s) hợp lệ');
+  });
+
+  it('envFields.dbSsl mặc định disable và từ chối chế độ lạ', () => {
+    const sslSchema = z.object({ DB_SSL: envFields.dbSsl() });
+    expect(parseEnv('test-svc', sslSchema, {})).toEqual({ DB_SSL: 'disable' });
+    expect(parseEnv('test-svc', sslSchema, { DB_SSL: 'require' })).toEqual({ DB_SSL: 'require' });
+    const err = captureError(() => parseEnv('test-svc', sslSchema, { DB_SSL: 'true' }));
+    expect(err.message).toContain('DB_SSL: Chỉ nhận một trong: disable, require, verify-full');
+  });
+
+  it('toPgSsl đổi chế độ DB_SSL sang tùy chọn ssl của node-postgres', () => {
+    expect(toPgSsl('disable')).toBe(false);
+    expect(toPgSsl()).toBe(false);
+    expect(toPgSsl('require')).toEqual({ rejectUnauthorized: false });
+    expect(toPgSsl('verify-full')).toEqual({ rejectUnauthorized: true });
+  });
+
+  it('envFields.boolean nhận chuỗi true/false kèm giá trị mặc định', () => {
+    const flagSchema = z.object({ FLAG: envFields.boolean(false) });
+    expect(parseEnv('test-svc', flagSchema, {})).toEqual({ FLAG: false });
+    expect(parseEnv('test-svc', flagSchema, { FLAG: 'true' })).toEqual({ FLAG: true });
+    const err = captureError(() => parseEnv('test-svc', flagSchema, { FLAG: 'yes' }));
+    expect(err.message).toContain('FLAG: Chỉ nhận true hoặc false');
+  });
+
+  it('withPlatformPort lấy PORT của nền tảng khi dịch vụ chưa khai báo cổng riêng', () => {
+    expect(withPlatformPort({ PORT: '10000' }, 'API_PORT')).toEqual({ PORT: '10000', API_PORT: '10000' });
+    expect(withPlatformPort({ PORT: '10000', API_PORT: '  ' }, 'API_PORT').API_PORT).toBe('10000');
+    expect(withPlatformPort({ PORT: '10000', API_PORT: '3000' }, 'API_PORT').API_PORT).toBe('3000');
+    const source = { API_PORT: '3000' };
+    expect(withPlatformPort(source, 'API_PORT')).toBe(source);
   });
 });

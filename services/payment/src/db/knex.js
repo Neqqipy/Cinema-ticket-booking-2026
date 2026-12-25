@@ -1,5 +1,6 @@
 import { fileURLToPath } from 'node:url';
 import knex from 'knex';
+import { toPgSsl } from '@cinema/shared-schemas/env';
 
 export const MIGRATIONS_DIR = fileURLToPath(new URL('./migrations', import.meta.url));
 
@@ -10,11 +11,12 @@ export const MIGRATIONS_DIR = fileURLToPath(new URL('./migrations', import.meta.
  * @param {string} connectionString Chuỗi kết nối PostgreSQL (`PAYMENT_DATABASE_URL`)
  * @param {object} [options]
  * @param {import('knex').Knex.PoolConfig} [options.pool]
+ * @param {'disable' | 'require' | 'verify-full'} [options.ssl] Chế độ SSL (`DB_SSL`); mặc định disable
  */
-export function createDb(connectionString, { pool } = {}) {
+export function createDb(connectionString, { pool, ssl = 'disable' } = {}) {
   return knex({
     client: 'pg',
-    connection: connectionString,
+    connection: { connectionString, ssl: toPgSsl(ssl) },
     pool: { min: 0, max: 10, ...pool },
     migrations: { directory: MIGRATIONS_DIR, tableName: 'knex_migrations', loadExtensions: ['.js'] },
   });

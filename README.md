@@ -78,6 +78,12 @@ Mật khẩu chung: `CinemaVN@2026` (chỉ dùng cho môi trường demo). Mọi
 
 Quy trình nhánh, commit, Pull Request và review xem tại [CONTRIBUTING.md](./CONTRIBUTING.md).
 
+## Triển khai Cloud
+
+SPA chạy trên Vercel, 3 dịch vụ Express chạy trên Render Free (Docker) với CSDL Supabase. Cấu hình nằm trong
+[`render.yaml`](./render.yaml) và [`apps/web/vercel.json`](./apps/web/vercel.json); các bước chi tiết xem
+[docs/deploy-cloud.md](./docs/deploy-cloud.md).
+
 ## Phân công nhóm (4 thành viên)
 
 | Thành viên                             | Vai trò chính                                                                                     |

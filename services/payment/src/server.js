@@ -20,7 +20,7 @@ try {
 }
 
 const logger = createLogger({ service: SERVICE_NAME, level: env.LOG_LEVEL });
-const db = createDb(env.PAYMENT_DATABASE_URL);
+const db = createDb(env.PAYMENT_DATABASE_URL, { ssl: env.DB_SSL });
 const webhookDispatcher = createWebhookDispatcher({
   db,
   targetUrl: env.CORE_WEBHOOK_URL,
@@ -36,7 +36,14 @@ const serviceAuth = createServiceAuthenticator({
 });
 const checkoutTokens = createCheckoutTokens({ secret: env.CHECKOUT_TOKEN_SECRET });
 
-const server = createApp({ logger, paymentService, serviceAuth, checkoutTokens }).listen(env.PAYMENT_PORT, (err) => {
+// Production (Cloud) không công khai /openapi.json của dịch vụ nội bộ.
+const server = createApp({
+  logger,
+  paymentService,
+  serviceAuth,
+  checkoutTokens,
+  exposeOpenApi: env.NODE_ENV !== 'production',
+}).listen(env.PAYMENT_PORT, (err) => {
   if (err) throw err;
   logger.info({ port: env.PAYMENT_PORT, nodeEnv: env.NODE_ENV }, `đang chạy tại http://localhost:${env.PAYMENT_PORT}`);
 });

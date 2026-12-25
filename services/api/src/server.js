@@ -37,6 +37,7 @@ const logger = createLogger({ service: SERVICE_NAME, level: env.LOG_LEVEL });
 const db = createDb(env.CORE_DATABASE_URL, {
   pool: { min: env.DB_POOL_MIN, max: env.DB_POOL_MAX },
   statementTimeoutMs: env.DB_STATEMENT_TIMEOUT_MS,
+  ssl: env.DB_SSL,
 });
 
 const accessTokens = createAccessTokenService({
@@ -55,6 +56,7 @@ const authService = createAuthService({
   db,
   notificationClient: createNotificationClient({
     baseUrl: env.NOTIFICATION_SERVICE_URL,
+    timeoutMs: env.NOTIFICATION_TIMEOUT_MS,
     credentials: serviceCredentials,
   }),
   webAppUrl: env.WEB_APP_URL,

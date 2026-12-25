@@ -16,12 +16,16 @@ import { openApiDocument } from './openapi.js';
  * @param {ReturnType<import('./modules/payments/payment.service.js').createPaymentService>} [options.paymentService]
  * @param {ReturnType<import('@cinema/shared-schemas/s2s').createServiceAuthenticator>} [options.serviceAuth] Bắt buộc khi có `paymentService`
  * @param {ReturnType<import('./modules/payments/checkout-token.js').createCheckoutTokens>} [options.checkoutTokens] Bắt buộc khi có `paymentService`
+ * @param {boolean} [options.exposeOpenApi=true] Công khai `/openapi.json`; server.js tắt khi NODE_ENV=production
+ * @param {boolean} [options.enableMockCheckout=true] Gắn trang thanh toán giả lập `/checkout/:id`
  */
 export function createApp({
   logger = createLogger({ service: SERVICE_NAME }),
   paymentService,
   serviceAuth,
   checkoutTokens,
+  exposeOpenApi = true,
+  enableMockCheckout = true,
 } = {}) {
   // Fail-closed: không bao giờ mở route thanh toán khi thiếu cấu hình xác thực.
   if (paymentService && !(serviceAuth && checkoutTokens)) {
@@ -37,13 +41,17 @@ export function createApp({
     res.json({ status: 'ok', service: SERVICE_NAME });
   });
 
-  app.get('/openapi.json', (_req, res) => {
-    res.json(openApiDocument);
-  });
+  if (exposeOpenApi) {
+    app.get('/openapi.json', (_req, res) => {
+      res.json(openApiDocument);
+    });
+  }
 
   if (paymentService) {
     app.use('/api/v1/payments', createPaymentsRouter({ paymentService, serviceAuth, checkoutTokens }));
-    app.use('/checkout', createMockCheckoutRouter({ paymentService, checkoutTokens }));
+    if (enableMockCheckout) {
+      app.use('/checkout', createMockCheckoutRouter({ paymentService, checkoutTokens }));
+    }
   }
 
   app.use(notFoundHandler);
