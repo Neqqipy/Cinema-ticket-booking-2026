@@ -254,9 +254,7 @@ export function createBookingsService({
           let customerPhone = customer?.phone ?? null;
 
           if (userId) {
-            const user = await trx('users')
-              .where({ id: userId, is_active: true })
-              .first('id', 'full_name', 'email', 'phone');
+            const user = await trx('users').where({ id: userId }).first('id', 'full_name', 'email', 'phone');
             if (!user) {
               throw new HttpError(401, 'AUTH_REQUIRED', 'Tài khoản không tồn tại hoặc đã bị khóa');
             }

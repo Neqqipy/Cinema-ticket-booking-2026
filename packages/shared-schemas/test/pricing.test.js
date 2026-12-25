@@ -182,7 +182,7 @@ describe('calculateOrderTotal (pure function — Issue #20)', () => {
     expect(late.totalAmountVnd).toBe(80000);
   });
 
-  it('6. tính giá ghế đôi (couple — FB-008): 1 giá quy tắc cho cả cặp 2 ghế, chia đều nguyên VND xuống 2 ghế', () => {
+  it('6. tính giá ghế đôi (couple - FB-008): 1 giá quy tắc cho cả cặp 2 ghế, chia đều nguyên VND xuống 2 ghế', () => {
     const res = calculateOrderTotal({
       format: '2D',
       startsAt: '2026-12-21T11:00:00.000Z',

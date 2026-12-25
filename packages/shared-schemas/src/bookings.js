@@ -41,7 +41,7 @@ export const BookingConcessionInputSchema = z
 
 /**
  * Body của `POST /api/v1/bookings` (hỗ trợ cả Customer đăng nhập và Guest Checkout).
- * Tuyệt đối không nhận giá vé, giá combo hay tổng tiền từ client — server tự tính lại từ CSDL.
+ * Tuyệt đối không nhận giá vé, giá combo hay tổng tiền từ client - server tự tính lại từ CSDL.
  */
 export const CreateBookingBodySchema = z
   .object({

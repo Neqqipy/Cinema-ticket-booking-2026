@@ -13,7 +13,7 @@ import { createPaymentWebhookService } from '../src/modules/webhooks/payment-web
 /**
  * Kiểm thử tích hợp toàn luồng Đặt vé Customer & Guest Checkout trên PostgreSQL 17 (Issue #32):
  * - Customer đăng nhập tự gắn user_id & lấy thông tin từ bảng users, mua kèm combo, tổng tiền khớp bảng giá.
- * - Guest Checkout (user_id = null) với ghế đôi (couple — FB-008) và bỏ qua giá giả từ client.
+ * - Guest Checkout (user_id = null) với ghế đôi (couple - FB-008) và bỏ qua giá giả từ client.
  * - Chặn đặt ghế người khác giữ, hold hết hạn, và race condition 2 request checkout cùng lúc.
  * - Rollback bù trừ khi Payment Service lỗi (502 -> nhả ghế ngay).
  * - Webhook payment.succeeded xác nhận đơn + sinh QR HMAC không chứa PII; Late Payment tự động gọi refund().
@@ -60,12 +60,8 @@ describe.skipIf(!DB_URL)('Bookings Checkout & Late Payment (PostgreSQL 17)', () 
         .update({ starts_at: startsAt, ends_at: new Date(startsAt.getTime() + durationMs) });
     }
 
-    customerUser = await db('users').where({ role: 'customer', is_active: true }).first();
-    customerJwt = await accessTokens.sign({
-      userId: customerUser.id,
-      role: customerUser.role,
-      cinemaId: customerUser.cinema_id,
-    });
+    customerUser = await db('users').where({ role: 'customer' }).first();
+    customerJwt = await accessTokens.sign(customerUser);
     soloConcession = await db('concessions').where({ is_available: true }).orderBy('code', 'asc').first();
   });
 
@@ -234,7 +230,7 @@ describe.skipIf(!DB_URL)('Bookings Checkout & Late Payment (PostgreSQL 17)', () 
     ).toBe(true);
   });
 
-  it('Guest Checkout đặt cặp ghế đôi (couple — FB-008): userId = null, chia đều giá cặp xuống 2 booking_seats', async () => {
+  it('Guest Checkout đặt cặp ghế đôi (couple - FB-008): userId = null, chia đều giá cặp xuống 2 booking_seats', async () => {
     if (coupleSeats.length < 2) return;
     const { app } = buildTestStack();
 
