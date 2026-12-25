@@ -23,6 +23,10 @@ const errorResponse = (description) => ({
   content: { 'application/json': { schema: { $ref: '#/components/schemas/ErrorResponse' } } },
 });
 
+/** Endpoint nội bộ cần đồng thời API key và Service Token. */
+const internalSecurity = [{ apiKey: [], serviceToken: [] }];
+const unauthorized = errorResponse('Thiếu hoặc sai API key, Service Token, `aud`, `scope`, hoặc token hết hạn');
+
 /** Đặc tả OpenAPI 3.1 của Notification Service, phục vụ tại `GET /openapi.json`. */
 export const openApiDocument = {
   openapi: '3.1.0',
@@ -31,7 +35,7 @@ export const openApiDocument = {
     version: '0.1.0',
     description:
       'Dịch vụ nội bộ gửi email (xác thực tài khoản, vé điện tử) qua SMTP. Chỉ Core API được gọi; ' +
-      'xác thực S2S bằng API key + token Ed25519 sẽ bổ sung ở issue #26.',
+      'xác thực bằng API key + Service Token Ed25519.',
   },
   servers: [{ url: 'http://localhost:3002', description: 'Local / Docker Compose' }],
   tags: [
@@ -55,6 +59,7 @@ export const openApiDocument = {
     '/api/v1/notifications/email-verification': {
       post: {
         tags: ['Notifications'],
+        security: internalSecurity,
         operationId: 'sendEmailVerification',
         summary: 'Gửi email xác thực tài khoản',
         description:
@@ -87,6 +92,7 @@ export const openApiDocument = {
             description: 'Máy chủ SMTP đã nhận email',
             content: { 'application/json': { schema: { $ref: '#/components/schemas/MessageAcceptedResponse' } } },
           },
+          401: unauthorized,
           400: errorResponse('Body không phải JSON hợp lệ (`INVALID_JSON`)'),
           413: errorResponse('Body quá lớn (`PAYLOAD_TOO_LARGE`)'),
           422: errorResponse('Dữ liệu không hợp lệ (`VALIDATION_ERROR`, kèm `details` từng trường)'),
@@ -96,6 +102,15 @@ export const openApiDocument = {
     },
   },
   components: {
+    securitySchemes: {
+      apiKey: { type: 'apiKey', in: 'header', name: 'x-api-key', description: 'API key nội bộ giữa các dịch vụ' },
+      serviceToken: {
+        type: 'http',
+        scheme: 'bearer',
+        bearerFormat: 'JWT',
+        description: 'Service Token ký Ed25519, hạn 60 giây, đúng `aud` và `scope`',
+      },
+    },
     schemas: {
       EmailVerificationRequest: toRequestSchema(emailVerificationBodySchema),
       HealthResponse: {

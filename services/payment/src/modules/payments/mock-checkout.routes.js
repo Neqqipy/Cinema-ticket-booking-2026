@@ -1,6 +1,7 @@
 import { Router } from 'express';
-import { paymentIdParamSchema } from '@cinema/shared-schemas/payment';
-import { validateParams } from '../../http/validate.js';
+import { confirmPaymentBodySchema, paymentIdParamSchema } from '@cinema/shared-schemas/payment';
+import { validateBody, validateParams } from '../../http/validate.js';
+import { checkoutTokenInvalid } from './checkout-token.js';
 
 const HTML_ESCAPES = {
   '&': '&amp;',
@@ -94,7 +95,7 @@ export function renderMockCheckoutHtml(payment) {
         buttons.forEach((b) => { b.disabled = true; });
         resultEl.textContent = 'Đang xử lý...';
         try {
-          const res = await fetch('/api/v1/payments/${encodeURIComponent(payment.id)}/confirm', {
+          const res = await fetch('/checkout/${encodeURIComponent(payment.id)}/confirm' + location.search, {
             method: 'POST',
             headers: { 'content-type': 'application/json' },
             body: JSON.stringify({ outcome: btn.dataset.outcome }),
@@ -119,18 +120,46 @@ export function renderMockCheckoutHtml(payment) {
 }
 
 /**
- * Router trang thanh toán giả lập `/checkout/:id`.
+ * Router trang thanh toán giả lập `/checkout/:id?token=...` cho trình duyệt của khách.
+ * Xem trang và xác nhận kết quả đều cần checkout token gắn đúng `paymentId` + `bookingCode`.
  *
- * @param {{ paymentService: ReturnType<import('./payment.service.js').createPaymentService> }} deps
+ * @param {object} deps
+ * @param {ReturnType<import('./payment.service.js').createPaymentService>} deps.paymentService
+ * @param {ReturnType<import('./checkout-token.js').createCheckoutTokens>} deps.checkoutTokens
  */
-export function createMockCheckoutRouter({ paymentService }) {
+export function createMockCheckoutRouter({ paymentService, checkoutTokens }) {
   const router = Router();
 
-  router.get('/:id', validateParams(paymentIdParamSchema), async (req, res) => {
-    const payment = await paymentService.getById(req.validatedParams.id);
-    res.set('Cache-Control', 'no-store');
-    res.type('text/html; charset=utf-8').status(200).send(renderMockCheckoutHtml(payment));
+  async function requireCheckoutToken(req, res, next) {
+    const { id } = req.validatedParams;
+    const { bookingCode } = await checkoutTokens.verify(req.query.token, id);
+    const payment = await paymentService.getById(id);
+    if (payment.bookingCode !== bookingCode) throw checkoutTokenInvalid();
+    res.locals.payment = payment;
+    next();
+  }
+
+  router.use((_req, res, next) => {
+    // Token nằm trong URL: không lưu cache và không gửi URL sang trang khác qua Referer.
+    res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
+    next();
   });
+
+  router.get('/:id', validateParams(paymentIdParamSchema), requireCheckoutToken, (_req, res) => {
+    res.type('text/html; charset=utf-8').status(200).send(renderMockCheckoutHtml(res.locals.payment));
+  });
+
+  router.post(
+    '/:id/confirm',
+    validateParams(paymentIdParamSchema),
+    requireCheckoutToken,
+    // Chỉ nhận `outcome`: trình duyệt không được tự đặt mã tham chiếu giao dịch.
+    validateBody(confirmPaymentBodySchema.pick({ outcome: true })),
+    async (req, res) => {
+      const { status } = await paymentService.confirm(req.validatedParams.id, req.body);
+      res.status(200).json({ data: { status } });
+    },
+  );
 
   return router;
 }

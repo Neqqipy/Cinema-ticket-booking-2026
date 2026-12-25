@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { envFields, parseEnv } from '@cinema/shared-schemas/env';
+import { s2sEnvFields } from '@cinema/shared-schemas/s2s';
 
 export const SERVICE_NAME = 'notification';
 
@@ -19,6 +20,10 @@ export const envSchema = z.object({
   SMTP_PORT: envFields.port(),
   /** Địa chỉ người gửi email */
   MAIL_FROM: envFields.string(),
+  /** API key chung cho lời gọi nội bộ (tối thiểu 32 byte) */
+  INTERNAL_API_KEY: s2sEnvFields.apiKey(),
+  /** Khóa công khai Ed25519 kiểm chứng Service Token do Core API ký */
+  SERVICE_TOKEN_ED25519_PUBLIC_KEY_BASE64: s2sEnvFields.publicKey(),
 });
 
 /** Đọc và kiểm chứng env; ném `EnvValidationError` liệt kê mọi biến thiếu/sai. */

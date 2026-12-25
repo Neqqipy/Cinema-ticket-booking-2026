@@ -1,5 +1,6 @@
 import { createLogger } from '@cinema/observability';
 import { EnvValidationError } from '@cinema/shared-schemas/env';
+import { S2S_AUDIENCES, createServiceAuthenticator } from '@cinema/shared-schemas/s2s';
 import { createApp } from './app.js';
 import { SERVICE_NAME, loadEnv } from './config/env.js';
 import { createMailer } from './mail/mailer.js';
@@ -17,8 +18,13 @@ try {
 
 const logger = createLogger({ service: SERVICE_NAME, level: env.LOG_LEVEL });
 const mailer = createMailer({ host: env.SMTP_HOST, port: env.SMTP_PORT, from: env.MAIL_FROM });
+const serviceAuth = createServiceAuthenticator({
+  apiKey: env.INTERNAL_API_KEY,
+  publicKey: env.SERVICE_TOKEN_ED25519_PUBLIC_KEY_BASE64,
+  audience: S2S_AUDIENCES.NOTIFICATION,
+});
 
-createApp({ logger, mailer }).listen(env.NOTIFICATION_PORT, (err) => {
+createApp({ logger, mailer, serviceAuth }).listen(env.NOTIFICATION_PORT, (err) => {
   if (err) throw err;
   logger.info(
     { port: env.NOTIFICATION_PORT, nodeEnv: env.NODE_ENV },

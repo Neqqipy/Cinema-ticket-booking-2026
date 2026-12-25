@@ -84,6 +84,7 @@ services:
       dockerfile: services/payment/Dockerfile
     environment:
       PAYMENT_PORT: 3001
+      SERVICE_TOKEN_ED25519_PRIVATE_KEY_BASE64: '' # khóa riêng chỉ dành cho api
       PAYMENT_DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres_dev_only}@postgres:5432/cinema_payment
       CORE_WEBHOOK_URL: http://api:3000/api/v1/webhooks/payment
       DB_MIGRATE_ON_START: 'true'
@@ -113,6 +114,7 @@ services:
       dockerfile: services/notification/Dockerfile
     environment:
       NOTIFICATION_PORT: 3002
+      SERVICE_TOKEN_ED25519_PRIVATE_KEY_BASE64: '' # khóa riêng chỉ dành cho api
       SMTP_HOST: mailpit
       SMTP_PORT: 1025
     ports:

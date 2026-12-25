@@ -1,5 +1,6 @@
 import { createLogger } from '@cinema/observability';
 import { EnvValidationError } from '@cinema/shared-schemas/env';
+import { createServiceCredentials } from '@cinema/shared-schemas/s2s';
 import { createApp } from './app.js';
 import { createNotificationClient } from './clients/notification-client.js';
 import { SERVICE_NAME, loadEnv } from './config/env.js';
@@ -44,9 +45,18 @@ const accessTokens = createAccessTokenService({
   audience: env.JWT_AUDIENCE,
 });
 
+// Header xác thực S2S (#26) cho mọi lời gọi từ Core API sang dịch vụ nội bộ.
+const serviceCredentials = createServiceCredentials({
+  apiKey: env.INTERNAL_API_KEY,
+  privateKey: env.SERVICE_TOKEN_ED25519_PRIVATE_KEY_BASE64,
+});
+
 const authService = createAuthService({
   db,
-  notificationClient: createNotificationClient({ baseUrl: env.NOTIFICATION_SERVICE_URL }),
+  notificationClient: createNotificationClient({
+    baseUrl: env.NOTIFICATION_SERVICE_URL,
+    credentials: serviceCredentials,
+  }),
   webAppUrl: env.WEB_APP_URL,
   accessTokens,
   bcryptRounds: env.BCRYPT_ROUNDS,

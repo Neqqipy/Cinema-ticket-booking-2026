@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { envFields, parseEnv } from '@cinema/shared-schemas/env';
+import { s2sEnvFields } from '@cinema/shared-schemas/s2s';
 
 export const SERVICE_NAME = 'api';
 
@@ -41,6 +42,10 @@ export const envSchema = z
     CORS_ORIGIN: envFields.string(),
     /** Địa chỉ nội bộ của Notification Service (gửi email xác thực) */
     NOTIFICATION_SERVICE_URL: envFields.url(),
+    /** API key chung cho lời gọi nội bộ sang payment, notification (tối thiểu 32 byte) */
+    INTERNAL_API_KEY: s2sEnvFields.apiKey(),
+    /** Khóa riêng Ed25519 ký Service Token; chỉ Core API được giữ */
+    SERVICE_TOKEN_ED25519_PRIVATE_KEY_BASE64: s2sEnvFields.privateKey(),
     /** Origin công khai của SPA, dùng dựng liên kết trong email (ví dụ /verify-email?token=...) */
     WEB_APP_URL: envFields.url(),
     /** Chi phí bcrypt (4-15); mặc định 12 */
