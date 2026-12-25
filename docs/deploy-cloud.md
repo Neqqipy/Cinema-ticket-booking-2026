@@ -48,27 +48,42 @@ Client Secret và refresh token là khóa bí mật: chỉ nhập trên Render, 
 
 1. Render Dashboard -> **New** -> **Blueprint** -> chọn repo `Neqqipy/Cinema-ticket-booking-2026`, nhánh `main`.
    Khi PR #99 chưa merge, chọn tạm nhánh `chore/tv1-task47-deploy-cloud`; merge xong thì chuyển Blueprint về `main`.
-2. Render đọc `render.yaml`, tạo 3 Web Service + nhóm biến `cinema-shared-secrets`. Nhập các biến `sync: false`:
+2. Sinh cặp khóa Ed25519 riêng cho production (dòng 1 là khóa riêng, dòng 2 là khóa công khai). Không dùng cặp mẫu
+   trong `.env.example` vì đã công khai trong repo:
 
-   | Dịch vụ      | Biến                   | Giá trị                                                |
-   | ------------ | ---------------------- | ------------------------------------------------------ |
-   | api          | `CORE_DATABASE_URL`    | Chuỗi Session pooler của project `cinema-core`         |
-   | payment      | `PAYMENT_DATABASE_URL` | Chuỗi Session pooler của project `cinema-payment`      |
-   | notification | `GMAIL_CLIENT_ID`      | OAuth Client ID ở mục 2                                |
-   | notification | `GMAIL_CLIENT_SECRET`  | OAuth Client Secret ở mục 2                            |
-   | notification | `GMAIL_REFRESH_TOKEN`  | Refresh token ở mục 2                                  |
-   | notification | `MAIL_FROM`            | `CinemaVN Ticket <địa-chỉ-gmail>` (không kèm dấu nháy) |
+   ```bash
+   node -e "const k=require('crypto').generateKeyPairSync('ed25519');console.log(k.privateKey.export({type:'pkcs8',format:'der'}).toString('base64'));console.log(k.publicKey.export({type:'spki',format:'der'}).toString('base64'))"
+   ```
 
-   Render chỉ hỏi biến `sync: false` khi tạo dịch vụ lần đầu. Dịch vụ đã có sẵn thì tự thêm biến mới ở tab **Environment**.
+3. Render đọc `render.yaml`, tạo 3 Web Service + 2 nhóm biến `cinema-shared-secrets` và `cinema-internal-api-key`.
+   Nhập các biến `sync: false`:
 
-   Các khóa bí mật (`JWT_ACCESS_SECRET`, `QR_TICKET_HMAC_SECRET`, `PAYMENT_WEBHOOK_HMAC_SECRET`) do Render tự sinh
-   (256 bit). `PAYMENT_WEBHOOK_HMAC_SECRET` nằm trong nhóm biến dùng chung nên api và payment luôn khớp nhau.
+   | Dịch vụ               | Biến                                       | Giá trị                                                |
+   | --------------------- | ------------------------------------------ | ------------------------------------------------------ |
+   | api                   | `CORE_DATABASE_URL`                        | Chuỗi Session pooler của project `cinema-core`         |
+   | api                   | `SERVICE_TOKEN_ED25519_PRIVATE_KEY_BASE64` | Khóa riêng sinh ở bước 2                               |
+   | payment               | `PAYMENT_DATABASE_URL`                     | Chuỗi Session pooler của project `cinema-payment`      |
+   | payment, notification | `SERVICE_TOKEN_ED25519_PUBLIC_KEY_BASE64`  | Khóa công khai sinh ở bước 2 (cùng một giá trị)        |
+   | notification          | `GMAIL_CLIENT_ID`                          | OAuth Client ID ở mục 2                                |
+   | notification          | `GMAIL_CLIENT_SECRET`                      | OAuth Client Secret ở mục 2                            |
+   | notification          | `GMAIL_REFRESH_TOKEN`                      | Refresh token ở mục 2                                  |
+   | notification          | `MAIL_FROM`                                | `CinemaVN Ticket <địa-chỉ-gmail>` (không kèm dấu nháy) |
 
-3. Sau khi deploy xong, kiểm tra tên miền Render cấp có đúng `https://cinemavn-2026-<dịch-vụ>.onrender.com`.
+   Các khóa bí mật còn lại do Render tự sinh (256 bit): `JWT_ACCESS_SECRET`, `QR_TICKET_HMAC_SECRET` (api),
+   `CHECKOUT_TOKEN_SECRET` (payment), `PAYMENT_WEBHOOK_HMAC_SECRET` (nhóm `cinema-shared-secrets`, dùng chung api và
+   payment), `INTERNAL_API_KEY` (nhóm `cinema-internal-api-key`, dùng chung cả 3 dịch vụ). Nhóm biến giúp giá trị dùng
+   chung luôn khớp nhau; notification không nhận khóa webhook thanh toán.
+
+   **Dịch vụ đã tạo trước đó:** Render chỉ hỏi biến `sync: false` khi tạo dịch vụ lần đầu. Khi `render.yaml` có biến
+   `sync: false` mới (vd 2 khóa Ed25519 ở trên), phải tự thêm ở tab **Environment** của từng dịch vụ **trước khi** deploy
+   commit mới. Thiếu biến thì dịch vụ dừng ngay lúc khởi động vì kiểm chứng env thất bại. Sau khi Blueprint đồng bộ, kiểm
+   tra lại 2 nhóm biến và `CHECKOUT_TOKEN_SECRET` đã có giá trị.
+
+4. Sau khi deploy xong, kiểm tra tên miền Render cấp có đúng `https://cinemavn-2026-<dịch-vụ>.onrender.com`.
    Nếu Render thêm hậu tố (tên đã có người dùng), **không** bật `VITE_CORE_API_URL` trên Vercel vì request (kể cả
    mật khẩu đăng nhập) sẽ đi tới server của người khác; sửa lại các URL trong `render.yaml` (`NOTIFICATION_SERVICE_URL`,
    `CORE_WEBHOOK_URL`) và `apps/web/vercel.json`, rồi mở PR.
-4. Lần deploy đầu đã nạp dữ liệu mẫu (`DB_SEED_ON_START=true`). Sau khi kiểm tra có dữ liệu, đổi biến này thành
+5. Lần deploy đầu đã nạp dữ liệu mẫu (`DB_SEED_ON_START=true`). Sau khi kiểm tra có dữ liệu, đổi biến này thành
    `false` trên Render để các lần khởi động sau không seed lại.
 
 Ghi chú cấu hình:
@@ -109,17 +124,19 @@ curl -fsS -o /dev/null -w '%{http_code}\n' $WEB/movies/abc   # 200 (SPA fallback
 
 - Swagger UI: `https://cinemavn-2026-api.onrender.com/api-docs`.
 - Đăng nhập tài khoản demo trên SPA, F5 vẫn giữ phiên (refresh token cookie hoạt động).
-- Đăng ký tài khoản mới bằng email thật và nhận email xác thực.
-- Kiểm tra riêng việc gửi email (chỉ dùng được khi Issue #26 chưa merge), thay địa chỉ nhận bằng email của bạn:
+- Đăng ký tài khoản mới bằng email thật và nhận email xác thực. Đây cũng là cách kiểm tra gửi email: notification chỉ
+  nhận lời gọi có API key và Service Token do api ký (Issue #26), gọi thẳng bằng `curl` sẽ nhận `401`.
+- Gọi thẳng API nội bộ phải bị từ chối (xác nhận xác thực S2S đã bật):
 
   ```bash
-  curl -sS -w '\n%{http_code} %{time_total}s\n' -H 'content-type: application/json' \
-    -d '{"to":"ban@gmail.com","fullName":"Kiem Tra","verifyUrl":"https://cinema-ticket-booking-frontend.vercel.app/verify-email?token=test"}' \
-    https://cinemavn-2026-notification.onrender.com/api/v1/notifications/email-verification
+  curl -sS -o /dev/null -w '%{http_code}\n' https://cinemavn-2026-payment.onrender.com/api/v1/payments        # 401
+  curl -sS -o /dev/null -w '%{http_code}\n' -X POST -H 'content-type: application/json' -d '{}' \
+    https://cinemavn-2026-notification.onrender.com/api/v1/notifications/email-verification                     # 401
   ```
 
-  `202` là Gmail đã nhận thư. `502` thì xem log của dịch vụ trên Render: `invalid_grant` là refresh token hỏng hoặc hết hạn,
-  `invalid_client` là sai Client ID/Secret, `PERMISSION_DENIED` thường do chưa bật Gmail API hoặc thiếu scope `gmail.send`.
+- Không nhận được email: xem log của notification trên Render. `401` ở notification là API key hoặc khóa công khai
+  Ed25519 không khớp với api. `502` là lỗi phía Gmail: `invalid_grant` là refresh token hỏng hoặc hết hạn, `invalid_client`
+  là sai Client ID/Secret, `PERMISSION_DENIED` thường do chưa bật Gmail API hoặc thiếu scope `gmail.send`.
 
 ## 6. Giới hạn gói Free và keep-alive
 
@@ -129,8 +146,7 @@ curl -fsS -o /dev/null -w '%{http_code}\n' $WEB/movies/abc   # 200 (SPA fallback
 - Quota 750 giờ/tháng cho cả workspace (3 dịch vụ chạy 24/7 cần khoảng 2.200 giờ). Chỉ bật keep-alive `/health`
   trong đợt test, quay demo và chấm bài (Mốc 2 của Task #47).
 - Supabase Free tạm dừng project sau 7 ngày không có truy vấn; vào Dashboard bấm **Restore** nếu bị dừng.
-- Cho tới khi Issue #26 (xác thực S2S API Key + Ed25519) hoàn tất, các dịch vụ sau đang mở công khai trên Internet:
-  - `cinemavn-2026-notification`: ai cũng gọi được API gửi email.
-  - `cinemavn-2026-payment`: `/api/v1/payments/*` và trang giả lập `/checkout/*` (`mock-checkout`) chưa có xác thực S2S
-    hay kiểm tra ownership. Chỉ dùng cho demo, không xử lý tiền thật. Khi có luồng thanh toán thật, tắt trang giả lập
-    bằng `enableMockCheckout: false` của `createApp` (`services/payment/src/app.js`).
+- payment và notification vẫn có URL công khai (gói Free không có Private Network), nhưng API nội bộ đã yêu cầu API key
+  và Service Token Ed25519 do api ký (Issue #26). Trang giả lập `/checkout/:id` cần checkout token hạn 15 phút, chỉ dùng
+  cho demo, không xử lý tiền thật. Khi có luồng thanh toán thật, tắt trang giả lập bằng `enableMockCheckout: false` của
+  `createApp` (`services/payment/src/app.js`).
