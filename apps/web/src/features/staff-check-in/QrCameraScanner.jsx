@@ -29,13 +29,12 @@ async function createQrDecoder() {
           : ['qr_code'];
       if (supported.includes('qr_code')) {
         const detector = new window.BarcodeDetector({ formats: ['qr_code'] });
-        return async (video, canvas) => {
+        return async (video) => {
           const results = await detector.detect(video);
           const first = results?.find((item) => typeof item?.rawValue === 'string' && item.rawValue.trim());
           if (first) {
             return first.rawValue.trim();
           }
-          if (!canvas) return null;
           return null;
         };
       }

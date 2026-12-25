@@ -175,17 +175,24 @@ export function StaffCheckInPage() {
 
       toast.success('Soát vé thành công', `${ticket.bookingCode} - ${ticket.customerName}`);
 
+      let scopeChanged = false;
       if (ticket?.showtimeStartsAt) {
         const ticketDate = getTodayVnDate(new Date(ticket.showtimeStartsAt));
         if (ticketDate && ticketDate !== selectedDate) {
           setSelectedDate(ticketDate);
+          scopeChanged = true;
         }
       }
       if (isAdmin && adminCinemaId && ticket?.cinemaId && ticket.cinemaId !== adminCinemaId) {
         setAdminCinemaId(ticket.cinemaId);
+        scopeChanged = true;
       }
       if (ticket?.showtimeId && ticket.showtimeId !== activeShowtimeId) {
         setSelectedShowtimeId(ticket.showtimeId);
+        scopeChanged = true;
+      }
+      if (scopeChanged) {
+        attendeeTableState.setPage(1);
       }
 
       return { ok: true, ticket };
@@ -289,7 +296,12 @@ export function StaffCheckInPage() {
               type="button"
               size="sm"
               variant="outline"
-              disabled={!isEligibleBooking || !canQuickCheckInRow || checkInMutation.isPending}
+              disabled={
+                !isEligibleBooking ||
+                !canQuickCheckInRow ||
+                checkInMutation.isPending ||
+                attendeesQuery.isPlaceholderData
+              }
               onClick={() =>
                 handleCheckIn({
                   ok: true,
@@ -306,7 +318,15 @@ export function StaffCheckInPage() {
       },
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [canQuickCheckInRow, checkInMutation.isPending, soundEnabled, assignedCinemaName, activeShowtimeId, selectedDate],
+    [
+      canQuickCheckInRow,
+      checkInMutation.isPending,
+      attendeesQuery.isPlaceholderData,
+      soundEnabled,
+      assignedCinemaName,
+      activeShowtimeId,
+      selectedDate,
+    ],
   );
 
   const attendees = attendeesQuery.data?.data ?? [];
@@ -340,6 +360,7 @@ export function StaffCheckInPage() {
                 onChange={(event) => {
                   setAdminCinemaId(event.target.value);
                   setSelectedShowtimeId('');
+                  attendeeTableState.setPage(1);
                 }}
                 className="h-11 w-full rounded-lg border border-input bg-card px-3 py-2 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:w-56"
               >
@@ -367,6 +388,7 @@ export function StaffCheckInPage() {
                 if (event.target.value) {
                   setSelectedDate(event.target.value);
                   setSelectedShowtimeId('');
+                  attendeeTableState.setPage(1);
                 }
               }}
               className="h-11 w-full pl-9"
@@ -435,7 +457,10 @@ export function StaffCheckInPage() {
                     id="staff-showtime-select"
                     aria-label="Chọn suất chiếu"
                     value={activeShowtimeId}
-                    onChange={(event) => setSelectedShowtimeId(event.target.value)}
+                    onChange={(event) => {
+                      setSelectedShowtimeId(event.target.value);
+                      attendeeTableState.setPage(1);
+                    }}
                     className="h-10 w-full rounded-lg border border-input bg-card px-3 py-2 text-sm font-medium text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     {showtimesOfDay.map((st) => {
@@ -492,7 +517,10 @@ export function StaffCheckInPage() {
                           type="button"
                           role="option"
                           aria-selected={isSelected}
-                          onClick={() => setSelectedShowtimeId(st.id)}
+                          onClick={() => {
+                            setSelectedShowtimeId(st.id);
+                            attendeeTableState.setPage(1);
+                          }}
                           className={cn(
                             'flex flex-col gap-1.5 rounded-xl border p-3 text-left transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                             isSelected

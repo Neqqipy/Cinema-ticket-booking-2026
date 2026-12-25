@@ -93,11 +93,12 @@ describe('check-in-feedback helpers', () => {
       const unpaid = classifyCheckInError({
         status: 409,
         code: 'BOOKING_NOT_PAID',
-        message: 'BR-05 Vé chưa thanh toán',
+        message: 'BR-05 Vé CVN-2026 chưa thanh toán',
       });
       expect(unpaid.kind).toBe(CHECK_IN_FEEDBACK_KINDS.INVALID);
       expect(unpaid.title).toBe('Vé chưa thanh toán');
       expect(unpaid.description).not.toContain('BR-05');
+      expect(unpaid.description).toContain('CVN-2026');
 
       const badQr = classifyCheckInError({
         status: 422,

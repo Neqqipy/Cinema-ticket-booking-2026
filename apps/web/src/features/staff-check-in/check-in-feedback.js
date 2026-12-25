@@ -12,7 +12,7 @@ function sanitizeUserMessage(message, fallback) {
   if (typeof message !== 'string' || message.trim().length === 0) {
     return fallback;
   }
-  const cleaned = message.replace(/\b[A-Z]{2,4}-\d{2,4}\b/g, '').trim();
+  const cleaned = message.replace(/\bBR-\d{2,4}\b/g, '').trim();
   return cleaned || fallback;
 }
 
