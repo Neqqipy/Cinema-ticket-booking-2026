@@ -7,12 +7,12 @@ Trình duyệt
    |
    v
 Vercel (apps/web, SPA)  https://cinema-ticket-booking-frontend.vercel.app
-   |  rewrite /api/*  (cùng origin với SPA: cookie refresh_token giữ SameSite=Strict, không cần CORS)
+   |  rewrite /api/*, /share/*  (cùng origin với SPA: cookie refresh_token giữ SameSite=Strict, không cần CORS)
    v
 Render Free (Docker)
-   - cinema-ticket-booking-api           -> Supabase project 1 (cinema_core)
-   - cinema-ticket-booking-payment       -> Supabase project 2 (cinema_payment)
-   - cinema-ticket-booking-notification  -> Brevo SMTP (cổng 2525)
+   - cinemavn-2026-api           -> Supabase project 1 (cinema_core)
+   - cinemavn-2026-payment       -> Supabase project 2 (cinema_payment)
+   - cinemavn-2026-notification  -> Brevo SMTP (cổng 2525)
 ```
 
 - Mỗi dịch vụ có CSDL riêng (Supabase Free cho phép 2 project), giữ đúng nguyên tắc SOA như Docker Compose.
@@ -50,8 +50,9 @@ Render Free (Docker)
    Các khóa bí mật (`JWT_ACCESS_SECRET`, `QR_TICKET_HMAC_SECRET`, `PAYMENT_WEBHOOK_HMAC_SECRET`) do Render tự sinh
    (256 bit). `PAYMENT_WEBHOOK_HMAC_SECRET` nằm trong nhóm biến dùng chung nên api và payment luôn khớp nhau.
 
-3. Sau khi deploy xong, kiểm tra tên miền Render cấp có đúng `https://cinema-ticket-booking-<dịch-vụ>.onrender.com`.
-   Nếu Render thêm hậu tố (tên đã có người dùng), sửa lại các URL trong `render.yaml` (`NOTIFICATION_SERVICE_URL`,
+3. Sau khi deploy xong, kiểm tra tên miền Render cấp có đúng `https://cinemavn-2026-<dịch-vụ>.onrender.com`.
+   Nếu Render thêm hậu tố (tên đã có người dùng), **không** bật `VITE_CORE_API_URL` trên Vercel vì request (kể cả
+   mật khẩu đăng nhập) sẽ đi tới server của người khác; sửa lại các URL trong `render.yaml` (`NOTIFICATION_SERVICE_URL`,
    `CORE_WEBHOOK_URL`) và `apps/web/vercel.json`, rồi mở PR.
 4. Lần deploy đầu đã nạp dữ liệu mẫu (`DB_SEED_ON_START=true`). Sau khi kiểm tra có dữ liệu, đổi biến này thành
    `false` trên Render để các lần khởi động sau không seed lại.
@@ -62,6 +63,8 @@ Ghi chú cấu hình:
 - `NODE_ENV=production` đặt sẵn trong Dockerfile; khi đó payment và notification không công khai `/openapi.json`.
 - `DB_SSL=require`: kết nối PostgreSQL qua TLS (Supabase dùng CA riêng nên không kiểm chứng chuỗi chứng chỉ).
 - `TRUST_PROXY=2`: request đi qua 2 proxy (Vercel rewrite, proxy của Render) nên rate limit lấy đúng IP khách.
+  Hạn chế: gọi thẳng `*.onrender.com` chỉ qua 1 proxy nên người gọi có thể giả mạo `X-Forwarded-For` để né rate limit.
+  Tạm chấp nhận cho demo Mốc 1 (khách đi qua Vercel), sẽ siết sau.
 - `buildFilter`: merge PR chỉ rebuild dịch vụ có thư mục thay đổi (thư mục dịch vụ, `packages/*`,
   `docker/service-entrypoint.sh`, `package-lock.json`).
 
@@ -79,24 +82,29 @@ cho mọi route SPA nên F5 ở `/movies/...` không bị 404.
 ## 5. Kiểm tra sau khi deploy
 
 ```bash
-API=https://cinema-ticket-booking-api.onrender.com
+API=https://cinemavn-2026-api.onrender.com
 WEB=https://cinema-ticket-booking-frontend.vercel.app
 curl -fsS $API/health
-curl -fsS https://cinema-ticket-booking-payment.onrender.com/health
-curl -fsS https://cinema-ticket-booking-notification.onrender.com/health
+curl -fsS https://cinemavn-2026-payment.onrender.com/health
+curl -fsS https://cinemavn-2026-notification.onrender.com/health
 curl -fsS $WEB/api/v1/movies | head -c 300        # đi qua rewrite của Vercel
 curl -fsS -o /dev/null -w '%{http_code}\n' $WEB/movies/abc   # 200 (SPA fallback)
 ```
 
-- Swagger UI: `https://cinema-ticket-booking-api.onrender.com/api-docs`.
+- Swagger UI: `https://cinemavn-2026-api.onrender.com/api-docs`.
 - Đăng nhập tài khoản demo trên SPA, F5 vẫn giữ phiên (refresh token cookie hoạt động).
 - Đăng ký tài khoản mới và nhận email xác thực qua Brevo.
 
 ## 6. Giới hạn gói Free và keep-alive
 
 - Web Service Render Free ngủ sau 15 phút không có traffic, lần gọi đầu mất 30-60 giây (cold start).
-  Payment đặt `WEBHOOK_TIMEOUT_MS=30000` để chờ api thức dậy.
+  Payment đặt `WEBHOOK_TIMEOUT_MS=30000` để chờ api thức dậy; api đặt `NOTIFICATION_TIMEOUT_MS=30000` để
+  email xác thực không bị hủy khi notification đang ngủ (đăng ký lúc đó có thể chờ tới 30 giây).
 - Quota 750 giờ/tháng cho cả workspace (3 dịch vụ chạy 24/7 cần khoảng 2.200 giờ). Chỉ bật keep-alive `/health`
   trong đợt test, quay demo và chấm bài (Mốc 2 của Task #47).
 - Supabase Free tạm dừng project sau 7 ngày không có truy vấn; vào Dashboard bấm **Restore** nếu bị dừng.
-- Notification Service đang mở công khai trên Internet cho tới khi Task #26 (xác thực S2S API Key + Ed25519) hoàn tất.
+- Cho tới khi Issue #26 (xác thực S2S API Key + Ed25519) hoàn tất, các dịch vụ sau đang mở công khai trên Internet:
+  - `cinemavn-2026-notification`: ai cũng gọi được API gửi email.
+  - `cinemavn-2026-payment`: `/api/v1/payments/*` và trang giả lập `/checkout/*` (`mock-checkout`) chưa có xác thực S2S
+    hay kiểm tra ownership. Chỉ dùng cho demo, không xử lý tiền thật. Khi có luồng thanh toán thật, tắt trang giả lập
+    bằng `enableMockCheckout: false` của `createApp` (`services/payment/src/app.js`).

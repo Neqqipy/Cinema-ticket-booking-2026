@@ -15,11 +15,13 @@ import { openApiDocument } from './openapi.js';
  * @param {import('pino').Logger} [options.logger]
  * @param {ReturnType<import('./modules/payments/payment.service.js').createPaymentService>} [options.paymentService]
  * @param {boolean} [options.exposeOpenApi=true] Công khai `/openapi.json`; server.js tắt khi NODE_ENV=production
+ * @param {boolean} [options.enableMockCheckout=true] Gắn trang thanh toán giả lập `/checkout/:id`
  */
 export function createApp({
   logger = createLogger({ service: SERVICE_NAME }),
   paymentService,
   exposeOpenApi = true,
+  enableMockCheckout = true,
 } = {}) {
   const app = express();
   app.disable('x-powered-by');
@@ -38,7 +40,9 @@ export function createApp({
 
   if (paymentService) {
     app.use('/api/v1/payments', createPaymentsRouter({ paymentService }));
-    app.use('/checkout', createMockCheckoutRouter({ paymentService }));
+    if (enableMockCheckout) {
+      app.use('/checkout', createMockCheckoutRouter({ paymentService }));
+    }
   }
 
   app.use(notFoundHandler);

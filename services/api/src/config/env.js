@@ -43,6 +43,13 @@ export const envSchema = z
     CORS_ORIGIN: envFields.string(),
     /** Địa chỉ nội bộ của Notification Service (gửi email xác thực) */
     NOTIFICATION_SERVICE_URL: envFields.url(),
+    /** Thời gian chờ tối đa khi gọi Notification Service (ms, 500-60000); mặc định 5000 */
+    NOTIFICATION_TIMEOUT_MS: z.coerce
+      .number({ error: 'Phải là số nguyên' })
+      .int('Phải là số nguyên')
+      .min(500, 'NOTIFICATION_TIMEOUT_MS phải từ 500 đến 60000')
+      .max(60000, 'NOTIFICATION_TIMEOUT_MS phải từ 500 đến 60000')
+      .default(5000),
     /** Origin công khai của SPA, dùng dựng liên kết trong email (ví dụ /verify-email?token=...) */
     WEB_APP_URL: envFields.url(),
     /** Chi phí bcrypt (4-15); mặc định 12 */

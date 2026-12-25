@@ -47,7 +47,10 @@ const accessTokens = createAccessTokenService({
 
 const authService = createAuthService({
   db,
-  notificationClient: createNotificationClient({ baseUrl: env.NOTIFICATION_SERVICE_URL }),
+  notificationClient: createNotificationClient({
+    baseUrl: env.NOTIFICATION_SERVICE_URL,
+    timeoutMs: env.NOTIFICATION_TIMEOUT_MS,
+  }),
   webAppUrl: env.WEB_APP_URL,
   accessTokens,
   bcryptRounds: env.BCRYPT_ROUNDS,

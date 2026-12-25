@@ -3,7 +3,11 @@
   "rewrites": [
     {
       "source": "/api/:path*",
-      "destination": "https://cinema-ticket-booking-api.onrender.com/api/:path*"
+      "destination": "https://cinemavn-2026-api.onrender.com/api/:path*"
+    },
+    {
+      "source": "/share/:path*",
+      "destination": "https://cinemavn-2026-api.onrender.com/share/:path*"
     },
     { "source": "/(.*)", "destination": "/index.html" }
   ],

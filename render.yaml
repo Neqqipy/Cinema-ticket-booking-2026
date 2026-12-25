@@ -16,7 +16,7 @@ envVarGroups:
 
 services:
   - type: web
-    name: cinema-ticket-booking-api
+    name: cinemavn-2026-api
     runtime: docker
     plan: free
     region: singapore
@@ -49,7 +49,10 @@ services:
       - key: WEB_APP_URL
         value: https://cinema-ticket-booking-frontend.vercel.app
       - key: NOTIFICATION_SERVICE_URL
-        value: https://cinema-ticket-booking-notification.onrender.com
+        value: https://cinemavn-2026-notification.onrender.com
+      # Cold start của notification trên gói Free có thể tới 30-60 giây
+      - key: NOTIFICATION_TIMEOUT_MS
+        value: '30000'
       - key: JWT_ACCESS_SECRET
         generateValue: true
       - key: QR_TICKET_HMAC_SECRET
@@ -65,8 +68,10 @@ services:
       - key: TRUST_PROXY
         value: '2'
 
+  # Lưu ý: /api/v1/payments/* và trang giả lập /checkout/* đang mở công khai, chưa có xác thực S2S
+  # hay kiểm tra ownership cho tới khi Issue #26 hoàn tất. Chỉ dùng cho demo.
   - type: web
-    name: cinema-ticket-booking-payment
+    name: cinemavn-2026-payment
     runtime: docker
     plan: free
     region: singapore
@@ -92,13 +97,13 @@ services:
       - key: DB_MIGRATE_ON_START
         value: 'true'
       - key: CORE_WEBHOOK_URL
-        value: https://cinema-ticket-booking-api.onrender.com/api/v1/webhooks/payment
+        value: https://cinemavn-2026-api.onrender.com/api/v1/webhooks/payment
       # Cold start của api trên gói Free có thể tới 30-60 giây
       - key: WEBHOOK_TIMEOUT_MS
         value: '30000'
 
   - type: web
-    name: cinema-ticket-booking-notification
+    name: cinemavn-2026-notification
     runtime: docker
     plan: free
     region: singapore
