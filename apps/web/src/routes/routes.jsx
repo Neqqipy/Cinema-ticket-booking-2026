@@ -190,12 +190,7 @@ export function createAppRoutes(authStore) {
                     title: 'Quản lý suất chiếu',
                     description: 'Tạo lịch chiếu, gán phòng chiếu và chuyển trạng thái on_sale, started, completed.',
                   },
-                  lazy: lazyPlaceholder({
-                    areaLabel: 'Quản lý rạp · Manager',
-                    title: 'Vận hành suất chiếu cụm rạp',
-                    description: 'Lập lịch và điều phối trạng thái mở bán suất chiếu trong phạm vi cụm rạp phụ trách.',
-                    allowedSummary: 'Quản lý rạp (manager), Quản trị viên (admin).',
-                  }),
+                  lazy: lazyComponent(() => import('@/pages/ManagerShowtimesPage'), 'ManagerShowtimesPage'),
                 },
                 {
                   path: 'bookings',
@@ -203,12 +198,7 @@ export function createAppRoutes(authStore) {
                     title: 'Đặt chỗ cụm rạp',
                     description: 'Theo dõi đơn đặt vé và tình trạng thanh toán của các suất chiếu tại cụm rạp.',
                   },
-                  lazy: lazyPlaceholder({
-                    areaLabel: 'Quản lý rạp · Manager',
-                    title: 'Danh sách đặt chỗ cụm rạp',
-                    description: 'Tra cứu đặt chỗ, trạng thái ghế và hỗ trợ xử lý tại quầy.',
-                    allowedSummary: 'Quản lý rạp (manager), Quản trị viên (admin).',
-                  }),
+                  lazy: lazyComponent(() => import('@/pages/ManagerBookingsPage'), 'ManagerBookingsPage'),
                 },
                 {
                   path: 'reports',
@@ -216,12 +206,7 @@ export function createAppRoutes(authStore) {
                     title: 'Báo cáo cụm rạp',
                     description: 'Thống kê doanh thu, số vé bán và tỉ lệ lấp đầy phòng chiếu của cụm rạp.',
                   },
-                  lazy: lazyPlaceholder({
-                    areaLabel: 'Quản lý rạp · Manager',
-                    title: 'Thống kê doanh thu và tỉ lệ lấp đầy',
-                    description: 'Biểu đồ doanh thu theo phim, khung giờ và tỉ lệ ghế đã bán theo VND.',
-                    allowedSummary: 'Quản lý rạp (manager), Quản trị viên (admin).',
-                  }),
+                  lazy: lazyComponent(() => import('@/pages/ManagerReportsPage'), 'ManagerReportsPage'),
                 },
               ],
             }),
