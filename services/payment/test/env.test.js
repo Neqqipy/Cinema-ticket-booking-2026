@@ -5,7 +5,15 @@ import { describe, expect, it } from 'vitest';
 import { loadEnv } from '../src/config/env.js';
 
 const exampleEnv = parseDotenv(readFileSync(new URL('../../../.env.example', import.meta.url), 'utf8'));
-const REQUIRED = ['PAYMENT_PORT', 'PAYMENT_DATABASE_URL', 'PAYMENT_WEBHOOK_HMAC_SECRET', 'CORE_WEBHOOK_URL'];
+const REQUIRED = [
+  'PAYMENT_PORT',
+  'PAYMENT_DATABASE_URL',
+  'PAYMENT_WEBHOOK_HMAC_SECRET',
+  'CORE_WEBHOOK_URL',
+  'INTERNAL_API_KEY',
+  'SERVICE_TOKEN_ED25519_PUBLIC_KEY_BASE64',
+  'CHECKOUT_TOKEN_SECRET',
+];
 
 describe('loadEnv (payment)', () => {
   it('chấp nhận toàn bộ giá trị mẫu trong .env.example', () => {
@@ -30,6 +38,7 @@ describe('loadEnv (payment)', () => {
     const parsed = loadEnv(exampleEnv);
     expect(parsed.PAYMENT_PORT).toBeTypeOf('number');
     expect(parsed.WEBHOOK_TIMEOUT_MS).toBe(5000);
+    expect(() => loadEnv({ ...exampleEnv, CHECKOUT_TOKEN_SECRET: 'x'.repeat(31) })).toThrow(/tối thiểu 32 byte/);
     expect(() => loadEnv({ ...exampleEnv, PAYMENT_WEBHOOK_HMAC_SECRET: 'x'.repeat(31) })).toThrow(/tối thiểu 32 byte/);
   });
 });

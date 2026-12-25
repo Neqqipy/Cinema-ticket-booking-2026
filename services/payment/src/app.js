@@ -14,8 +14,20 @@ import { openApiDocument } from './openapi.js';
  * @param {object} [options]
  * @param {import('pino').Logger} [options.logger]
  * @param {ReturnType<import('./modules/payments/payment.service.js').createPaymentService>} [options.paymentService]
+ * @param {ReturnType<import('@cinema/shared-schemas/s2s').createServiceAuthenticator>} [options.serviceAuth] Bắt buộc khi có `paymentService`
+ * @param {ReturnType<import('./modules/payments/checkout-token.js').createCheckoutTokens>} [options.checkoutTokens] Bắt buộc khi có `paymentService`
  */
-export function createApp({ logger = createLogger({ service: SERVICE_NAME }), paymentService } = {}) {
+export function createApp({
+  logger = createLogger({ service: SERVICE_NAME }),
+  paymentService,
+  serviceAuth,
+  checkoutTokens,
+} = {}) {
+  // Fail-closed: không bao giờ mở route thanh toán khi thiếu cấu hình xác thực.
+  if (paymentService && !(serviceAuth && checkoutTokens)) {
+    throw new TypeError('createApp cần serviceAuth và checkoutTokens khi có paymentService');
+  }
+
   const app = express();
   app.disable('x-powered-by');
   app.use(requestLogger({ logger }));
@@ -30,8 +42,8 @@ export function createApp({ logger = createLogger({ service: SERVICE_NAME }), pa
   });
 
   if (paymentService) {
-    app.use('/api/v1/payments', createPaymentsRouter({ paymentService }));
-    app.use('/checkout', createMockCheckoutRouter({ paymentService }));
+    app.use('/api/v1/payments', createPaymentsRouter({ paymentService, serviceAuth, checkoutTokens }));
+    app.use('/checkout', createMockCheckoutRouter({ paymentService, checkoutTokens }));
   }
 
   app.use(notFoundHandler);

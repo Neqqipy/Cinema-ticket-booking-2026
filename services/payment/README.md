@@ -6,26 +6,29 @@
 - Khi khởi động, kiểm chứng biến môi trường bằng Zod (`src/config/env.js`); thiếu/sai biến sẽ in danh sách lỗi và thoát với mã 1.
 - Ghi log JSON bằng `pino` (`@cinema/observability`): mọi phản hồi có header `x-request-id`, log của cùng một request có chung `requestId`, token/mật khẩu bị che.
 - Lỗi trả về dạng chuẩn `{ "error": { "code", "message", "details?", "requestId" } }`, không lộ stack trace hay lỗi thô của PostgreSQL; phản hồi giao dịch và trang `/checkout/:id` gắn header `Cache-Control: no-store`.
-- Xác thực S2S (API Key + Service Token Ed25519) bổ sung ở Issue #26 và gửi Webhook ký HMAC-SHA256 sang `services/api` bổ sung ở Issue #30.
+- Mọi endpoint `/api/v1/payments/*` là nội bộ: chỉ Core API gọi, cần đồng thời header `x-api-key` và Service Token Ed25519 (`Authorization: Bearer`, hạn 60 giây, `aud=cinema-payment`, đúng `scope`). Thiếu hoặc sai trả `401`.
+- Trình duyệt của khách chỉ vào trang `/checkout/:id` bằng checkout token (JWT HS256, hạn 15 phút, gắn `paymentId` + `bookingCode`) có sẵn trong `checkoutUrl` mà Core API nhận được khi tạo hoặc xem phiên `pending`.
+- Kết quả thanh toán gửi sang `services/api` bằng Webhook ký HMAC-SHA256.
 
 ## 2. Danh sách Endpoint chính
 
-| Phương thức | Đường dẫn                      | Quyền truy cập   | Mô tả                                                                                              |
-| ----------- | ------------------------------ | ---------------- | -------------------------------------------------------------------------------------------------- |
-| `GET`       | `/health`                      | Công khai        | Kiểm tra dịch vụ đang chạy                                                                         |
-| `GET`       | `/openapi.json`                | Công khai        | Đặc tả OpenAPI 3.1 sinh từ schema Zod                                                              |
-| `POST`      | `/api/v1/payments/sessions`    | Nội bộ (S2S #26) | Tạo phiên thanh toán giả lập (`201`, `409` nếu đơn đã thanh toán)                                  |
-| `GET`       | `/api/v1/payments`             | Nội bộ (S2S #26) | Danh sách giao dịch có phân trang (`pageSize <= 100`), lọc `bookingCode`/`status`                  |
-| `GET`       | `/api/v1/payments/:id`         | Nội bộ (S2S #26) | Xem chi tiết phiên thanh toán theo UUID (`200`, `404`)                                             |
-| `POST`      | `/api/v1/payments/:id/confirm` | Demo / Giả lập   | Xác nhận `succeeded` hoặc `failed` (`200`, `409` sai trạng thái/trùng đơn)                         |
-| `POST`      | `/api/v1/payments/:id/refund`  | Nội bộ (S2S #26) | Hoàn tiền giao dịch đã `succeeded` (`200`, `409`; `reason` chỉ ghi log `pino`, không lưu cột CSDL) |
-| `GET`       | `/checkout/:id`                | Demo / Giả lập   | Trang HTML giả lập thanh toán (escape XSS, nút xác nhận thành công/thất bại)                       |
+| Phương thức | Đường dẫn                      | Quyền truy cập       | Mô tả                                                                                              |
+| ----------- | ------------------------------ | -------------------- | -------------------------------------------------------------------------------------------------- |
+| `GET`       | `/health`                      | Công khai            | Kiểm tra dịch vụ đang chạy                                                                         |
+| `GET`       | `/openapi.json`                | Công khai            | Đặc tả OpenAPI 3.1 sinh từ schema Zod                                                              |
+| `POST`      | `/api/v1/payments/sessions`    | S2S `payment:write`  | Tạo phiên thanh toán giả lập (`201`, `409` nếu đơn đã thanh toán)                                  |
+| `GET`       | `/api/v1/payments`             | S2S `payment:read`   | Danh sách giao dịch có phân trang (`pageSize <= 100`), lọc `bookingCode`/`status`                  |
+| `GET`       | `/api/v1/payments/:id`         | S2S `payment:read`   | Xem chi tiết phiên thanh toán theo UUID (`200`, `404`)                                             |
+| `POST`      | `/api/v1/payments/:id/confirm` | S2S `payment:write`  | Xác nhận `succeeded` hoặc `failed` (`200`, `409` sai trạng thái/trùng đơn)                         |
+| `POST`      | `/api/v1/payments/:id/refund`  | S2S `payment:refund` | Hoàn tiền giao dịch đã `succeeded` (`200`, `409`; `reason` chỉ ghi log `pino`, không lưu cột CSDL) |
+| `GET`       | `/checkout/:id`                | Checkout token       | Trang HTML giả lập thanh toán (escape XSS, nút xác nhận thành công/thất bại)                       |
+| `POST`      | `/checkout/:id/confirm`        | Checkout token       | Nút xác nhận trên trang giả lập, chỉ nhận `outcome` (`200`, `401`, `409`)                          |
 
 Vòng đời trạng thái giao dịch: `pending` -> `succeeded` | `failed`; `succeeded` -> `refunded`.
 
 ## 3. Biến môi trường & CSDL
 
-- Biến bắt buộc: `PAYMENT_PORT`, `PAYMENT_DATABASE_URL` (xem `.env.example` ở gốc repo); `NODE_ENV` tùy chọn, mặc định `development`; `LOG_LEVEL` tùy chọn, mặc định `info`.
+- Biến bắt buộc: `PAYMENT_PORT`, `PAYMENT_DATABASE_URL`, `PAYMENT_WEBHOOK_HMAC_SECRET`, `CORE_WEBHOOK_URL`, `INTERNAL_API_KEY`, `SERVICE_TOKEN_ED25519_PUBLIC_KEY_BASE64`, `CHECKOUT_TOKEN_SECRET` (xem `.env.example` ở gốc repo); `NODE_ENV` tùy chọn, mặc định `development`; `LOG_LEVEL` tùy chọn, mặc định `info`.
 - CSDL sở hữu: `cinema_payment`. Migration (Knex 3, ES Module) nằm trong `src/db/migrations`.
 
 | Bảng                   | Ý nghĩa                                                                                                      |
