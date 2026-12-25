@@ -2,7 +2,7 @@ import nodemailer from 'nodemailer';
 
 /**
  * Tạo mailer dùng Nodemailer SMTP. Khi chạy local/Docker, SMTP trỏ tới Mailpit (không cần TLS, không đăng nhập);
- * trên Cloud dùng SMTP có đăng nhập (Brevo/Mailtrap/Gmail App Password) qua `user`/`pass`.
+ * trên Cloud dùng SMTP có đăng nhập (Gmail App Password/SMTP2GO/Mailtrap) qua `user`/`pass`.
  *
  * @param {object} options
  * @param {string} options.host Máy chủ SMTP (`SMTP_HOST`)
@@ -19,7 +19,7 @@ export function createMailer({ host, port, from, secure, user, pass, transport }
     nodemailer.createTransport({
       host,
       port,
-      // Cổng 465 dùng TLS ngay từ đầu; các cổng khác (Mailpit 1025, Brevo 2525) để Nodemailer tự STARTTLS nếu máy chủ hỗ trợ.
+      // Cổng 465 dùng TLS ngay từ đầu; các cổng khác (Mailpit 1025, SMTP2GO 2525) để Nodemailer tự STARTTLS nếu máy chủ hỗ trợ.
       secure: secure || port === 465,
       ...(user ? { auth: { user, pass } } : {}),
       connectionTimeout: 10_000,

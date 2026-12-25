@@ -16,11 +16,11 @@ export const envSchema = z
     NOTIFICATION_PORT: envFields.port(),
     /** Máy chủ SMTP (Mailpit khi chạy local) */
     SMTP_HOST: envFields.string(),
-    /** Cổng SMTP (Render Free chặn 25/465/587, dùng 2525 với Brevo/Mailtrap) */
+    /** Cổng SMTP (465 với Gmail; dự phòng 2525 với SMTP2GO/Mailtrap vì Render Free chặn 25/465/587) */
     SMTP_PORT: envFields.port(),
     /** Bật TLS ngay từ đầu (SMTPS, thường là cổng 465); mặc định false để Nodemailer tự STARTTLS */
     SMTP_SECURE: envFields.boolean(false),
-    /** Tài khoản đăng nhập SMTP (Brevo/Mailtrap/Gmail App Password); bỏ trống với Mailpit local */
+    /** Tài khoản đăng nhập SMTP (Gmail App Password/SMTP2GO/Mailtrap); bỏ trống với Mailpit local */
     SMTP_USER: z.string().trim().optional(),
     /** Mật khẩu/SMTP key đi kèm `SMTP_USER` */
     SMTP_PASS: z.string().optional(),

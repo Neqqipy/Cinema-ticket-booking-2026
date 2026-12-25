@@ -121,15 +121,18 @@ services:
     envVars:
       - key: TZ
         value: Asia/Ho_Chi_Minh
-      # Render Free chặn cổng SMTP 25/465/587: dùng Brevo qua cổng 2525 (STARTTLS)
+      # Đang thử nghiệm Gmail SMTP cổng 465. Tài liệu Render ghi gói Free chặn 25/465/587:
+      # nếu log báo ETIMEDOUT thì chuyển sang SMTP cổng 2525, xem mục 2 docs/deploy-cloud.md
       - key: SMTP_HOST
-        value: smtp-relay.brevo.com
+        value: smtp.gmail.com
       - key: SMTP_PORT
-        value: '2525'
+        value: '465'
+      - key: SMTP_SECURE
+        value: 'true'
       - key: SMTP_USER
         sync: false
       - key: SMTP_PASS
         sync: false
-      # Phải là địa chỉ người gửi đã xác minh trên Brevo, ví dụ "CinemaVN Ticket <ban@gmail.com>"
+      # Trùng địa chỉ SMTP_USER, nhập không kèm dấu nháy: CinemaVN Ticket <ban@gmail.com>
       - key: MAIL_FROM
         sync: false
