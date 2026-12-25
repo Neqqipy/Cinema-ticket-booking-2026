@@ -373,10 +373,11 @@ export function matchPricingRule({ pricingRules, format, seatType, dayType, time
  * Hàm thuần khiết tính tổng tiền đơn đặt vé (VND số nguyên) dùng chung giữa FE (`apps/web`) và BE (`services/api`).
  * Không truy cập CSDL, mạng, filesystem hay biến môi trường.
  *
- * TODO(FB-008 — Needs Team Decision):
- * Chưa tự chọn ngữ nghĩa `pricing_rules.price_vnd` cho `seatType = 'couple'` (1 ghế đơn hay cả cặp 2 ghế).
- * Khi nhận ghế `couple`, hàm chủ động ném `OrderCalculationError('UNSUPPORTED_COUPLE_PRICING_SEMANTICS', ...)`
- * thay vì trả tổng tiền có thể sai lệch sang TV3 (`booking_seats`) và TV4 (`#34` thống kê doanh thu).
+ * Quy ước giá ghế đôi (`couple`, FB-008):
+ * - `pricing_rules.price_vnd` cho `seatType = 'couple'` là giá của **cả cặp 2 ghế** cùng `coupleGroup`
+ *   (khớp bảng seed hiện tại: 2D standard 85.000 ₫, vip 105.000 ₫, couple 195.000 ₫/cặp).
+ * - Khi phân bổ về từng dòng `booking_seats` (2 dòng/cặp), tách nguyên VND `Math.ceil(p/2)` và `Math.floor(p/2)`
+ *   để `SUM(booking_seats.price_vnd)` luôn bằng chính xác `pairPriceVnd` (khớp báo cáo doanh thu #34).
  *
  * @param {object} input
  * @param {'2D'|'3D'|'IMAX'} input.format
@@ -400,21 +401,35 @@ export function calculateOrderTotal({ format, startsAt, seats, concessions = [],
   }
 
   const context = resolveVietnamShowtimeContext(startsAt);
-  const ticketLines = [];
-  let ticketsTotalVnd = 0;
 
+  // Kiểm tra tính trọn cặp của ghế đôi (couple) trước khi tính tiền
+  const coupleGroupCounts = new Map();
   for (const seat of seats) {
     if (!seat || !PRICING_SEAT_TYPES.includes(seat.seatType)) {
       throw new OrderCalculationError('INVALID_ORDER_INPUT', `Loại ghế không hợp lệ: "${seat?.seatType}"`);
     }
-
     if (seat.seatType === 'couple') {
+      const groupKey = typeof seat.coupleGroup === 'string' ? seat.coupleGroup.trim() : '';
+      if (!groupKey) {
+        throw new OrderCalculationError('INVALID_COUPLE_PAIR', 'Ghế đôi phải có mã cặp (coupleGroup) hợp lệ');
+      }
+      coupleGroupCounts.set(groupKey, (coupleGroupCounts.get(groupKey) ?? 0) + 1);
+    }
+  }
+  for (const [groupKey, count] of coupleGroupCounts.entries()) {
+    if (count !== 2) {
       throw new OrderCalculationError(
-        'UNSUPPORTED_COUPLE_PRICING_SEMANTICS',
-        'Chưa thể tính tiền ghế đôi (couple) do ngữ nghĩa pricing_rules.price_vnd (1 ghế hay cả cặp 2 ghế) đang chờ nhóm thống nhất (FB-008)',
+        'INVALID_COUPLE_PAIR',
+        `Ghế đôi (${groupKey}) phải được chọn trọn cặp 2 ghế liền kề`,
       );
     }
+  }
 
+  const coupleGroupSeen = new Map();
+  const ticketLines = [];
+  let ticketsTotalVnd = 0;
+
+  for (const seat of seats) {
     const rule = matchPricingRule({
       pricingRules,
       format,
@@ -430,15 +445,24 @@ export function calculateOrderTotal({ format, startsAt, seats, concessions = [],
       );
     }
 
-    const unitPriceVnd = Number(rule.priceVnd ?? rule.price_vnd);
-    if (!Number.isInteger(unitPriceVnd) || unitPriceVnd < 0) {
+    const rulePriceVnd = Number(rule.priceVnd ?? rule.price_vnd);
+    if (!Number.isInteger(rulePriceVnd) || rulePriceVnd < 0) {
       throw new OrderCalculationError('INVALID_ORDER_INPUT', 'Giá vé trong quy tắc giá phải là số nguyên không âm');
+    }
+
+    let unitPriceVnd = rulePriceVnd;
+    if (seat.seatType === 'couple') {
+      const groupKey = seat.coupleGroup.trim();
+      const indexInPair = coupleGroupSeen.get(groupKey) ?? 0;
+      coupleGroupSeen.set(groupKey, indexInPair + 1);
+      unitPriceVnd = indexInPair === 0 ? Math.ceil(rulePriceVnd / 2) : Math.floor(rulePriceVnd / 2);
     }
 
     ticketsTotalVnd += unitPriceVnd;
     ticketLines.push({
       seatId: seat.seatId ?? null,
       seatType: seat.seatType,
+      coupleGroup: seat.seatType === 'couple' ? seat.coupleGroup.trim() : null,
       pricingRuleId: rule.id ?? null,
       timeSlot: rule.timeSlot ?? rule.time_slot ?? null,
       priceVnd: unitPriceVnd,
