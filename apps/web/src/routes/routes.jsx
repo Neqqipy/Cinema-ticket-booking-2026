@@ -164,12 +164,7 @@ export function createAppRoutes(authStore) {
                     title: 'Soát vé QR (Staff)',
                     description: 'Quét mã QR hoặc nhập mã đặt chỗ để xác nhận check-in khán giả theo cụm rạp.',
                   },
-                  lazy: lazyPlaceholder({
-                    areaLabel: 'Nhân viên rạp · Staff',
-                    title: 'Soát vé QR và danh sách khán giả',
-                    description: 'Xác nhận vào rạp cho các suất chiếu thuộc cụm rạp được phân công.',
-                    allowedSummary: 'Nhân viên rạp (staff), Quản lý rạp (manager), Quản trị viên (admin).',
-                  }),
+                  lazy: lazyComponent(() => import('@/pages/StaffCheckInPage'), 'StaffCheckInPage'),
                 },
               ],
             }),
