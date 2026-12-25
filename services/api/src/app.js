@@ -153,7 +153,10 @@ export function createApp({
     );
   }
   if (showtimeService) {
-    app.use('/api/v1/showtimes', createShowtimesRouter({ showtimeService, writeGuard: showtimeWriteGuard }));
+    app.use(
+      '/api/v1/showtimes',
+      createShowtimesRouter({ showtimeService, writeGuard: showtimeWriteGuard, accessTokens }),
+    );
   }
   if (checkInService) {
     app.use(

@@ -261,7 +261,7 @@ describe('Showtimes routes (tầng HTTP)', () => {
           sortBy: 'endsAt',
           sortDir: 'desc',
         },
-        {},
+        { includeDraft: false },
       );
     });
 
@@ -465,8 +465,14 @@ describe('Showtimes routes (tầng HTTP)', () => {
       await request(scopedApp).get(`/api/v1/showtimes/${SHOWTIME_ID}/bookings`).expect(200);
       await request(scopedApp).delete(`/api/v1/showtimes/${SHOWTIME_ID}`).expect(204);
 
-      expect(showtimeService.list).toHaveBeenCalledWith(expect.any(Object), { scopedCinemaId: CINEMA_ID });
-      expect(showtimeService.getById).toHaveBeenCalledWith(SHOWTIME_ID, { scopedCinemaId: CINEMA_ID });
+      expect(showtimeService.list).toHaveBeenCalledWith(expect.any(Object), {
+        scopedCinemaId: CINEMA_ID,
+        includeDraft: true,
+      });
+      expect(showtimeService.getById).toHaveBeenCalledWith(SHOWTIME_ID, {
+        scopedCinemaId: CINEMA_ID,
+        includeDraft: true,
+      });
       expect(showtimeService.create).toHaveBeenCalledWith(expect.any(Object), { scopedCinemaId: CINEMA_ID });
       expect(showtimeService.update).toHaveBeenCalledWith(SHOWTIME_ID, expect.any(Object), {
         scopedCinemaId: CINEMA_ID,
@@ -481,6 +487,39 @@ describe('Showtimes routes (tầng HTTP)', () => {
         scopedCinemaId: CINEMA_ID,
       });
       expect(showtimeService.remove).toHaveBeenCalledWith(SHOWTIME_ID, { scopedCinemaId: CINEMA_ID });
+    });
+
+    it('GET công khai ẩn suất draft; Bearer token Admin/Manager mở includeDraft đúng phạm vi cụm rạp', async () => {
+      const accessTokens = {
+        verify: vi.fn(async (token) => {
+          if (token === 'admin.jwt.token') return { userId: 'u-admin', role: 'admin', cinemaId: null };
+          if (token === 'manager.jwt.token') return { userId: 'u-mgr', role: 'manager', cinemaId: CINEMA_ID };
+          return { userId: 'u-cust', role: 'customer', cinemaId: null };
+        }),
+      };
+      const showtimeService = {
+        list: vi.fn(async () => ({ data: [], meta: { page: 1, pageSize: 20, total: 0, totalPages: 0 } })),
+        getById: vi.fn(async () => sampleShowtime),
+      };
+      const app = createApp({ showtimeService, showtimeWriteGuard: allowWriteGuard, accessTokens });
+
+      await request(app).get('/api/v1/showtimes').expect(200);
+      expect(showtimeService.list).toHaveBeenLastCalledWith(expect.any(Object), { includeDraft: false });
+
+      await request(app).get('/api/v1/showtimes').set('Authorization', 'Bearer customer.jwt.token').expect(200);
+      expect(showtimeService.list).toHaveBeenLastCalledWith(expect.any(Object), { includeDraft: false });
+
+      await request(app).get('/api/v1/showtimes').set('Authorization', 'Bearer admin.jwt.token').expect(200);
+      expect(showtimeService.list).toHaveBeenLastCalledWith(expect.any(Object), { includeDraft: true });
+
+      await request(app)
+        .get(`/api/v1/showtimes/${SHOWTIME_ID}`)
+        .set('Authorization', 'Bearer manager.jwt.token')
+        .expect(200);
+      expect(showtimeService.getById).toHaveBeenLastCalledWith(SHOWTIME_ID, {
+        scopedCinemaId: CINEMA_ID,
+        includeDraft: true,
+      });
     });
   });
 });

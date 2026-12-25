@@ -95,6 +95,9 @@ const movieEnded = () => new HttpError(422, 'MOVIE_ENDED', 'Không thể xếp l
 const formatMismatch = () =>
   new HttpError(422, 'SHOWTIME_FORMAT_MISMATCH', 'Định dạng suất chiếu không khớp với định dạng phòng chiếu');
 
+const showtimeStartInPast = () =>
+  new HttpError(422, 'SHOWTIME_START_IN_PAST', 'Thời gian bắt đầu suất chiếu phải lớn hơn thời điểm hiện tại');
+
 function isShowtimeOverlapError(err) {
   return err?.code === PG_EXCLUSION_VIOLATION && err?.constraint === SHOWTIME_OVERLAP_CONSTRAINT;
 }
@@ -119,11 +122,12 @@ function resolveEffectiveCinemaId(requestedCinemaId, scopedCinemaId) {
   return { empty: false, cinemaId: scopedCinemaId };
 }
 
-function applyListFilters(queryBuilder, filters, effectiveCinemaId) {
+function applyListFilters(queryBuilder, filters, effectiveCinemaId, { excludeDraft = false } = {}) {
   if (effectiveCinemaId) queryBuilder.where('cinema_id', effectiveCinemaId);
   if (filters.movieId) queryBuilder.where('movie_id', filters.movieId);
   if (filters.auditoriumId) queryBuilder.where('auditorium_id', filters.auditoriumId);
   if (filters.status) queryBuilder.where('status', filters.status);
+  if (excludeDraft) queryBuilder.whereNot('status', 'draft');
   if (filters.format) queryBuilder.where('format', filters.format);
   if (filters.from) queryBuilder.where('starts_at', '>=', new Date(filters.from));
   if (filters.to) queryBuilder.where('starts_at', '<=', new Date(filters.to));
@@ -188,8 +192,14 @@ async function lockAuditoriumsInOrder(trx, auditoriumIds) {
  * @param {object} deps
  * @param {import('knex').Knex} deps.db
  * @param {number} [deps.cleaningMinutes] Thời gian dọn phòng cộng vào `ends_at` (phút)
+ * @param {() => Date} [deps.now] Nguồn thời gian hiện tại phục vụ kiểm tra `startsAt > now()`
  */
-export function createShowtimeService({ db, cleaningMinutes = DEFAULT_CLEANING_MINUTES }) {
+export function createShowtimeService({ db, cleaningMinutes = DEFAULT_CLEANING_MINUTES, now = () => new Date() }) {
+  function assertFutureStart(startDate) {
+    if (startDate.getTime() <= now().getTime()) {
+      throw showtimeStartInPast();
+    }
+  }
   async function loadValidatedMovie(trx, movieId) {
     const movie = await trx('movies').where({ id: movieId }).first('id', 'duration_minutes', 'status');
     if (!movie) throw movieNotFound();
@@ -232,11 +242,11 @@ export function createShowtimeService({ db, cleaningMinutes = DEFAULT_CLEANING_M
 
   return {
     /** Lấy danh sách suất chiếu có phân trang, lọc theo cụm rạp/phim/phòng/thời gian và sắp xếp whitelist. */
-    async list(filters, { scopedCinemaId } = {}) {
+    async list(filters, { scopedCinemaId, includeDraft = false } = {}) {
       const { page, pageSize, sortBy, sortDir } = filters;
       const scope = resolveEffectiveCinemaId(filters.cinemaId, scopedCinemaId);
 
-      if (scope.empty) {
+      if (scope.empty || (!includeDraft && filters.status === 'draft')) {
         return {
           data: [],
           meta: { page, pageSize, total: 0, totalPages: 0 },
@@ -245,8 +255,11 @@ export function createShowtimeService({ db, cleaningMinutes = DEFAULT_CLEANING_M
 
       const sortColumn = SORT_COLUMN_MAP[sortBy] ?? 'starts_at';
       const offset = (page - 1) * pageSize;
+      const filterOptions = { excludeDraft: !includeDraft };
 
-      const countRow = await applyListFilters(db('showtimes'), filters, scope.cinemaId).count({ total: '*' }).first();
+      const countRow = await applyListFilters(db('showtimes'), filters, scope.cinemaId, filterOptions)
+        .count({ total: '*' })
+        .first();
       const total = Number(countRow?.total ?? 0);
       const totalPages = total === 0 ? 0 : Math.ceil(total / pageSize);
 
@@ -257,7 +270,7 @@ export function createShowtimeService({ db, cleaningMinutes = DEFAULT_CLEANING_M
         };
       }
 
-      const rows = await applyListFilters(db('showtimes'), filters, scope.cinemaId)
+      const rows = await applyListFilters(db('showtimes'), filters, scope.cinemaId, filterOptions)
         .select(SHOWTIME_COLUMNS)
         .orderBy(sortColumn, sortDir)
         .orderBy('id', 'asc')
@@ -270,11 +283,14 @@ export function createShowtimeService({ db, cleaningMinutes = DEFAULT_CLEANING_M
       };
     },
 
-    /** Lấy chi tiết một suất chiếu theo ID (có cô lập theo `scopedCinemaId` nếu có). */
-    async getById(id, { scopedCinemaId } = {}) {
+    /** Lấy chi tiết một suất chiếu theo ID (có cô lập theo `scopedCinemaId` và ẩn `draft` ở chế độ công khai). */
+    async getById(id, { scopedCinemaId, includeDraft = false } = {}) {
       const query = db('showtimes').where({ id });
       if (scopedCinemaId) {
         query.andWhere({ cinema_id: scopedCinemaId });
+      }
+      if (!includeDraft) {
+        query.whereNot({ status: 'draft' });
       }
       const row = await query.first(SHOWTIME_COLUMNS);
       if (!row) throw showtimeNotFound();
@@ -283,6 +299,9 @@ export function createShowtimeService({ db, cleaningMinutes = DEFAULT_CLEANING_M
 
     /** Tạo suất chiếu mới ở trạng thái `draft`, tự tính `ends_at` và chặn trùng giờ phòng chiếu. */
     async create({ movieId, auditoriumId, cinemaId, startsAt, format }, { scopedCinemaId } = {}) {
+      const startDate = new Date(startsAt);
+      assertFutureStart(startDate);
+
       try {
         const created = await db.transaction(async (trx) => {
           const lockedAuditoriums = await lockAuditoriumsInOrder(trx, [auditoriumId]);
@@ -297,7 +316,6 @@ export function createShowtimeService({ db, cleaningMinutes = DEFAULT_CLEANING_M
             throw formatMismatch();
           }
 
-          const startDate = new Date(startsAt);
           const endDate = computeShowtimeEndsAt(startDate, movie.duration_minutes, cleaningMinutes);
 
           await assertNoScheduleOverlap(trx, {
@@ -369,6 +387,7 @@ export function createShowtimeService({ db, cleaningMinutes = DEFAULT_CLEANING_M
             }
 
             const startDate = new Date(targetStartsAt);
+            assertFutureStart(startDate);
             const endDate = computeShowtimeEndsAt(startDate, movie.duration_minutes, cleaningMinutes);
 
             await assertNoScheduleOverlap(trx, {
