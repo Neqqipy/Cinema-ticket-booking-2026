@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { envFields, parseEnv, withPlatformPort } from '@cinema/shared-schemas/env';
+import { s2sEnvFields } from '@cinema/shared-schemas/s2s';
 
 export const SERVICE_NAME = 'api';
 
@@ -50,6 +51,10 @@ export const envSchema = z
       .min(500, 'NOTIFICATION_TIMEOUT_MS phải từ 500 đến 60000')
       .max(60000, 'NOTIFICATION_TIMEOUT_MS phải từ 500 đến 60000')
       .default(5000),
+    /** API key chung cho lời gọi nội bộ sang payment, notification (tối thiểu 32 byte) */
+    INTERNAL_API_KEY: s2sEnvFields.apiKey(),
+    /** Khóa riêng Ed25519 ký Service Token; chỉ Core API được giữ */
+    SERVICE_TOKEN_ED25519_PRIVATE_KEY_BASE64: s2sEnvFields.privateKey(),
     /** Origin công khai của SPA, dùng dựng liên kết trong email (ví dụ /verify-email?token=...) */
     WEB_APP_URL: envFields.url(),
     /** Chi phí bcrypt (4-15); mặc định 12 */

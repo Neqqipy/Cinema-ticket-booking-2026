@@ -21,13 +21,15 @@
     "./seat-holds": "./src/seat-holds.js",
     "./check-in": "./src/check-in.js",
     "./analytics": "./src/analytics.js",
-    "./webhook": "./src/webhook.js"
+    "./webhook": "./src/webhook.js",
+    "./s2s": "./src/s2s.js"
   },
   "scripts": {
     "test": "vitest run"
   },
   "dependencies": {
     "@asteasolutions/zod-to-openapi": "^9.3.0",
+    "jose": "^6.3.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {

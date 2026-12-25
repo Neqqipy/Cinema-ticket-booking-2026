@@ -1,5 +1,6 @@
 import { createLogger } from '@cinema/observability';
 import { EnvValidationError } from '@cinema/shared-schemas/env';
+import { S2S_AUDIENCES, createServiceAuthenticator } from '@cinema/shared-schemas/s2s';
 import { createApp } from './app.js';
 import { SERVICE_NAME, loadEnv } from './config/env.js';
 import { createGmailTransport } from './mail/gmail-transport.js';
@@ -36,12 +37,20 @@ const mailer = createMailer(
         from: env.MAIL_FROM,
       },
 );
+const serviceAuth = createServiceAuthenticator({
+  apiKey: env.INTERNAL_API_KEY,
+  publicKey: env.SERVICE_TOKEN_ED25519_PUBLIC_KEY_BASE64,
+  audience: S2S_AUDIENCES.NOTIFICATION,
+});
 
 // Production (Cloud) không công khai /openapi.json của dịch vụ nội bộ.
-createApp({ logger, mailer, exposeOpenApi: env.NODE_ENV !== 'production' }).listen(env.NOTIFICATION_PORT, (err) => {
-  if (err) throw err;
-  logger.info(
-    { port: env.NOTIFICATION_PORT, nodeEnv: env.NODE_ENV, mailTransport: env.MAIL_TRANSPORT },
-    `đang chạy tại http://localhost:${env.NOTIFICATION_PORT}`,
-  );
-});
+createApp({ logger, mailer, serviceAuth, exposeOpenApi: env.NODE_ENV !== 'production' }).listen(
+  env.NOTIFICATION_PORT,
+  (err) => {
+    if (err) throw err;
+    logger.info(
+      { port: env.NOTIFICATION_PORT, nodeEnv: env.NODE_ENV, mailTransport: env.MAIL_TRANSPORT },
+      `đang chạy tại http://localhost:${env.NOTIFICATION_PORT}`,
+    );
+  },
+);

@@ -13,9 +13,18 @@ import { createNotificationsRouter } from './routes/notifications.routes.js';
  * @param {object} [options]
  * @param {import('pino').Logger} [options.logger]
  * @param {ReturnType<import('./mail/mailer.js').createMailer>} [options.mailer]
+ * @param {ReturnType<import('@cinema/shared-schemas/s2s').createServiceAuthenticator>} [options.serviceAuth] Bắt buộc khi có `mailer`
  * @param {boolean} [options.exposeOpenApi=true] Công khai `/openapi.json`; server.js tắt khi NODE_ENV=production
  */
-export function createApp({ logger = createLogger({ service: SERVICE_NAME }), mailer, exposeOpenApi = true } = {}) {
+export function createApp({
+  logger = createLogger({ service: SERVICE_NAME }),
+  mailer,
+  serviceAuth,
+  exposeOpenApi = true,
+} = {}) {
+  // Fail-closed: không bao giờ mở route gửi mail khi thiếu cấu hình xác thực.
+  if (mailer && !serviceAuth) throw new TypeError('createApp cần serviceAuth khi có mailer');
+
   const app = express();
   app.disable('x-powered-by');
   app.use(requestLogger({ logger }));
@@ -32,7 +41,7 @@ export function createApp({ logger = createLogger({ service: SERVICE_NAME }), ma
   }
 
   if (mailer) {
-    app.use('/api/v1/notifications', createNotificationsRouter({ mailer }));
+    app.use('/api/v1/notifications', createNotificationsRouter({ mailer, serviceAuth }));
   }
 
   app.use(notFoundHandler);

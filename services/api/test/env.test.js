@@ -16,6 +16,8 @@ const REQUIRED = [
   'JWT_ISSUER',
   'JWT_AUDIENCE',
   'PAYMENT_WEBHOOK_HMAC_SECRET',
+  'INTERNAL_API_KEY',
+  'SERVICE_TOKEN_ED25519_PRIVATE_KEY_BASE64',
 ];
 
 describe('loadEnv (api)', () => {

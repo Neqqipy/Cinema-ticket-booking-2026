@@ -4,6 +4,7 @@ import { createApp } from '../src/app.js';
 import { HttpError, errorHandler } from '../src/http/errors.js';
 import { escapeHtml, renderMockCheckoutHtml } from '../src/modules/payments/mock-checkout.routes.js';
 import { openApiDocument } from '../src/openapi.js';
+import { checkoutTokens, internalClient, serviceAuth } from './helpers.js';
 
 const SAMPLE_ID = '11111111-1111-4111-8111-111111111111';
 
@@ -21,7 +22,7 @@ const samplePayment = (overrides = {}) => ({
   ...overrides,
 });
 
-function buildApp(overrides = {}) {
+async function buildApp(overrides = {}) {
   const paymentService = {
     createSession: vi.fn(async (input) => samplePayment(input)),
     getById: vi.fn(async () => samplePayment()),
@@ -35,7 +36,8 @@ function buildApp(overrides = {}) {
     refund: vi.fn(async () => samplePayment({ status: 'refunded', refundedAt: '2026-12-21T11:00:00.000Z' })),
     ...overrides,
   };
-  return { app: createApp({ paymentService }), paymentService };
+  const app = createApp({ paymentService, serviceAuth, checkoutTokens });
+  return { app, api: await internalClient(app), paymentService };
 }
 
 describe('Payment OpenAPI 3.1 & Mock Checkout HTML', () => {
@@ -77,8 +79,8 @@ describe('Payment OpenAPI 3.1 & Mock Checkout HTML', () => {
 
 describe('Payment routes (tầng HTTP)', () => {
   it('POST /api/v1/payments/sessions chuẩn hóa body, bỏ trường lạ, trả 201 và Cache-Control: no-store', async () => {
-    const { app, paymentService } = buildApp();
-    const res = await request(app)
+    const { api, paymentService } = await buildApp();
+    const res = await api
       .post('/api/v1/payments/sessions')
       .send({ bookingCode: '  cvn-2026-0001 ', amountVnd: 190000, status: 'succeeded' });
 
@@ -91,9 +93,9 @@ describe('Payment routes (tầng HTTP)', () => {
   });
 
   it('trả 422 VALIDATION_ERROR kèm requestId khi body hoặc UUID sai, không gọi service', async () => {
-    const { app, paymentService } = buildApp();
+    const { api, paymentService } = await buildApp();
 
-    const badBody = await request(app)
+    const badBody = await api
       .post('/api/v1/payments/sessions')
       .set('x-request-id', 'trace-pay-422')
       .send({ bookingCode: 'a', amountVnd: -50 });
@@ -101,24 +103,24 @@ describe('Payment routes (tầng HTTP)', () => {
     expect(badBody.body.error).toMatchObject({ code: 'VALIDATION_ERROR', requestId: 'trace-pay-422' });
     expect(paymentService.createSession).not.toHaveBeenCalled();
 
-    const badParam = await request(app).get('/api/v1/payments/not-a-uuid');
+    const badParam = await api.get('/api/v1/payments/not-a-uuid');
     expect(badParam.status).toBe(422);
     expect(badParam.body.error.code).toBe('VALIDATION_ERROR');
   });
 
   it('trả 400 INVALID_JSON khi body sai cú pháp JSON và 500 không lộ lỗi thô DB', async () => {
-    const { app } = buildApp({
+    const { api } = await buildApp({
       createSession: vi.fn().mockRejectedValue(new Error('relation "payment_transactions" does not exist')),
     });
 
-    const invalidJson = await request(app)
+    const invalidJson = await api
       .post('/api/v1/payments/sessions')
       .set('content-type', 'application/json')
       .send('{"bookingCode":');
     expect(invalidJson.status).toBe(400);
     expect(invalidJson.body.error.code).toBe('INVALID_JSON');
 
-    const internalErr = await request(app)
+    const internalErr = await api
       .post('/api/v1/payments/sessions')
       .send({ bookingCode: 'CVN-2026-0001', amountVnd: 100000 });
     expect(internalErr.status).toBe(500);
@@ -127,20 +129,23 @@ describe('Payment routes (tầng HTTP)', () => {
   });
 
   it('tắt enableMockCheckout thì ẩn /checkout/:id nhưng vẫn giữ API thanh toán', async () => {
-    const { paymentService } = buildApp();
-    const app = createApp({ paymentService, enableMockCheckout: false });
+    const { paymentService } = await buildApp();
+    const app = createApp({ paymentService, serviceAuth, checkoutTokens, enableMockCheckout: false });
+    const api = await internalClient(app);
     expect((await request(app).get(`/checkout/${SAMPLE_ID}`)).status).toBe(404);
-    expect((await request(app).get(`/api/v1/payments/${SAMPLE_ID}`)).status).toBe(200);
+    expect((await api.get(`/api/v1/payments/${SAMPLE_ID}`)).status).toBe(200);
   });
 
   it('GET /openapi.json và GET /checkout/:id hoạt động đúng', async () => {
-    const { app } = buildApp();
+    const { app } = await buildApp();
 
     const spec = await request(app).get('/openapi.json');
     expect(spec.status).toBe(200);
     expect(spec.body.openapi).toBe('3.1.0');
 
-    const checkout = await request(app).get(`/checkout/${SAMPLE_ID}`);
+    const checkout = await request(app).get(
+      `/checkout/${SAMPLE_ID}?token=${await checkoutTokens.sign(samplePayment())}`,
+    );
     expect(checkout.status).toBe(200);
     expect(checkout.headers['content-type']).toMatch(/text\/html/);
     expect(checkout.headers['cache-control']).toBe('no-store');

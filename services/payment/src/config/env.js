@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { envFields, parseEnv, withPlatformPort } from '@cinema/shared-schemas/env';
+import { s2sEnvFields } from '@cinema/shared-schemas/s2s';
 
 export const SERVICE_NAME = 'payment';
 
@@ -24,6 +25,14 @@ export const envSchema = z.object({
       (value) => Buffer.byteLength(value, 'utf8') >= 32,
       'PAYMENT_WEBHOOK_HMAC_SECRET phải dài tối thiểu 32 byte',
     ),
+  /** API key chung cho lời gọi nội bộ (tối thiểu 32 byte) */
+  INTERNAL_API_KEY: s2sEnvFields.apiKey(),
+  /** Khóa công khai Ed25519 kiểm chứng Service Token do Core API ký */
+  SERVICE_TOKEN_ED25519_PUBLIC_KEY_BASE64: s2sEnvFields.publicKey(),
+  /** Khóa ký checkout token cho trang /checkout/:id (tối thiểu 32 byte) */
+  CHECKOUT_TOKEN_SECRET: envFields
+    .string()
+    .refine((value) => Buffer.byteLength(value, 'utf8') >= 32, 'CHECKOUT_TOKEN_SECRET phải dài tối thiểu 32 byte'),
   /** URL đích trên Core API để đẩy webhook thanh toán */
   CORE_WEBHOOK_URL: envFields.url(),
   /** Thời gian chờ tối đa cho mỗi lần gọi webhook (ms, 500-30000); mặc định 5000 */

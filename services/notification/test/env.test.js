@@ -5,7 +5,14 @@ import { describe, expect, it } from 'vitest';
 import { loadEnv } from '../src/config/env.js';
 
 const exampleEnv = parseDotenv(readFileSync(new URL('../../../.env.example', import.meta.url), 'utf8'));
-const REQUIRED = ['NOTIFICATION_PORT', 'SMTP_HOST', 'SMTP_PORT', 'MAIL_FROM'];
+const REQUIRED = [
+  'NOTIFICATION_PORT',
+  'SMTP_HOST',
+  'SMTP_PORT',
+  'MAIL_FROM',
+  'INTERNAL_API_KEY',
+  'SERVICE_TOKEN_ED25519_PUBLIC_KEY_BASE64',
+];
 
 describe('loadEnv (notification)', () => {
   it('chấp nhận toàn bộ giá trị mẫu trong .env.example', () => {
@@ -56,11 +63,21 @@ describe('loadEnv (notification)', () => {
   });
 
   it('gmail-api chỉ bắt buộc nhóm GMAIL_*, không cần SMTP_*', () => {
-    const base = { NOTIFICATION_PORT: '3002', MAIL_FROM: 'a@gmail.com', MAIL_TRANSPORT: 'gmail-api' };
+    const base = {
+      NOTIFICATION_PORT: '3002',
+      MAIL_FROM: 'a@gmail.com',
+      MAIL_TRANSPORT: 'gmail-api',
+      INTERNAL_API_KEY: exampleEnv.INTERNAL_API_KEY,
+      SERVICE_TOKEN_ED25519_PUBLIC_KEY_BASE64: exampleEnv.SERVICE_TOKEN_ED25519_PUBLIC_KEY_BASE64,
+    };
     const gmail = { GMAIL_CLIENT_ID: 'id', GMAIL_CLIENT_SECRET: 'secret', GMAIL_REFRESH_TOKEN: 'refresh' };
     expect(loadEnv({ ...base, ...gmail })).toMatchObject({ MAIL_TRANSPORT: 'gmail-api', ...gmail });
 
     for (const key of Object.keys(gmail)) {
+      expect(() => loadEnv({ ...base, ...gmail, [key]: '' })).toThrow(`${key}: Thiếu biến môi trường bắt buộc`);
+    }
+    // gmail-api vẫn bắt buộc cấu hình xác thực S2S (#26)
+    for (const key of ['INTERNAL_API_KEY', 'SERVICE_TOKEN_ED25519_PUBLIC_KEY_BASE64']) {
       expect(() => loadEnv({ ...base, ...gmail, [key]: '' })).toThrow(`${key}: Thiếu biến môi trường bắt buộc`);
     }
   });
