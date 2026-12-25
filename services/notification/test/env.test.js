@@ -5,7 +5,14 @@ import { describe, expect, it } from 'vitest';
 import { loadEnv } from '../src/config/env.js';
 
 const exampleEnv = parseDotenv(readFileSync(new URL('../../../.env.example', import.meta.url), 'utf8'));
-const REQUIRED = ['NOTIFICATION_PORT', 'SMTP_HOST', 'SMTP_PORT', 'MAIL_FROM'];
+const REQUIRED = [
+  'NOTIFICATION_PORT',
+  'SMTP_HOST',
+  'SMTP_PORT',
+  'MAIL_FROM',
+  'INTERNAL_API_KEY',
+  'SERVICE_TOKEN_ED25519_PUBLIC_KEY_BASE64',
+];
 
 describe('loadEnv (notification)', () => {
   it('chấp nhận toàn bộ giá trị mẫu trong .env.example', () => {
