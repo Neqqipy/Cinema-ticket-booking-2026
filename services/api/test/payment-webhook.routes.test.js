@@ -328,4 +328,55 @@ describe('POST /api/v1/webhooks/payment routes & HMAC verification (Task #30)', 
       }),
     );
   });
+
+  it('tự động gọi paymentClient.refund() và onLatePaymentRefunded khi payment.succeeded về muộn (Late Payment)', async () => {
+    const expiredBooking = {
+      id: 'booking-late-01',
+      booking_code: SAMPLE_PAYLOAD.bookingCode,
+      showtime_id: 'showtime-01',
+      status: 'expired',
+      total_amount_vnd: SAMPLE_PAYLOAD.amountVnd,
+      customer_email: 'late@example.com',
+      customer_name: 'Khách Trễ',
+    };
+    const db = createFakeWebhookDb(expiredBooking);
+    const paymentClient = { refund: vi.fn(async () => ({ id: SAMPLE_PAYLOAD.transactionId, status: 'refunded' })) };
+    const onLatePaymentRefunded = vi.fn();
+    const paymentWebhookService = createPaymentWebhookService({
+      db,
+      secret: SECRET,
+      toleranceSeconds: 300,
+      now: () => FIXED_NOW,
+      paymentClient,
+      onLatePaymentRefunded,
+    });
+    const app = createApp({ paymentWebhookService });
+
+    const rawJson = JSON.stringify(SAMPLE_PAYLOAD);
+    const sig = signWebhookPayload({
+      secret: SECRET,
+      timestamp: FIXED_TS,
+      rawBody: Buffer.from(rawJson, 'utf8'),
+    });
+
+    const res = await request(app)
+      .post('/api/v1/webhooks/payment')
+      .set('content-type', 'application/json')
+      .set(WEBHOOK_HEADERS.EVENT_ID, SAMPLE_PAYLOAD.eventId)
+      .set(WEBHOOK_HEADERS.TIMESTAMP, String(FIXED_TS))
+      .set(WEBHOOK_HEADERS.SIGNATURE, sig)
+      .send(rawJson);
+
+    expect(res.status).toBe(200);
+    expect(paymentClient.refund).toHaveBeenCalledWith(SAMPLE_PAYLOAD.transactionId, {
+      reason: 'LATE_PAYMENT_BOOKING_EXPIRED',
+    });
+    expect(onLatePaymentRefunded).toHaveBeenCalledWith(
+      expect.objectContaining({
+        bookingCode: SAMPLE_PAYLOAD.bookingCode,
+        transactionId: SAMPLE_PAYLOAD.transactionId,
+        refunded: true,
+      }),
+    );
+  });
 });
