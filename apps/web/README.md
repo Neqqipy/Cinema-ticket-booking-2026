@@ -17,7 +17,9 @@ Route cần quyền được bảo vệ đồng thời ở hai lớp: `middlewar
 ## 2. Quản lý trạng thái & dữ liệu
 
 - **Server state:** `TanStack Query 5` (`QueryClientProvider` cấu hình trong `src/lib/query-client.js`), tự xóa cache khi chuyển phiên/đăng xuất.
-- **Phiên xác thực:** `src/features/auth/auth-store.js` chỉ lưu trong bộ nhớ (không lưu access token vào `localStorage` theo mục 3.1). Vì vậy khi tải lại trang (F5), phiên hiện tại sẽ mất; ở bước tích hợp module Auth tiếp theo, ứng dụng sẽ tự gọi API refresh token (qua cookie `HttpOnly`) lúc khởi động để khôi phục phiên.
+- **Phiên xác thực:** Access Token chỉ nằm trong bộ nhớ (`src/features/auth/auth-store.js`), refresh token chỉ nằm trong cookie `HttpOnly`. `auth-session.js` lo toàn bộ vòng đời phiên: khôi phục bằng `/auth/refresh` khi tải trang, làm mới trước khi token hết hạn 1 phút, và gọi lại một lần khi API trả `ACCESS_TOKEN_EXPIRED`. Server thu hồi cả phiên nếu một refresh token bị gửi hai lần, nên các lời gọi đổi cookie chạy lần lượt giữa mọi tab (Web Locks). `localStorage` chỉ giữ thời điểm bắt đầu request đang chạy (`cinevn-auth-pending-since`) để F5 liên tục không làm mất phiên.
+- **Trang tài khoản:** `/register`, `/verify-email`, `/login`, `/account/profile`, `/account/bookings` dùng `react-hook-form` với schema Zod chung ở `@cinema/shared-schemas/auth`.
+- **Đăng nhập thử theo vai trò:** chỉ có ở môi trường dev và Vercel Preview (`VITE_ENABLE_DEV_LOGIN=true`). `vite.config.js` luôn tắt tính năng này khi `VERCEL_ENV=production`.
 - **Luồng đặt vé (Flux - `BookingContext` + `useReducer`):** `src/features/booking/` quản lý đồng bộ 5 bước (`showtime` -> `seats` -> `concessions` -> `contact` -> `payment`) thuần trong bộ nhớ RAM (không lưu PII vào `localStorage`/`sessionStorage`). `BookingProvider` được gắn trong `PublicShell`, tự điền `contact` khi người dùng đăng nhập và tự reset phiên đặt vé khi đăng xuất hoặc đổi tài khoản. Mọi màn hình đặt vé đọc/ghi state qua hook `useBooking()`; giá tiền lưu số nguyên VND và định dạng hiển thị qua `formatCurrency` (`src/lib/intl.js`).
 - **Bộ lọc URL:** Trang chủ đọc/ghi `?q=` và `?format=` qua `movieFiltersLoader` và `useSearchParams`.
 
