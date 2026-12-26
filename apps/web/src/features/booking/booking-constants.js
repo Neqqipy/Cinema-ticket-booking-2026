@@ -32,6 +32,8 @@ export const BOOKING_ACTIONS = Object.freeze({
   SELECT_SHOWTIME: 'booking/selectShowtime',
   TOGGLE_SEAT: 'booking/toggleSeat',
   SET_SEATS: 'booking/setSeats',
+  SET_HOLD: 'booking/setHold',
+  CLEAR_HOLD: 'booking/clearHold',
   SET_CONCESSION_QTY: 'booking/setConcessionQty',
   SET_CONTACT: 'booking/setContact',
   SYNC_USER_CONTACT: 'booking/syncUserContact',

@@ -359,4 +359,34 @@ describe('bookingReducer (hàm thuần khiết Flux)', () => {
       initialBookingState,
     );
   });
+
+  it('SET_HOLD và CLEAR_HOLD quản lý phiên giữ ghế trong RAM và tự xóa khi đổi suất chiếu', () => {
+    const selected = bookingReducer(initialBookingState, {
+      type: BOOKING_ACTIONS.SELECT_SHOWTIME,
+      payload: sampleShowtime,
+    });
+    const held = bookingReducer(selected, {
+      type: BOOKING_ACTIONS.SET_HOLD,
+      payload: {
+        holdToken: 'token-1234567890123456',
+        expiresAt: '2026-12-26T12:07:00.000Z',
+        seatIds: [seatA1.id],
+      },
+    });
+    expect(held.hold).toEqual({
+      holdToken: 'token-1234567890123456',
+      expiresAt: '2026-12-26T12:07:00.000Z',
+      showtimeId: sampleShowtime.id,
+      seatIds: [seatA1.id],
+    });
+
+    const switched = bookingReducer(held, {
+      type: BOOKING_ACTIONS.SELECT_SHOWTIME,
+      payload: { ...sampleShowtime, id: 'st-other' },
+    });
+    expect(switched.hold).toBeNull();
+
+    const cleared = bookingReducer(held, { type: BOOKING_ACTIONS.CLEAR_HOLD });
+    expect(cleared.hold).toBeNull();
+  });
 });

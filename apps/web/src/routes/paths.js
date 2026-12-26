@@ -4,6 +4,7 @@ export const PATHS = Object.freeze({
   home: '/',
   showtimes: '/showtimes',
   showtimeSeats: '/showtimes/:showtimeId/seats',
+  showtimeCheckout: '/showtimes/:showtimeId/checkout',
   bookingLookup: '/booking-lookup',
   login: '/login',
   register: '/register',
@@ -102,6 +103,10 @@ export function sanitizeRedirectPath(value) {
 
 export function buildShowtimeSeatsPath(showtimeId) {
   return `/showtimes/${encodeURIComponent(showtimeId)}/seats`;
+}
+
+export function buildShowtimeCheckoutPath(showtimeId) {
+  return `/showtimes/${encodeURIComponent(showtimeId)}/checkout`;
 }
 
 export function buildLoginPath(location) {

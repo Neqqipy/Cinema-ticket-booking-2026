@@ -25,7 +25,7 @@ import {
   useShowtimeSeats,
 } from '@/features/booking/useShowtimeSeats';
 import { formatDateTime } from '@/lib/intl';
-import { PATHS } from '@/routes/paths';
+import { buildShowtimeCheckoutPath, PATHS } from '@/routes/paths';
 
 /**
  * Trang chọn ghế cho một suất chiếu (`/showtimes/:showtimeId/seats`):
@@ -42,7 +42,7 @@ export function SeatSelectionPage({
   const params = useParams();
   const showtimeId = propShowtimeId ?? params.showtimeId ?? '';
   const queryClient = useQueryClient();
-  const { state: bookingState, selectShowtime, setSeats, setError, clearError } = useBooking();
+  const { state: bookingState, selectShowtime, setSeats, setHold, clearHold, setError, clearError } = useBooking();
   const activeAuthStore = useContext(AuthStoreContext) ?? defaultAuthStore;
   const authSession = useSyncExternalStore(
     activeAuthStore.subscribe,
@@ -53,11 +53,21 @@ export function SeatSelectionPage({
   const resolvedAccessToken = accessToken !== undefined ? accessToken : (authSession?.accessToken ?? null);
 
   const holdScopeKey = `${showtimeId}:${currentUserId ?? 'guest'}`;
-  const [holdSession, setHoldSession] = useState({
-    scopeKey: null,
-    holdToken: null,
-    holdExpiresAt: null,
-    heldSeatIds: [],
+  const [holdSession, setHoldSession] = useState(() => {
+    if (bookingState.hold?.holdToken && bookingState.hold.showtimeId === showtimeId) {
+      return {
+        scopeKey: holdScopeKey,
+        holdToken: bookingState.hold.holdToken,
+        holdExpiresAt: bookingState.hold.expiresAt ?? null,
+        heldSeatIds: Array.isArray(bookingState.hold.seatIds) ? bookingState.hold.seatIds : [],
+      };
+    }
+    return {
+      scopeKey: null,
+      holdToken: null,
+      holdExpiresAt: null,
+      heldSeatIds: [],
+    };
   });
   const [nowMs, setNowMs] = useState(() => Date.now());
 
@@ -159,6 +169,7 @@ export function SeatSelectionPage({
           id: seat.id,
           code: getSeatCode(seat),
           seatType: seat.seatType,
+          coupleGroup: seat.coupleGroup ?? null,
           priceVnd: 0,
         }));
       setSeats(nextSeatObjects);
@@ -187,12 +198,23 @@ export function SeatSelectionPage({
     onSuccess: (hold) => {
       clearError();
       setNowMs(Date.now());
+      const nextHoldToken = hold?.holdToken ?? activeHoldToken ?? null;
+      const nextHoldExpiresAt = hold?.expiresAt ?? activeHoldExpiresAt ?? null;
+      const nextHeldSeatIds = Array.isArray(hold?.seatIds) ? hold.seatIds : [];
       setHoldSession({
         scopeKey: holdScopeKey,
-        holdToken: hold?.holdToken ?? activeHoldToken ?? null,
-        holdExpiresAt: hold?.expiresAt ?? activeHoldExpiresAt ?? null,
-        heldSeatIds: Array.isArray(hold?.seatIds) ? hold.seatIds : [],
+        holdToken: nextHoldToken,
+        holdExpiresAt: nextHoldExpiresAt,
+        heldSeatIds: nextHeldSeatIds,
       });
+      if (nextHoldToken) {
+        setHold({
+          holdToken: nextHoldToken,
+          expiresAt: nextHoldExpiresAt,
+          showtimeId,
+          seatIds: nextHeldSeatIds,
+        });
+      }
       queryClient.invalidateQueries({ queryKey: showtimeSeatsQueryKey(showtimeId) });
     },
     onError: (err) => {
@@ -237,6 +259,7 @@ export function SeatSelectionPage({
       }),
     onSuccess: () => {
       setHoldSession({ scopeKey: holdScopeKey, holdToken: null, holdExpiresAt: null, heldSeatIds: [] });
+      clearHold();
       resetHoldMutation();
       setSeats([]);
       clearError();
@@ -413,7 +436,19 @@ export function SeatSelectionPage({
             </div>
 
             <div className="flex flex-col gap-2 pt-2">
-              <Button type="button" onClick={() => holdMutation.mutate()} disabled={!canHold} className="w-full">
+              {isHoldActive && !hasUnappliedSelectionChanges ? (
+                <Button asChild className="w-full">
+                  <Link to={buildShowtimeCheckoutPath(showtimeId)}>Tiếp tục chọn bắp nước &amp; thanh toán</Link>
+                </Button>
+              ) : null}
+
+              <Button
+                type="button"
+                variant={isHoldActive && !hasUnappliedSelectionChanges ? 'secondary' : 'default'}
+                onClick={() => holdMutation.mutate()}
+                disabled={!canHold}
+                className="w-full"
+              >
                 {holdMutation.isPending ? 'Đang giữ ghế...' : isHoldActive ? 'Cập nhật giữ ghế' : 'Giữ ghế đã chọn'}
               </Button>
 

@@ -14,12 +14,16 @@ function toNonNegativeInt(value) {
 }
 
 function normalizeSeat(seat) {
-  return {
+  const normalized = {
     id: seat.id,
     code: seat.code ?? '',
     seatType: seat.seatType ?? 'standard',
     priceVnd: toNonNegativeInt(seat.priceVnd),
   };
+  if (typeof seat.coupleGroup === 'string' && seat.coupleGroup.trim()) {
+    normalized.coupleGroup = seat.coupleGroup.trim();
+  }
+  return normalized;
 }
 
 function normalizeConcession(item, quantity) {
@@ -56,6 +60,7 @@ export function createInitialBookingState(user = null) {
     step: BOOKING_STEP.SHOWTIME,
     showtime: null,
     selectedSeats: [],
+    hold: null,
     concessions: [],
     contact: buildContactFromUser(user),
     contactTouched: false,
@@ -174,6 +179,7 @@ export function bookingReducer(state, action) {
         step: BOOKING_STEP.SEATS,
         showtime: { ...showtime },
         selectedSeats: [],
+        hold: null,
         concessions: [],
         payment: null,
         error: null,
@@ -218,6 +224,33 @@ export function bookingReducer(state, action) {
         selectedSeats,
         error: null,
       });
+    }
+
+    case BOOKING_ACTIONS.SET_HOLD: {
+      const hold = action.payload;
+      if (!hold || typeof hold !== 'object' || !hold.holdToken) {
+        return state;
+      }
+      return {
+        ...state,
+        hold: {
+          holdToken: hold.holdToken,
+          expiresAt: hold.expiresAt ?? null,
+          showtimeId: hold.showtimeId ?? state.showtime?.id ?? null,
+          seatIds: Array.isArray(hold.seatIds) ? [...hold.seatIds] : [],
+        },
+        error: null,
+      };
+    }
+
+    case BOOKING_ACTIONS.CLEAR_HOLD: {
+      if (state.hold === null) {
+        return state;
+      }
+      return {
+        ...state,
+        hold: null,
+      };
     }
 
     case BOOKING_ACTIONS.SET_CONCESSION_QTY: {
