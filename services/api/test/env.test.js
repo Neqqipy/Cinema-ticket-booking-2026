@@ -90,6 +90,22 @@ describe('loadEnv (api)', () => {
     expect(() => loadEnv({ ...exampleEnv, TRUST_PROXY: 'invalid' })).toThrow(/TRUST_PROXY/);
   });
 
+  it('từ chối TRUST_PROXY=true ở production vì ai cũng giả được IP qua X-Forwarded-For', () => {
+    const production = { ...exampleEnv, NODE_ENV: 'production' };
+    expect(() => loadEnv({ ...production, TRUST_PROXY: 'true' })).toThrow(/TRUST_PROXY/);
+    expect(loadEnv({ ...production, TRUST_PROXY: '4' }).TRUST_PROXY).toBe(4);
+  });
+
+  it('CORS_ORIGIN nhận nhiều origin, từ chối *; rate limit có mặc định và kiểm tra khoảng giá trị', () => {
+    const list = 'https://a.example.com,https://cinema-*-team.vercel.app';
+    expect(loadEnv({ ...exampleEnv, CORS_ORIGIN: list }).CORS_ORIGIN).toEqual(list.split(','));
+    expect(() => loadEnv({ ...exampleEnv, CORS_ORIGIN: '*' })).toThrow(/CORS_ORIGIN/);
+
+    const { RATE_LIMIT_MAX: _a, LOGIN_RATE_LIMIT_MAX: _b, REGISTER_RATE_LIMIT_MAX: _c, ...rest } = exampleEnv;
+    expect(loadEnv(rest)).toMatchObject({ RATE_LIMIT_MAX: 600, LOGIN_RATE_LIMIT_MAX: 10, REGISTER_RATE_LIMIT_MAX: 10 });
+    expect(() => loadEnv({ ...exampleEnv, LOGIN_RATE_LIMIT_MAX: '0' })).toThrow(/LOGIN_RATE_LIMIT_MAX/);
+  });
+
   it('kiểm chứng PAYMENT_WEBHOOK_HMAC_SECRET >= 32 byte và WEBHOOK_TOLERANCE_SECONDS mặc định 300', () => {
     const { WEBHOOK_TOLERANCE_SECONDS: _omit, ...withoutTol } = exampleEnv;
     expect(loadEnv(withoutTol).WEBHOOK_TOLERANCE_SECONDS).toBe(300);
