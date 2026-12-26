@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { envFields, parseEnv, withPlatformPort } from '@cinema/shared-schemas/env';
 import { s2sEnvFields } from '@cinema/shared-schemas/s2s';
+import { parseOriginList } from '../http/origins.js';
 
 export const SERVICE_NAME = 'api';
 
@@ -40,8 +41,36 @@ export const envSchema = z
       .min(500, 'DB_STATEMENT_TIMEOUT_MS phải từ 500 đến 60000')
       .max(60000, 'DB_STATEMENT_TIMEOUT_MS phải từ 500 đến 60000')
       .default(5000),
-    /** Origin của SPA được phép gọi API (Task #39 sẽ siết whitelist) */
-    CORS_ORIGIN: envFields.string(),
+    /** Whitelist origin của SPA, cách nhau bằng dấu phẩy; nhận mẫu Vercel Preview (xem `src/http/origins.js`) */
+    CORS_ORIGIN: envFields.string().transform((value, ctx) => {
+      try {
+        return parseOriginList(value);
+      } catch (err) {
+        ctx.addIssue({ code: 'custom', message: err.message });
+        return z.NEVER;
+      }
+    }),
+    /** Số request tối đa mỗi phút của một IP trên toàn API (10-100000); mặc định 600 */
+    RATE_LIMIT_MAX: z.coerce
+      .number({ error: 'Phải là số nguyên' })
+      .int('Phải là số nguyên')
+      .min(10, 'RATE_LIMIT_MAX phải từ 10 đến 100000')
+      .max(100000, 'RATE_LIMIT_MAX phải từ 10 đến 100000')
+      .default(600),
+    /** Số lần đăng nhập tối đa mỗi phút của một IP (1-1000); mặc định 10 */
+    LOGIN_RATE_LIMIT_MAX: z.coerce
+      .number({ error: 'Phải là số nguyên' })
+      .int('Phải là số nguyên')
+      .min(1, 'LOGIN_RATE_LIMIT_MAX phải từ 1 đến 1000')
+      .max(1000, 'LOGIN_RATE_LIMIT_MAX phải từ 1 đến 1000')
+      .default(10),
+    /** Số lần đăng ký tối đa mỗi 15 phút của một IP (1-1000); mặc định 10 */
+    REGISTER_RATE_LIMIT_MAX: z.coerce
+      .number({ error: 'Phải là số nguyên' })
+      .int('Phải là số nguyên')
+      .min(1, 'REGISTER_RATE_LIMIT_MAX phải từ 1 đến 1000')
+      .max(1000, 'REGISTER_RATE_LIMIT_MAX phải từ 1 đến 1000')
+      .default(10),
     /** Địa chỉ nội bộ của Notification Service (gửi email xác thực và vé điện tử) */
     NOTIFICATION_SERVICE_URL: envFields.url(),
     /** Thời gian chờ tối đa khi gọi Notification Service (ms, 500-60000); mặc định 5000 */
@@ -173,6 +202,11 @@ export const envSchema = z
   .refine((data) => data.DB_POOL_MIN <= data.DB_POOL_MAX, {
     path: ['DB_POOL_MIN'],
     message: 'DB_POOL_MIN không được lớn hơn DB_POOL_MAX',
+  })
+  // `true` tin mọi giá trị trong X-Forwarded-For, nên ai cũng giả được IP để né rate limit.
+  .refine((data) => !(data.NODE_ENV === 'production' && data.TRUST_PROXY === true), {
+    path: ['TRUST_PROXY'],
+    message: 'Ở production phải khai báo số hop proxy (ví dụ 1), không dùng true',
   });
 
 /**
