@@ -163,7 +163,7 @@ export function DataTable({
                         type="button"
                         onClick={() => handleSortClick(sortKey)}
                         className={cn(
-                          'inline-flex w-full items-center gap-1.5 rounded-md py-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                          'inline-flex items-center gap-1.5 rounded-md py-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                           SORT_BUTTON_ALIGN_CLASS[align],
                           isSorted && 'text-foreground',
                         )}
