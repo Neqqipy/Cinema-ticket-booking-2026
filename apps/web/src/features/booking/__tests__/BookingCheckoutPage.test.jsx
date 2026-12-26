@@ -1,0 +1,279 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter, Route, Routes } from 'react-router';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ToastProvider } from '@/components/ui/toast';
+import { AuthStoreContext } from '@/features/auth/auth-context';
+import { createAuthStore } from '@/features/auth/auth-store';
+import { BookingProvider } from '@/features/booking/BookingProvider';
+import { resolvePaymentCheckoutUrl, sanitizeBookingErrorMessage } from '@/features/booking/checkout-api';
+import { BookingCheckoutPage } from '@/pages/BookingCheckoutPage';
+
+vi.mock('qrcode', () => ({
+  default: {
+    toDataURL: vi.fn(async () => 'data:image/png;base64,MOCK_QR'),
+  },
+}));
+
+const SHOWTIME_ID = '55555555-5555-4555-8555-555555555501';
+const SEAT_1 = '33333333-3333-4333-8333-333333333301';
+const SEAT_2 = '33333333-3333-4333-8333-333333333302';
+const CONCESSION_ID = '77777777-7777-4777-8777-777777777701';
+const HOLD_TOKEN = '9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d';
+
+const SAMPLE_CONCESSIONS = [
+  {
+    id: CONCESSION_ID,
+    code: 'COMBO_SOLO',
+    name: 'Combo Solo',
+    description: '1 Bắp Lớn + 1 Nước Lớn',
+    priceVnd: 89000,
+    imageUrl: null,
+    isAvailable: true,
+  },
+];
+
+const SAMPLE_PRICING_RULES = [
+  {
+    id: '66666666-6666-4666-8666-666666666601',
+    format: '2D',
+    seatType: 'standard',
+    dayType: 'weekday',
+    timeSlot: 'evening',
+    startTime: '00:00:00',
+    endTime: '24:00:00',
+    priceVnd: 95000,
+    priority: 0,
+    isActive: true,
+  },
+  {
+    id: '66666666-6666-4666-8666-666666666602',
+    format: '2D',
+    seatType: 'standard',
+    dayType: 'weekend',
+    timeSlot: 'evening',
+    startTime: '00:00:00',
+    endTime: '24:00:00',
+    priceVnd: 95000,
+    priority: 0,
+    isActive: true,
+  },
+];
+
+function createActiveBookingState({ expiresAt } = {}) {
+  return {
+    showtime: {
+      id: SHOWTIME_ID,
+      format: '2D',
+      startsAt: '2026-12-26T12:00:00.000Z',
+      status: 'on_sale',
+    },
+    selectedSeats: [
+      { id: SEAT_1, code: 'A1', seatType: 'standard', coupleGroup: null, priceVnd: 0 },
+      { id: SEAT_2, code: 'A2', seatType: 'standard', coupleGroup: null, priceVnd: 0 },
+    ],
+    hold: {
+      holdToken: HOLD_TOKEN,
+      showtimeId: SHOWTIME_ID,
+      expiresAt: expiresAt ?? new Date(Date.now() + 5 * 60 * 1000).toISOString(),
+      seatIds: [SEAT_1, SEAT_2],
+    },
+  };
+}
+
+function createJsonResponse(body, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'content-type': 'application/json' },
+  });
+}
+
+function renderCheckoutPage({ initialBookingState, user = null } = {}) {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  });
+  const store = createAuthStore(user ? { user, accessToken: 'valid.customer.jwt' } : null);
+
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <ToastProvider>
+        <AuthStoreContext.Provider value={store}>
+          <BookingProvider user={user} initialState={initialBookingState}>
+            <MemoryRouter initialEntries={[`/showtimes/${SHOWTIME_ID}/checkout`]}>
+              <Routes>
+                <Route path="/showtimes/:showtimeId/checkout" element={<BookingCheckoutPage />} />
+                <Route path="/showtimes/:showtimeId/seats" element={<div>Trang sơ đồ ghế</div>} />
+                <Route path="/booking-lookup" element={<div>Trang tra cứu vé</div>} />
+              </Routes>
+            </MemoryRouter>
+          </BookingProvider>
+        </AuthStoreContext.Provider>
+      </ToastProvider>
+    </QueryClientProvider>,
+  );
+}
+
+describe('checkout-api helpers', () => {
+  it('resolvePaymentCheckoutUrl ghép đúng origin và chặn giao thức nguy hiểm', () => {
+    expect(resolvePaymentCheckoutUrl('/checkout/123?token=abc')).toBe('http://localhost:3001/checkout/123?token=abc');
+    expect(resolvePaymentCheckoutUrl('javascript:alert(1)')).toBeNull();
+    expect(resolvePaymentCheckoutUrl('')).toBeNull();
+  });
+
+  it('sanitizeBookingErrorMessage loại bỏ mã quy tắc nội bộ BR-xx', () => {
+    expect(sanitizeBookingErrorMessage('BR-01 Ghế không hợp lệ (BR-05)')).toBe('Ghế không hợp lệ');
+  });
+});
+
+describe('BookingCheckoutPage (#37)', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('hiển thị màn hình khôi phục rõ ràng khi F5 hoặc vào thẳng URL chưa có phiên giữ ghế', () => {
+    renderCheckoutPage({ initialBookingState: undefined });
+
+    expect(screen.getByText(/Phiên giữ ghế đã hết hạn hoặc bị làm mới/i)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Quay lại sơ đồ ghế/i })).toHaveAttribute(
+      'href',
+      `/showtimes/${SHOWTIME_ID}/seats`,
+    );
+  });
+
+  it('khóa nút thanh toán và cảnh báo khi phiên giữ ghế đã hết hạn TTL', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
+      if (String(url).includes('/concessions')) return createJsonResponse({ data: SAMPLE_CONCESSIONS });
+      if (String(url).includes('/pricing-rules')) return createJsonResponse({ data: SAMPLE_PRICING_RULES });
+      return createJsonResponse({ data: null });
+    });
+
+    renderCheckoutPage({
+      initialBookingState: createActiveBookingState({
+        expiresAt: new Date(Date.now() - 5000).toISOString(),
+      }),
+    });
+
+    expect(screen.getByRole('alert')).toHaveTextContent(/Hết thời gian giữ ghế/i);
+    expect(screen.getByRole('button', { name: /Tiếp tục thanh toán/i })).toBeDisabled();
+  });
+
+  it('Customer tự điền thông tin, chọn combo bắp nước cập nhật tổng tiền và nhận màn hình vé QR sau khi đặt', async () => {
+    const user = userEvent.setup();
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, options) => {
+      const target = String(url);
+      if (target.includes('/concessions')) return createJsonResponse({ data: SAMPLE_CONCESSIONS });
+      if (target.includes('/pricing-rules')) return createJsonResponse({ data: SAMPLE_PRICING_RULES });
+      if (target.includes('/bookings') && options?.method === 'POST') {
+        expect(options.headers.get('X-Hold-Token')).toBe(HOLD_TOKEN);
+        expect(options.headers.get('Authorization')).toBe('Bearer valid.customer.jwt');
+        const sent = JSON.parse(options.body);
+        expect(sent.concessions).toEqual([{ concessionId: CONCESSION_ID, quantity: 1 }]);
+        expect(sent.customer.email).toBe('an@example.com');
+        return createJsonResponse(
+          {
+            data: {
+              id: '88888888-8888-4888-8888-888888888801',
+              bookingCode: 'CVN-7K9P2M4X',
+              userId: '11111111-1111-4111-8111-111111111111',
+              showtimeId: SHOWTIME_ID,
+              customerName: 'Nguyễn Văn An',
+              customerEmail: 'an@example.com',
+              customerPhone: '0901234567',
+              status: 'pending_payment',
+              tickets: [
+                { seatId: SEAT_1, rowLabel: 'A', seatNumber: 1, seatCode: 'A1', seatType: 'standard', priceVnd: 95000 },
+                { seatId: SEAT_2, rowLabel: 'A', seatNumber: 2, seatCode: 'A2', seatType: 'standard', priceVnd: 95000 },
+              ],
+              concessions: [
+                {
+                  concessionId: CONCESSION_ID,
+                  code: 'COMBO_SOLO',
+                  name: 'Combo Solo',
+                  quantity: 1,
+                  unitPriceVnd: 89000,
+                  lineTotalVnd: 89000,
+                },
+              ],
+              ticketsTotalVnd: 190000,
+              concessionsTotalVnd: 89000,
+              totalAmountVnd: 279000,
+              payment: {
+                id: '99999999-9999-4999-8999-999999999901',
+                status: 'pending',
+                amountVnd: 279000,
+                checkoutUrl: '/checkout/99999999-9999-4999-8999-999999999901?token=signed-jwt',
+              },
+              createdAt: '2026-12-26T02:00:00.000Z',
+            },
+          },
+          201,
+        );
+      }
+      return createJsonResponse({ error: { code: 'NOT_FOUND', message: 'Not found' } }, 404);
+    });
+
+    renderCheckoutPage({
+      initialBookingState: createActiveBookingState(),
+      user: {
+        id: '11111111-1111-4111-8111-111111111111',
+        fullName: 'Nguyễn Văn An',
+        email: 'an@example.com',
+        phone: '0901234567',
+        role: 'customer',
+      },
+    });
+
+    expect(screen.getByLabelText(/Họ và tên/i)).toHaveValue('Nguyễn Văn An');
+    expect(screen.getByLabelText(/Email nhận vé/i)).toHaveValue('an@example.com');
+
+    const plusBtn = await screen.findByRole('button', { name: /Tăng số lượng Combo Solo/i });
+    await user.click(plusBtn);
+
+    await waitFor(() => {
+      expect(screen.getByText(/279\.000/)).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole('button', { name: /Tiếp tục thanh toán/i }));
+
+    expect(await screen.findByTestId('booking-code')).toHaveTextContent('CVN-7K9P2M4X');
+    expect(screen.getByRole('link', { name: /Mở cổng thanh toán ngay/i })).toHaveAttribute(
+      'href',
+      'http://localhost:3001/checkout/99999999-9999-4999-8999-999999999901?token=signed-jwt',
+    );
+    expect(fetchMock).toHaveBeenCalled();
+  });
+
+  it('Guest Checkout kiểm chứng lỗi form inline và hiển thị lỗi server (502) không lộ mã nội bộ', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, options) => {
+      const target = String(url);
+      if (target.includes('/concessions')) return createJsonResponse({ data: [] });
+      if (target.includes('/pricing-rules')) return createJsonResponse({ data: SAMPLE_PRICING_RULES });
+      if (target.includes('/bookings') && options?.method === 'POST') {
+        return createJsonResponse(
+          {
+            error: { code: 'PAYMENT_SERVICE_UNAVAILABLE', message: 'BR-09 Không thể kết nối cổng thanh toán lúc này' },
+          },
+          502,
+        );
+      }
+      return createJsonResponse({ data: null });
+    });
+
+    renderCheckoutPage({ initialBookingState: createActiveBookingState() });
+
+    // Submit rỗng -> hiển thị lỗi kiểm chứng Zod inline
+    await user.click(screen.getByRole('button', { name: /Tiếp tục thanh toán/i }));
+    expect(await screen.findByText(/Họ tên tối thiểu 2 ký tự/i)).toBeInTheDocument();
+
+    // Nhập đầy đủ thông tin Guest hợp lệ -> gặp 502 từ server -> hiển thị sạch không có "BR-09"
+    await user.type(screen.getByLabelText(/Họ và tên/i), 'Trần Khách Vãng Lai');
+    await user.type(screen.getByLabelText(/Email nhận vé/i), 'guest@example.com');
+    await user.click(screen.getByRole('button', { name: /Tiếp tục thanh toán/i }));
+
+    const alerts = await screen.findAllByText(/Không thể kết nối cổng thanh toán lúc này/i);
+    expect(alerts.length).toBeGreaterThan(0);
+    expect(alerts[0].textContent).not.toContain('BR-09');
+  });
+});
