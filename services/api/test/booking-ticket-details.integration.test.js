@@ -1,5 +1,5 @@
 import { generateKeyPairSync } from 'node:crypto';
-import { bookingConfirmationBodySchema } from '@cinema/shared-schemas/notification';
+import { bookingConfirmationBodySchema, ticketDetailsSchema } from '@cinema/shared-schemas/notification';
 import { S2S_AUDIENCES, createServiceAuthenticator, createServiceCredentials } from '@cinema/shared-schemas/s2s';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp as createNotificationApp } from '../../notification/src/app.js';
@@ -103,6 +103,18 @@ describe.skipIf(!DB_URL)('loadBookingTicketDetails (PostgreSQL 17)', () => {
 
     expect(ticket.seats).toEqual(['A2', 'B2', 'AA1']);
     expect(ticket.concessions).toEqual([]);
+  });
+
+  it.each([
+    ['chỉ có khoảng trắng thì bỏ qua', '   ', undefined],
+    ['dài hơn 500 ký tự thì cắt', `  ${'a'.repeat(600)}  `, 'a'.repeat(500)],
+  ])('địa chỉ rạp %s, ticket vẫn hợp lệ với schema', async (_case, address, expected) => {
+    await trx('cinemas').where({ id: showtime.cinema_id }).update({ address });
+
+    const ticket = await loadBookingTicketDetails(trx, bookingId);
+
+    expect(ticket.cinemaAddress).toBe(expected);
+    expect(ticketDetailsSchema.safeParse(ticket).success).toBe(true);
   });
 
   it('trả null khi không có đơn', async () => {

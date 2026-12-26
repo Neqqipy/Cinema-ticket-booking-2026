@@ -32,6 +32,8 @@ export const emailVerificationBodySchema = z.object({
 /** Số ghế và số loại combo tối đa trong một email vé (body vẫn nằm trong giới hạn 16 KB). */
 export const TICKET_EMAIL_MAX_SEATS = 20;
 export const TICKET_EMAIL_MAX_CONCESSIONS = 20;
+/** Cột `cinemas.address` là `text` không giới hạn, nên Core API phải cắt địa chỉ theo mức này trước khi gửi. */
+export const TICKET_EMAIL_MAX_ADDRESS_LENGTH = 500;
 
 const requiredText = (label, max) =>
   z
@@ -46,11 +48,11 @@ const amountVndSchema = z
   .min(0, 'Số tiền không được âm')
   .max(PAYMENT_MAX_AMOUNT_VND, 'Số tiền vượt giới hạn cho phép');
 
-/** Chi tiết vé hiển thị trong email; độ dài tối đa khớp cột tương ứng trong `cinema_core`. */
+/** Chi tiết vé hiển thị trong email; độ dài tối đa khớp cột tương ứng trong `cinema_core` (trừ địa chỉ rạp). */
 export const ticketDetailsSchema = z.object({
   movieTitle: requiredText('Tên phim', 200),
   cinemaName: requiredText('Tên rạp', 150),
-  cinemaAddress: requiredText('Địa chỉ rạp', 500).optional(),
+  cinemaAddress: requiredText('Địa chỉ rạp', TICKET_EMAIL_MAX_ADDRESS_LENGTH).optional(),
   auditoriumName: requiredText('Tên phòng chiếu', 100),
   /** ISO-8601 có múi giờ; email hiển thị theo `Asia/Ho_Chi_Minh` */
   startsAt: z.iso.datetime({ offset: true, error: 'Giờ chiếu phải là ISO-8601 có múi giờ' }),

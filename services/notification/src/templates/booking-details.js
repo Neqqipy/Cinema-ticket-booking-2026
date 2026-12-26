@@ -17,7 +17,7 @@ export function ticketRows(ticket) {
     ['Giờ chiếu', formatShowtime(ticket.startsAt)],
     ['Ghế', ticket.seats.join(', ')],
   ];
-  if (ticket.concessions.length > 0) {
+  if (ticket.concessions?.length > 0) {
     rows.push(['Combo', ticket.concessions.map(({ name, quantity }) => `${quantity} x ${name}`).join(', ')]);
   }
   return rows;

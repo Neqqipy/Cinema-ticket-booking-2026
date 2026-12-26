@@ -1,3 +1,10 @@
+import { TICKET_EMAIL_MAX_ADDRESS_LENGTH } from '@cinema/shared-schemas/notification';
+
+/** Địa chỉ rỗng thì bỏ qua, quá dài thì cắt, để email vé không bị Notification Service từ chối (422). */
+function toEmailAddress(address) {
+  return address?.trim().slice(0, TICKET_EMAIL_MAX_ADDRESS_LENGTH).trim() || undefined;
+}
+
 /**
  * Nạp chi tiết vé cho email vé điện tử và email hủy vé, đúng dạng `ticketDetailsSchema`
  * (`@cinema/shared-schemas/notification`). Đọc cả ghế `is_active = false` vì ghế của đơn đã hủy đã được nhả.
@@ -22,24 +29,27 @@ export async function loadBookingTicketDetails(db, bookingId) {
     );
   if (!booking) return null;
 
-  const seats = await db('booking_seats as bs')
-    .join('seats as st', 'st.id', 'bs.seat_id')
-    .where('bs.booking_id', bookingId)
-    // Hàng AA đứng sau Z: so độ dài trước rồi mới so chữ.
-    .orderByRaw('length(st.row_label), st.row_label, st.seat_number')
-    .select('st.row_label', 'st.seat_number');
-  const concessions = await db('booking_concessions as bc')
-    .join('concessions as c', 'c.id', 'bc.concession_id')
-    .where('bc.booking_id', bookingId)
-    .orderBy('c.name')
-    .select('c.name', 'bc.quantity');
+  const [seats, concessions] = await Promise.all([
+    db('booking_seats as bs')
+      .join('seats as st', 'st.id', 'bs.seat_id')
+      .where('bs.booking_id', bookingId)
+      // Hàng AA đứng sau Z: so độ dài trước rồi mới so chữ.
+      .orderByRaw('length(st.row_label), st.row_label, st.seat_number')
+      .select('st.row_label', 'st.seat_number'),
+    db('booking_concessions as bc')
+      .join('concessions as c', 'c.id', 'bc.concession_id')
+      .where('bc.booking_id', bookingId)
+      .orderBy('c.name')
+      .select('c.name', 'bc.quantity'),
+  ]);
 
   return {
     movieTitle: booking.movie_title,
     cinemaName: booking.cinema_name,
-    cinemaAddress: booking.cinema_address,
+    cinemaAddress: toEmailAddress(booking.cinema_address),
     auditoriumName: booking.auditorium_name,
-    startsAt: booking.starts_at.toISOString(),
+    // Nhận cả `Date` lẫn chuỗi timestamptz, luôn trả về ISO-8601 như schema yêu cầu.
+    startsAt: new Date(booking.starts_at).toISOString(),
     seats: seats.map((seat) => `${seat.row_label}${seat.seat_number}`),
     concessions: concessions.map(({ name, quantity }) => ({ name, quantity })),
   };

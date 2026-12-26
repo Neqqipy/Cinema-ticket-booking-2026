@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createApp } from '../src/app.js';
+import { ticketRows } from '../src/templates/booking-details.js';
 import { formatShowtime } from '../src/templates/format.js';
 import { bookingBody, confirmationBody, decodeQr, internalClient, qrPayload, serviceAuth, ticket } from './helpers.js';
 
@@ -20,6 +21,14 @@ describe('formatShowtime', () => {
   it('hiển thị theo giờ Việt Nam, kể cả khi sang ngày mới so với UTC', () => {
     expect(formatShowtime('2026-12-26T12:30:00.000Z')).toBe('19:30, Thứ Bảy, 26/12/2026');
     expect(formatShowtime('2026-12-31T17:05:00Z')).toBe('00:05, Thứ Sáu, 01/01/2027');
+  });
+});
+
+describe('ticketRows', () => {
+  it('không lỗi và bỏ dòng Combo khi ticket thiếu concessions', () => {
+    const { concessions: _concessions, ...withoutConcessions } = ticket;
+    const labels = ticketRows(withoutConcessions).map(([label]) => label);
+    expect(labels).toEqual(['Phim', 'Rạp', 'Phòng chiếu', 'Giờ chiếu', 'Ghế']);
   });
 });
 
