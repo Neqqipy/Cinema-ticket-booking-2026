@@ -1,3 +1,4 @@
+import { createLogger } from '@cinema/observability';
 import { CancelBookingResponseSchema } from '@cinema/shared-schemas/bookings';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -184,8 +185,12 @@ describe.skipIf(!DB_URL)('POST /api/v1/bookings/cancel (PostgreSQL 17 - #43)', (
       refund: vi.fn().mockRejectedValue(new Error('ECONNREFUSED')),
     };
     const notificationClient = { sendBookingCancelled: vi.fn().mockResolvedValue(undefined) };
-    const logger = { info: vi.fn(), warn: vi.fn(), error: vi.fn(), child: vi.fn() };
-    logger.child.mockReturnValue(logger);
+    const logEntries = [];
+    const logger = createLogger({
+      service: 'api',
+      level: 'info',
+      destination: { write: (line) => logEntries.push(JSON.parse(line)) },
+    });
     const bookingsService = createBookingsService({ db, paymentClient, notificationClient, logger });
     const app = createApp({ bookingsService, accessTokens, logger });
 
@@ -200,9 +205,12 @@ describe.skipIf(!DB_URL)('POST /api/v1/bookings/cancel (PostgreSQL 17 - #43)', (
       refundStatus: 'pending_reconciliation',
       releasedSeatCount: 2,
     });
-    expect(logger.error).toHaveBeenCalledWith(
-      expect.objectContaining({ reconciliationRequired: true, bookingCode: 'CVN-CAN43REC' }),
-      expect.any(String),
+    expect(logEntries).toContainEqual(
+      expect.objectContaining({
+        level: 'error',
+        reconciliationRequired: true,
+        bookingCode: 'CVN-CAN43REC',
+      }),
     );
     expect(notificationClient.sendBookingCancelled).toHaveBeenCalledWith(
       expect.objectContaining({ bookingCode: 'CVN-CAN43REC', refunded: false }),
