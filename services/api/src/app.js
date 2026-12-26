@@ -86,6 +86,8 @@ export function createApp({
   bookingRateLimitWindowMs,
   bookingLookupRateLimitMax,
   bookingLookupRateLimitWindowMs,
+  bookingCancelRateLimitMax,
+  bookingCancelRateLimitWindowMs,
   checkInService,
   staffCheckInGuard,
   checkInRateLimitMax,
@@ -198,6 +200,8 @@ export function createApp({
         rateLimitWindowMs: bookingRateLimitWindowMs,
         lookupRateLimitMax: bookingLookupRateLimitMax,
         lookupRateLimitWindowMs: bookingLookupRateLimitWindowMs,
+        cancelRateLimitMax: bookingCancelRateLimitMax,
+        cancelRateLimitWindowMs: bookingCancelRateLimitWindowMs,
       }),
     );
   }

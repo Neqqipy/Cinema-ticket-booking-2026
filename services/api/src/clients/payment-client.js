@@ -23,12 +23,13 @@ export class PaymentServiceError extends Error {
  * @param {number} [options.timeoutMs]
  */
 export function createPaymentClient({ baseUrl, credentials, fetch = fetchWithRequestId, timeoutMs = 5000 }) {
-  async function call(method, path, scope, body) {
+  async function call(method, path, scope, body, extraHeaders) {
     const res = await fetch(new URL(`${PAYMENTS_PATH}${path}`, baseUrl), {
       method,
       headers: {
         ...(await credentials.headers({ audience: S2S_AUDIENCES.PAYMENT, scope })),
         ...(body && { 'content-type': 'application/json' }),
+        ...extraHeaders,
       },
       body: body && JSON.stringify(body),
       signal: AbortSignal.timeout(timeoutMs),
@@ -46,7 +47,21 @@ export function createPaymentClient({ baseUrl, credentials, fetch = fetchWithReq
     createSession: ({ bookingCode, amountVnd }) =>
       call('POST', '/sessions', S2S_SCOPES.PAYMENT_WRITE, { bookingCode, amountVnd }),
     getPayment: (id) => call('GET', `/${encodeURIComponent(id)}`, S2S_SCOPES.PAYMENT_READ),
-    refund: (id, { reason } = {}) =>
-      call('POST', `/${encodeURIComponent(id)}/refund`, S2S_SCOPES.PAYMENT_REFUND, { reason }),
+    /** Tra danh sách giao dịch theo `bookingCode` / `status` (dùng khi tìm giao dịch cần hoàn tiền). */
+    listPayments: ({ bookingCode, status } = {}) => {
+      const params = new URLSearchParams();
+      if (bookingCode) params.set('bookingCode', bookingCode);
+      if (status) params.set('status', status);
+      const query = params.toString();
+      return call('GET', query ? `?${query}` : '', S2S_SCOPES.PAYMENT_READ);
+    },
+    refund: (id, { reason, idempotencyKey } = {}) =>
+      call(
+        'POST',
+        `/${encodeURIComponent(id)}/refund`,
+        S2S_SCOPES.PAYMENT_REFUND,
+        { reason },
+        idempotencyKey ? { 'idempotency-key': idempotencyKey } : undefined,
+      ),
   };
 }
