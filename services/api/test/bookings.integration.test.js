@@ -200,6 +200,7 @@ describe.skipIf(!DB_URL)('Bookings Checkout & Late Payment (PostgreSQL 17)', () 
       transactionId: booking.payment.id,
       bookingCode: booking.bookingCode,
       amountVnd: expected.totalAmountVnd,
+      providerRef: 'MOCK-CHECKOUT-01',
       occurredAt: new Date().toISOString(),
     });
     const sig = signWebhookPayload({
@@ -299,6 +300,7 @@ describe.skipIf(!DB_URL)('Bookings Checkout & Late Payment (PostgreSQL 17)', () 
       transactionId: lateTxId,
       bookingCode: expiredBooking.booking_code,
       amountVnd: Number(expiredBooking.total_amount_vnd),
+      providerRef: 'MOCK-LATE-01',
       occurredAt: new Date().toISOString(),
     });
     const sig = signWebhookPayload({
