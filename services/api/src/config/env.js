@@ -42,7 +42,7 @@ export const envSchema = z
       .default(5000),
     /** Origin của SPA được phép gọi API (Task #39 sẽ siết whitelist) */
     CORS_ORIGIN: envFields.string(),
-    /** Địa chỉ nội bộ của Notification Service (gửi email xác thực) */
+    /** Địa chỉ nội bộ của Notification Service (gửi email xác thực và vé điện tử) */
     NOTIFICATION_SERVICE_URL: envFields.url(),
     /** Thời gian chờ tối đa khi gọi Notification Service (ms, 500-60000); mặc định 5000 */
     NOTIFICATION_TIMEOUT_MS: z.coerce
@@ -50,6 +50,15 @@ export const envSchema = z
       .int('Phải là số nguyên')
       .min(500, 'NOTIFICATION_TIMEOUT_MS phải từ 500 đến 60000')
       .max(60000, 'NOTIFICATION_TIMEOUT_MS phải từ 500 đến 60000')
+      .default(5000),
+    /** Địa chỉ nội bộ của Payment Service (tạo phiên thanh toán và hoàn tiền) */
+    PAYMENT_SERVICE_URL: envFields.url(),
+    /** Thời gian chờ tối đa khi Core API gọi Payment Service (ms, 500-60000); mặc định 5000 */
+    PAYMENT_TIMEOUT_MS: z.coerce
+      .number({ error: 'Phải là số nguyên' })
+      .int('Phải là số nguyên')
+      .min(500, 'PAYMENT_TIMEOUT_MS phải từ 500 đến 60000')
+      .max(60000, 'PAYMENT_TIMEOUT_MS phải từ 500 đến 60000')
       .default(5000),
     /** API key chung cho lời gọi nội bộ sang payment, notification (tối thiểu 32 byte) */
     INTERNAL_API_KEY: s2sEnvFields.apiKey(),

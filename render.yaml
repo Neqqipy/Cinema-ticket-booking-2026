@@ -61,6 +61,11 @@ services:
       # Cold start của notification trên gói Free có thể tới 30-60 giây
       - key: NOTIFICATION_TIMEOUT_MS
         value: '30000'
+      - key: PAYMENT_SERVICE_URL
+        value: https://cinemavn-2026-payment.onrender.com
+      # Cold start của payment trên gói Free có thể tới 30-60 giây
+      - key: PAYMENT_TIMEOUT_MS
+        value: '30000'
       # Khóa riêng Ed25519 (PKCS8 DER, base64) ký Service Token; sinh cặp riêng cho production, không dùng cặp mẫu
       # trong .env.example. Khóa công khai tương ứng nhập cho payment và notification.
       - key: SERVICE_TOKEN_ED25519_PRIVATE_KEY_BASE64
