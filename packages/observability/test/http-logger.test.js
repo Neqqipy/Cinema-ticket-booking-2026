@@ -56,6 +56,15 @@ describe('requestLogger', () => {
     expect(capture.raw.join('')).not.toMatch(/jwt\.secret|token=abc/);
   });
 
+  it('che mã phiên giữ ghế trong header X-Hold-Token, query và đường dẫn /holds/:holdToken', async () => {
+    const { app, capture } = buildApp();
+    await request(app).get('/holds/hold-secret-1?holdToken=hold-secret-2').set('X-Hold-Token', 'hold-secret-3');
+
+    await waitForLines(capture, 1);
+    expect(capture.lines()[0].req.headers['x-hold-token']).toBe(REDACTED);
+    expect(capture.raw.join('')).not.toContain('hold-secret');
+  });
+
   it('dùng lại x-request-id hợp lệ do client gửi lên', async () => {
     const { app, capture } = buildApp();
     const res = await request(app).get('/context').set('x-request-id', 'trace-from-web-01');
