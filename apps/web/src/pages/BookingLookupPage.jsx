@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
-import { AlertCircle, Loader2, Mail, Search, ShieldCheck, Ticket } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Loader2, Mail, Search, ShieldCheck, Ticket } from 'lucide-react';
 import { useSearchParams } from 'react-router';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -10,6 +10,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { lookupBookingByCode } from '@/features/booking-lookup/booking-lookup-api';
 import { normalizeBookingCodeInput, validateLookupFormInput } from '@/features/booking-lookup/booking-lookup-utils';
 import { BookingTicketCard } from '@/features/booking-lookup/BookingTicketCard';
+import { formatCurrency } from '@/lib/intl';
 
 /**
  * Trang Tra cứu vé bằng mã đặt chỗ kèm email xác minh cho khách vãng lai (Issue #40).
@@ -22,14 +23,22 @@ export function BookingLookupPage() {
 
   const [inputCode, setInputCode] = useState(initialUrlCode);
   const [inputEmail, setInputEmail] = useState('');
+  const [verifiedEmail, setVerifiedEmail] = useState('');
+  const [bookingOverride, setBookingOverride] = useState(null);
+  const [cancelSuccess, setCancelSuccess] = useState(null);
   const [formError, setFormError] = useState({ field: '', message: '' });
 
   const lookupMutation = useMutation({
     mutationFn: ({ bookingCode, email }) => lookupBookingByCode({ bookingCode, email }),
+    onSuccess: (_data, variables) => {
+      setVerifiedEmail(variables.email);
+      setBookingOverride(null);
+      setCancelSuccess(null);
+    },
   });
 
   const isLoading = lookupMutation.isPending;
-  const booking = lookupMutation.isSuccess ? lookupMutation.data : null;
+  const booking = bookingOverride ?? (lookupMutation.isSuccess ? lookupMutation.data : null);
   const apiError = lookupMutation.isError
     ? lookupMutation.error?.message || 'Không thể tra cứu thông tin vé lúc này. Vui lòng thử lại.'
     : '';
@@ -43,6 +52,8 @@ export function BookingLookupPage() {
     }
 
     setFormError({ field: '', message: '' });
+    setBookingOverride(null);
+    setCancelSuccess(null);
     setInputCode(check.bookingCode);
     setInputEmail(check.email);
     lookupMutation.mutate({ bookingCode: check.bookingCode, email: check.email });
@@ -51,8 +62,18 @@ export function BookingLookupPage() {
   function handleReset() {
     setInputCode('');
     setInputEmail('');
+    setVerifiedEmail('');
+    setBookingOverride(null);
+    setCancelSuccess(null);
     setFormError({ field: '', message: '' });
     lookupMutation.reset();
+  }
+
+  function handleCancelled(result) {
+    if (booking) {
+      setBookingOverride({ ...booking, status: 'cancelled', qrPayload: null });
+    }
+    setCancelSuccess(result);
   }
 
   return (
@@ -207,7 +228,32 @@ export function BookingLookupPage() {
           </Card>
         ) : null}
 
-        {!isLoading && !apiError && booking ? <BookingTicketCard booking={booking} /> : null}
+        {!isLoading && !apiError && cancelSuccess ? (
+          <Card role="status" className="mb-5 border-emerald-600/40 bg-emerald-600/10">
+            <CardContent className="flex items-start gap-3 p-4 text-sm">
+              <CheckCircle2
+                className="mt-0.5 h-5 w-5 shrink-0 text-emerald-700 dark:text-emerald-400"
+                aria-hidden="true"
+              />
+              <div className="space-y-0.5">
+                <p className="font-semibold text-foreground">
+                  Đã hủy vé <span className="font-mono">{cancelSuccess.bookingCode}</span> thành công
+                </p>
+                <p className="text-muted-foreground">
+                  {cancelSuccess.refunded
+                    ? `Khoản tiền ${formatCurrency(cancelSuccess.refundAmountVnd)} đã được hoàn lại và email xác nhận hủy đã được gửi.`
+                    : cancelSuccess.refundStatus === 'pending_reconciliation'
+                      ? `Ghế đã được giải phóng. Yêu cầu hoàn ${formatCurrency(cancelSuccess.refundAmountVnd)} đang được hệ thống đối soát xử lý.`
+                      : 'Ghế đã được giải phóng và email xác nhận hủy đã được gửi.'}
+                </p>
+              </div>
+            </CardContent>
+          </Card>
+        ) : null}
+
+        {!isLoading && !apiError && booking ? (
+          <BookingTicketCard booking={booking} verifiedEmail={verifiedEmail} onCancelled={handleCancelled} />
+        ) : null}
 
         {!isLoading && !apiError && !booking ? (
           <Card className="border-dashed border-border bg-card/70">
