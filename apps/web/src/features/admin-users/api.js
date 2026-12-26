@@ -9,7 +9,8 @@ export function isValidUuid(value) {
 
 export const adminUserKeys = {
   all: ['admin-users'],
-  list: (params) => [...adminUserKeys.all, 'list', params],
+  lists: () => [...adminUserKeys.all, 'list'],
+  list: (params) => [...adminUserKeys.lists(), params],
   cinemas: () => [...adminUserKeys.all, 'cinemas-options'],
 };
 
@@ -78,7 +79,7 @@ export function useUpdateAdminUserMutation() {
   return useMutation({
     mutationFn: ({ id, payload }) => updateAdminUser(id, payload),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: adminUserKeys.all });
+      queryClient.invalidateQueries({ queryKey: adminUserKeys.lists() });
     },
   });
 }

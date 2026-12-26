@@ -13,7 +13,7 @@ import { UserRoleDialog } from '@/features/admin-users/UserRoleDialog';
 import { AuthStoreContext } from '@/features/auth/auth-context';
 import { authStore as defaultAuthStore } from '@/features/auth/auth-store';
 import { ROLE_LABELS, ROLES } from '@/features/auth/roles';
-import { formatDate } from '@/lib/intl';
+import { formatDate, formatNumber } from '@/lib/intl';
 import { cn } from '@/lib/utils';
 
 const USER_SORTABLE_COLUMNS = ['fullName', 'email', 'role', 'createdAt'];
@@ -252,7 +252,9 @@ export function AdminUsersPage() {
         headerClassName: 'whitespace-nowrap',
         cellClassName: 'whitespace-nowrap',
         render: (row) => (
-          <span className="text-sm text-muted-foreground whitespace-nowrap">{formatDate(row.createdAt) || '-'}</span>
+          <span className="text-sm text-muted-foreground tabular-nums whitespace-nowrap">
+            {formatDate(row.createdAt) || '-'}
+          </span>
         ),
       },
       {
@@ -296,9 +298,9 @@ export function AdminUsersPage() {
         </div>
 
         {paginationMeta ? (
-          <Badge variant="secondary" className="w-fit shrink-0 px-3 py-1 text-xs whitespace-nowrap">
+          <Badge variant="secondary" className="w-fit shrink-0 px-3 py-1 text-xs tabular-nums whitespace-nowrap">
             <Users className="size-3.5 shrink-0 text-primary" aria-hidden="true" />
-            <span>Tổng {paginationMeta.total} tài khoản</span>
+            <span>Tổng {formatNumber(paginationMeta.total)} tài khoản</span>
           </Badge>
         ) : null}
       </header>

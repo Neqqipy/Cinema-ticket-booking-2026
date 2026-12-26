@@ -1,6 +1,6 @@
 import { useEffect, useMemo } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { AlertTriangle, Building2, CheckCircle2, Info, ShieldAlert } from 'lucide-react';
+import { AlertTriangle, Building2, CheckCircle2, Clock, Info, ShieldAlert } from 'lucide-react';
 import { useForm, useWatch } from 'react-hook-form';
 import { USER_ROLES } from '@cinema/shared-schemas/auth';
 import { z } from '@cinema/shared-schemas/openapi';
@@ -132,7 +132,11 @@ export function UserRoleDialog({
                 variant={targetUser.emailVerified ? 'success' : 'secondary'}
                 className="shrink-0 whitespace-nowrap"
               >
-                <CheckCircle2 className="size-3 shrink-0" aria-hidden="true" />
+                {targetUser.emailVerified ? (
+                  <CheckCircle2 className="size-3 shrink-0" aria-hidden="true" />
+                ) : (
+                  <Clock className="size-3 shrink-0" aria-hidden="true" />
+                )}
                 {targetUser.emailVerified ? 'Đã xác thực email' : 'Chưa xác thực'}
               </Badge>
             </div>

@@ -287,6 +287,7 @@ describe('AdminUsersPage (/admin/users)', () => {
     renderPage();
 
     expect(await screen.findByText('Nguyễn Minh Khách')).toBeInTheDocument();
+    const cinemasCallsBefore = fetchMock.mock.calls.filter(([reqUrl]) => String(reqUrl).includes('/cinemas')).length;
 
     // 1. Nâng quyền Khách hàng -> Quản lý rạp & gán cụm rạp CinemaVN Hoàn Kiếm
     await user.click(screen.getByRole('button', { name: 'Phân quyền người dùng Nguyễn Minh Khách' }));
@@ -308,6 +309,10 @@ describe('AdminUsersPage (/admin/users)', () => {
 
     const table = screen.getByRole('table');
     expect(await within(table).findByText('CinemaVN Hoàn Kiếm')).toBeInTheDocument();
+
+    // Xác nhận chỉ invalidate danh sách /admin/users, không gọi thừa lại GET /cinemas
+    const cinemasCallsAfter = fetchMock.mock.calls.filter(([reqUrl]) => String(reqUrl).includes('/cinemas')).length;
+    expect(cinemasCallsAfter).toBe(cinemasCallsBefore);
 
     // 2. Bỏ gán cụm rạp (cinemaId -> null) và chuyển về Khách hàng
     await user.click(screen.getByRole('button', { name: 'Phân quyền người dùng Nguyễn Minh Khách' }));
@@ -347,6 +352,20 @@ describe('AdminUsersPage (/admin/users)', () => {
     expect(alertBox).toHaveTextContent('Quản trị viên không thể tự hạ quyền của chính mình');
     // Hộp thoại vẫn mở để Admin điều chỉnh lại
     expect(screen.getByRole('dialog')).toBeInTheDocument();
+  });
+
+  it('hiển thị đúng icon Clock cho tài khoản chưa xác thực email trong hộp thoại phân quyền', async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    expect(await screen.findByText('Trần Thu Nhân Viên')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Phân quyền người dùng Trần Thu Nhân Viên' }));
+    const dialog = await screen.findByRole('dialog');
+
+    const unverifiedBadge = within(dialog).getByText('Chưa xác thực').closest('[data-slot="badge"]');
+    expect(unverifiedBadge).not.toBeNull();
+    expect(unverifiedBadge.querySelector('svg.lucide-clock')).not.toBeNull();
+    expect(unverifiedBadge.querySelector('svg.lucide-circle-check')).toBeNull();
   });
 
   it('phân biệt rõ trạng thái lỗi API với danh sách rỗng và cho phép bấm Thử lại', async () => {
