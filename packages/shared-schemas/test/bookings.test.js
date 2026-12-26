@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CreateBookingBodySchema } from '../src/bookings.js';
+import { BookingLookupBodySchema, BookingLookupResponseSchema, CreateBookingBodySchema } from '../src/bookings.js';
 
 const SHOWTIME_ID = '55555555-5555-4555-8555-555555555501';
 const CONCESSION_ID = '77777777-7777-4777-8777-777777777701';
@@ -71,5 +71,88 @@ describe('CreateBookingBodySchema (#32)', () => {
       concessions: [{ concessionId: CONCESSION_ID, quantity: 0 }],
     });
     expect(badQty.success).toBe(false);
+  });
+});
+
+describe('BookingLookupBodySchema & BookingLookupResponseSchema (#40)', () => {
+  it('chuẩn hóa bookingCode in hoa và email chữ thường', () => {
+    const parsed = BookingLookupBodySchema.parse({
+      bookingCode: '  cvn-abcd2345  ',
+      email: '  Khach@Example.COM  ',
+    });
+    expect(parsed).toEqual({
+      bookingCode: 'CVN-ABCD2345',
+      email: 'khach@example.com',
+    });
+  });
+
+  it('từ chối khi thiếu bookingCode hoặc email không đúng định dạng', () => {
+    expect(BookingLookupBodySchema.safeParse({ bookingCode: '   ', email: 'khach@example.com' }).success).toBe(false);
+    expect(BookingLookupBodySchema.safeParse({ bookingCode: 'CVN-ABCD2345', email: 'khong-phai-email' }).success).toBe(
+      false,
+    );
+  });
+
+  it('cho phép mã đặt chỗ sai định dạng đi qua schema để service trả 404 thống nhất', () => {
+    const parsed = BookingLookupBodySchema.parse({ bookingCode: '!!', email: 'khach@example.com' });
+    expect(parsed.bookingCode).toBe('!!');
+  });
+
+  it('chấp nhận payload phản hồi tra cứu vé đã che PII', () => {
+    const response = {
+      data: {
+        bookingCode: 'CVN-ABCD2345',
+        status: 'confirmed',
+        customer: {
+          name: 'Nguyễn Văn An',
+          emailMasked: 'ng***n@e***.com',
+          phoneMasked: '090****567',
+        },
+        showtime: {
+          id: SHOWTIME_ID,
+          startsAt: '2026-12-26T12:30:00.000Z',
+          endsAt: '2026-12-26T14:40:00.000Z',
+          format: '2D',
+          status: 'on_sale',
+          movie: {
+            id: '11111111-1111-4111-8111-111111111101',
+            slug: 'mai-2026',
+            title: 'Mai',
+            posterUrl: null,
+            ageRating: 'T18',
+            durationMinutes: 131,
+          },
+          cinema: {
+            id: '22222222-2222-4222-8222-222222222201',
+            name: 'CineVN Nguyễn Văn Cừ',
+            address: '227 Nguyễn Văn Cừ, Quận 5',
+            city: 'TP. Hồ Chí Minh',
+          },
+          auditorium: {
+            id: '33333333-3333-4333-8333-333333333301',
+            name: 'Phòng 1',
+          },
+        },
+        tickets: [
+          {
+            seatId: '44444444-4444-4444-8444-444444444401',
+            rowLabel: 'A',
+            seatNumber: 1,
+            seatCode: 'A1',
+            seatType: 'standard',
+            coupleGroup: null,
+            priceVnd: 95000,
+          },
+        ],
+        concessions: [],
+        ticketsTotalVnd: 95000,
+        concessionsTotalVnd: 0,
+        totalAmountVnd: 95000,
+        qrPayload: `CVN-ABCD2345.${'a'.repeat(64)}`,
+        checkedInAt: null,
+        createdAt: '2026-12-25T15:00:00.000Z',
+      },
+    };
+    expect(BookingLookupResponseSchema.parse(response)).toEqual(response);
   });
 });

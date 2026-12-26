@@ -3,6 +3,11 @@ import {
   BookingConcessionLineSchema,
   BookingCustomerInputSchema,
   BookingDtoSchema,
+  BookingLookupBodySchema,
+  BookingLookupCustomerSchema,
+  BookingLookupDtoSchema,
+  BookingLookupResponseSchema,
+  BookingLookupShowtimeSchema,
   BookingPaymentInfoSchema,
   BookingTicketItemSchema,
   CreateBookingBodySchema,
@@ -35,6 +40,11 @@ export function registerBookingsOpenApi(registry) {
   registry.register('BookingPaymentInfo', BookingPaymentInfoSchema);
   registry.register('Booking', BookingDtoSchema);
   registry.register('CreateBookingResponse', CreateBookingResponseSchema);
+  registry.register('BookingLookupBody', BookingLookupBodySchema);
+  registry.register('BookingLookupCustomer', BookingLookupCustomerSchema);
+  registry.register('BookingLookupShowtime', BookingLookupShowtimeSchema);
+  registry.register('BookingLookup', BookingLookupDtoSchema);
+  registry.register('BookingLookupResponse', BookingLookupResponseSchema);
 
   registry.registerPath({
     method: 'post',
@@ -74,6 +84,41 @@ export function registerBookingsOpenApi(registry) {
       429: jsonError('Vượt quá giới hạn tần suất tạo đơn đặt vé'),
       502: jsonError('Không thể kết nối Payment Service (ghế đã được tự động giải phóng)'),
       503: jsonError('Không thể sinh mã đặt chỗ tạm thời, vui lòng thử lại'),
+      500: jsonError('Lỗi nội bộ hệ thống'),
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/api/v1/bookings/lookup',
+    operationId: 'lookupBookingByCode',
+    tags: ['Bookings'],
+    security: [{}, { bearerAuth: [] }],
+    summary: 'Tra cứu vé điện tử bằng mã đặt chỗ và email đặt vé cho khách vãng lai',
+    description:
+      'Tra cứu trạng thái đơn đặt vé, suất chiếu, ghế và combo bắp nước bằng JSON body (`bookingCode`, `email`) để tránh lộ email trên URL và access log. Bắt buộc khớp email không phân biệt chữ hoa/thường; mã sai định dạng, không tồn tại hoặc sai email đều trả 404 thống nhất để chống IDOR. Che bớt email/SĐT (PII masking), gắn header `Cache-Control: no-store` và chỉ trả `qrPayload` đã ký HMAC khi đơn ở trạng thái `confirmed`.',
+    request: {
+      body: {
+        required: true,
+        content: {
+          'application/json': {
+            schema: BookingLookupBodySchema,
+          },
+        },
+      },
+    },
+    responses: {
+      200: {
+        description: 'Tìm thấy thông tin vé khớp mã đặt chỗ và email (đã che PII, kèm header Cache-Control: no-store)',
+        content: {
+          'application/json': {
+            schema: BookingLookupResponseSchema,
+          },
+        },
+      },
+      404: jsonError('Không tìm thấy đơn đặt vé phù hợp (mã sai định dạng, không tồn tại hoặc không khớp email)'),
+      422: jsonError('Thiếu mã đặt chỗ hoặc email không đúng định dạng'),
+      429: jsonError('Vượt quá giới hạn tần suất tra cứu vé'),
       500: jsonError('Lỗi nội bộ hệ thống'),
     },
   });

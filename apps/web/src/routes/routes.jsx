@@ -71,13 +71,7 @@ export function createAppRoutes(authStore) {
             },
             {
               path: 'booking-lookup',
-              lazy: lazyPlaceholder({
-                areaLabel: 'Công khai · Khách',
-                title: 'Tra cứu và hủy vé theo mã đặt chỗ',
-                description:
-                  'Cho phép khách vãng lai (Guest Checkout) kiểm tra thông tin vé điện tử QR hoặc yêu cầu hủy vé.',
-                allowedSummary: 'Mọi người dùng có mã đặt chỗ hợp lệ.',
-              }),
+              lazy: lazyComponent(() => import('@/pages/BookingLookupPage'), 'BookingLookupPage'),
             },
             {
               path: 'login',

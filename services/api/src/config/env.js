@@ -108,6 +108,20 @@ export const envSchema = z
       .min(1000, 'SEAT_HOLD_RATE_LIMIT_WINDOW_MS phải từ 1000 đến 3600000')
       .max(3600000, 'SEAT_HOLD_RATE_LIMIT_WINDOW_MS phải từ 1000 đến 3600000')
       .default(60000),
+    /** Giới hạn số lần gọi POST /bookings/lookup trong mỗi cửa sổ rate limit (1-1000); mặc định 20 */
+    BOOKING_LOOKUP_RATE_LIMIT_MAX: z.coerce
+      .number({ error: 'Phải là số nguyên' })
+      .int('Phải là số nguyên')
+      .min(1, 'BOOKING_LOOKUP_RATE_LIMIT_MAX phải từ 1 đến 1000')
+      .max(1000, 'BOOKING_LOOKUP_RATE_LIMIT_MAX phải từ 1 đến 1000')
+      .default(20),
+    /** Độ dài cửa sổ rate limit tra cứu vé (ms, 1000-3600000); mặc định 60000 (1 phút) */
+    BOOKING_LOOKUP_RATE_LIMIT_WINDOW_MS: z.coerce
+      .number({ error: 'Phải là số nguyên' })
+      .int('Phải là số nguyên')
+      .min(1000, 'BOOKING_LOOKUP_RATE_LIMIT_WINDOW_MS phải từ 1000 đến 3600000')
+      .max(3600000, 'BOOKING_LOOKUP_RATE_LIMIT_WINDOW_MS phải từ 1000 đến 3600000')
+      .default(60000),
     /** Giới hạn số lần gọi POST /staff/check-in trong mỗi cửa sổ rate limit (1-1000); mặc định 60 */
     CHECK_IN_RATE_LIMIT_MAX: z.coerce
       .number({ error: 'Phải là số nguyên' })
