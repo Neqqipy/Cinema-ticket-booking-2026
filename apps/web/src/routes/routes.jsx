@@ -17,17 +17,6 @@ function lazyComponent(importer, exportName) {
   };
 }
 
-function lazyPlaceholder(props) {
-  return async () => {
-    const { AreaPlaceholderPage } = await import('@/pages/AreaPlaceholderPage');
-    return {
-      Component: function PlaceholderRoute() {
-        return <AreaPlaceholderPage {...props} />;
-      },
-    };
-  };
-}
-
 function createProtectedArea({ path, allowedRoles, authStore, defaultChildPath, notFoundRoute, children }) {
   const areaChildren = [{ index: true, loader: redirectTo(defaultChildPath), element: null }, ...children];
   if (notFoundRoute) {
