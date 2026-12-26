@@ -24,12 +24,19 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Lấy URL từ Vercel Bot và bình luận trên PR
+      - name: Lấy URL từ Vercel API (hoặc fallback vercel[bot]) và bình luận trên PR
         uses: actions/github-script@v9
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_TEAM_ID: ${{ secrets.VERCEL_TEAM_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
         with:
           script: |
             const MARKER = '<!-- vercel-frontend-preview -->';
             const PROJECT_NAME = 'cinema-ticket-booking-frontend';
+            const vercelToken = process.env.VERCEL_TOKEN?.trim() || '';
+            const vercelTeamId = process.env.VERCEL_TEAM_ID?.trim() || '';
+            const vercelProjectId = process.env.VERCEL_PROJECT_ID?.trim() || '';
             const { owner, repo } = context.repo;
             const sha =
               context.eventName === 'pull_request'
@@ -57,7 +64,43 @@ jobs:
               return;
             }
 
-            const parsePreviewUrl = (body) => {
+            const normalizeUrl = (url) => (url.startsWith('http') ? url : `https://${url}`);
+
+            const fetchPreviewUrlFromVercelApi = async () => {
+              if (!vercelToken) {
+                return null;
+              }
+              const params = new URLSearchParams({ sha, limit: '10' });
+              if (vercelProjectId) {
+                params.set('projectId', vercelProjectId);
+              } else {
+                params.set('app', PROJECT_NAME);
+              }
+              if (vercelTeamId) {
+                params.set('teamId', vercelTeamId);
+              }
+
+              const res = await fetch(`https://api.vercel.com/v6/deployments?${params.toString()}`, {
+                headers: {
+                  Authorization: `Bearer ${vercelToken}`,
+                },
+              });
+              if (!res.ok) {
+                const detail = await res.text().catch(() => '');
+                core.warning(
+                  `Vercel API trả về HTTP ${res.status} khi tra cứu deployment cho commit ${sha.slice(0, 7)}: ${detail.slice(0, 200)}`,
+                );
+                return null;
+              }
+
+              const data = await res.json();
+              const deployments = Array.isArray(data.deployments) ? data.deployments : [];
+              const previewDeployments = deployments.filter((d) => d.target !== 'production');
+              const ready = previewDeployments.find((d) => (d.state || d.readyState) === 'READY');
+              return ready?.url ? normalizeUrl(ready.url) : null;
+            };
+
+            const parsePreviewUrlFromComment = (body) => {
               const vcMatch = body.match(/\[vc\]:\s*#[^:]+:([A-Za-z0-9+/=]+)/);
               if (vcMatch) {
                 try {
@@ -65,9 +108,7 @@ jobs:
                   const project =
                     meta.projects?.find((p) => p.name === PROJECT_NAME) || meta.projects?.[0];
                   if (project?.previewUrl) {
-                    return project.previewUrl.startsWith('http')
-                      ? project.previewUrl
-                      : `https://${project.previewUrl}`;
+                    return normalizeUrl(project.previewUrl);
                   }
                 } catch {
                   // Rơi về cách tách link markdown bên dưới nếu payload thay đổi định dạng
@@ -78,6 +119,12 @@ jobs:
             };
 
             const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+            if (!vercelToken) {
+              core.warning(
+                'Chưa cấu hình secret VERCEL_TOKEN trong GitHub Secrets; sẽ tạm fallback tìm comment từ vercel[bot].',
+              );
+            }
 
             for (const pr of openPrs) {
               if (context.eventName === 'status') {
@@ -94,27 +141,40 @@ jobs:
                 }
               }
 
+              const comments = await github.paginate(github.rest.issues.listComments, {
+                owner,
+                repo,
+                issue_number: pr.number,
+                per_page: 100,
+              });
+              const existing = comments.find((c) => c.user?.type === 'Bot' && c.body?.includes(MARKER));
               let previewUrl = null;
-              let existing = null;
 
               for (let attempt = 1; attempt <= 5; attempt++) {
-                const comments = await github.paginate(github.rest.issues.listComments, {
-                  owner,
-                  repo,
-                  issue_number: pr.number,
-                  per_page: 100,
-                });
-                existing = comments.find((c) => c.user?.type === 'Bot' && c.body?.includes(MARKER));
-                const vercelComment = comments.find((c) => c.user?.login === 'vercel[bot]');
+                previewUrl = await fetchPreviewUrlFromVercelApi();
+                if (previewUrl) break;
+
+                const currentComments =
+                  attempt === 1
+                    ? comments
+                    : await github.paginate(github.rest.issues.listComments, {
+                        owner,
+                        repo,
+                        issue_number: pr.number,
+                        per_page: 100,
+                      });
+                const vercelComment = currentComments.find((c) => c.user?.login === 'vercel[bot]');
                 if (vercelComment?.body) {
-                  previewUrl = parsePreviewUrl(vercelComment.body);
+                  previewUrl = parsePreviewUrlFromComment(vercelComment.body);
                   if (previewUrl) break;
                 }
                 if (attempt < 5) await sleep(3000);
               }
 
               if (!previewUrl) {
-                core.info(`Chưa tìm thấy Preview URL từ vercel[bot] trên PR #${pr.number}.`);
+                core.warning(
+                  `Chưa tìm thấy Preview URL (Vercel API lẫn vercel[bot]) cho PR #${pr.number}, commit ${sha.slice(0, 7)}.`,
+                );
                 continue;
               }
 

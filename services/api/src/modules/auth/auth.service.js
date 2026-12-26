@@ -81,14 +81,14 @@ export function createAuthService({
    * Khóa cả họ của token (advisory lock theo transaction) để `refresh` và `logout` trên cùng họ chạy lần lượt,
    * kể cả khi chúng dùng hai token khác nhau trong họ (ví dụ đăng xuất bằng token cũ trong lúc token mới đang được làm mới).
    * Khóa họ trước rồi mới khóa dòng token, cùng một thứ tự ở mọi nơi nên không gây deadlock.
-   * Trả `family_id`, hoặc `undefined` nếu token không tồn tại.
+   * Trả `{ familyId, userId }`, hoặc `undefined` nếu token không tồn tại.
    */
   async function lockFamilyOf(trx, tokenHash) {
     // `family_id` không bao giờ đổi nên đọc không khóa là đủ.
-    const found = await trx('refresh_tokens').where({ token_hash: tokenHash }).first('family_id');
+    const found = await trx('refresh_tokens').where({ token_hash: tokenHash }).first('family_id', 'user_id');
     if (!found) return undefined;
     await trx.raw('SELECT pg_advisory_xact_lock(?, hashtext(?))', [REFRESH_FAMILY_LOCK_SPACE, found.family_id]);
-    return found.family_id;
+    return { familyId: found.family_id, userId: found.user_id };
   }
 
   /** Thu hồi mọi token còn hiệu lực trong cùng họ (một phiên đăng nhập). */
@@ -203,7 +203,12 @@ export function createAuthService({
       const current = now();
       const tokenHash = hashToken(rawToken);
       const outcome = await db.transaction(async (trx) => {
-        if (!(await lockFamilyOf(trx, tokenHash))) return { error: 'invalid' };
+        const family = await lockFamilyOf(trx, tokenHash);
+        if (!family) return { error: 'invalid' };
+        // Khóa người dùng trước dòng token, cùng thứ tự với `adminUsersService.update`: nếu Admin đang đổi quyền thì
+        // chờ xong rồi đọc quyền mới và thấy token đã bị thu hồi.
+        const user = await trx('users').where({ id: family.userId }).forKeyShare().first(USER_COLUMNS);
+        if (!user) return { error: 'invalid' };
         // Đọc lại sau khi đã khóa họ: request chạy trước (refresh/logout) đã commit nên thấy trạng thái mới nhất.
         const token = await trx('refresh_tokens')
           .where({ token_hash: tokenHash })
@@ -217,8 +222,6 @@ export function createAuthService({
         }
         if (token.expires_at <= current) return { error: 'invalid' };
 
-        const user = await trx('users').where({ id: token.user_id }).first(USER_COLUMNS);
-        if (!user) return { error: 'invalid' };
         const refresh = await insertRefreshToken(trx, token.user_id, token.family_id, current);
         await trx('refresh_tokens').where({ id: token.id }).update({ revoked_at: current, replaced_by_id: refresh.id });
         return { user, refresh };
@@ -243,8 +246,8 @@ export function createAuthService({
     async logout(rawToken) {
       const tokenHash = hashToken(rawToken);
       await db.transaction(async (trx) => {
-        const familyId = await lockFamilyOf(trx, tokenHash);
-        if (familyId) await revokeFamily(trx, familyId, now());
+        const family = await lockFamilyOf(trx, tokenHash);
+        if (family) await revokeFamily(trx, family.familyId, now());
       });
     },
 

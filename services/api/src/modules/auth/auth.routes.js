@@ -7,12 +7,34 @@ import {
 } from '@cinema/shared-schemas/auth';
 import { authenticate } from '../../http/authenticate.js';
 import { HttpError } from '../../http/errors.js';
+import { createRateLimiter } from '../../http/rate-limit.js';
 import { validateBody } from '../../http/validate.js';
 
 /** Tên cookie chứa refresh token gốc. */
 export const REFRESH_COOKIE_NAME = 'refresh_token';
 /** Cookie chỉ được trình duyệt gửi kèm các request tới nhóm route xác thực (`/refresh`, `/logout`). */
 export const REFRESH_COOKIE_PATH = '/api/v1/auth';
+
+/**
+ * Giới hạn tần suất mặc định theo IP. `loginEmail` đếm theo email đăng nhập, không phụ thuộc IP, để đổi IP hoặc
+ * giả mạo `X-Forwarded-For` vẫn không dò được mật khẩu của một tài khoản. `register` siết chặt vì `409` cho biết
+ * email đã đăng ký.
+ */
+export const AUTH_RATE_LIMITS = Object.freeze({
+  login: { max: 10, windowMs: 60_000 },
+  loginEmail: { max: 20, windowMs: 5 * 60_000 },
+  register: { max: 10, windowMs: 15 * 60_000 },
+  verifyEmail: { max: 10, windowMs: 60_000 },
+  refresh: { max: 60, windowMs: 60_000 },
+});
+
+const RATE_LIMIT_ERRORS = {
+  login: ['LOGIN_RATE_LIMITED', 'Bạn đăng nhập quá nhiều lần, vui lòng thử lại sau ít phút'],
+  loginEmail: ['LOGIN_RATE_LIMITED', 'Bạn đăng nhập quá nhiều lần, vui lòng thử lại sau ít phút'],
+  register: ['REGISTER_RATE_LIMITED', 'Bạn đăng ký quá nhiều lần, vui lòng thử lại sau ít phút'],
+  verifyEmail: ['VERIFY_EMAIL_RATE_LIMITED', 'Bạn xác thực quá nhiều lần, vui lòng thử lại sau ít phút'],
+  refresh: ['REFRESH_RATE_LIMITED', 'Bạn làm mới phiên quá nhiều lần, vui lòng thử lại sau ít phút'],
+};
 
 /** Đọc một cookie từ header `Cookie` (Express 5 không tự phân tích cookie). */
 function readCookie(req, name) {
@@ -31,9 +53,18 @@ function readCookie(req, name) {
  * @param {object} deps
  * @param {ReturnType<import('./auth.service.js').createAuthService>} deps.authService
  * @param {boolean} [deps.refreshCookieSecure] Cờ `Secure` của cookie refresh token (mặc định true)
+ * @param {import('express').RequestHandler} deps.trustedOrigin Chặn origin lạ trên endpoint dùng cookie
+ * @param {Partial<Record<keyof typeof AUTH_RATE_LIMITS, { max?: number, windowMs?: number }>>} [deps.rateLimits]
  */
-export function createAuthRouter({ authService, refreshCookieSecure = true }) {
+export function createAuthRouter({ authService, refreshCookieSecure = true, trustedOrigin, rateLimits = {} }) {
+  // Fail-closed: không mở endpoint dùng cookie khi thiếu lớp chống CSRF.
+  if (!trustedOrigin) throw new TypeError('createAuthRouter cần trustedOrigin');
+
   const router = Router();
+  const limitBy = (name, keyGenerator) => {
+    const [code, message] = RATE_LIMIT_ERRORS[name];
+    return createRateLimiter({ ...AUTH_RATE_LIMITS[name], ...rateLimits[name], keyGenerator, code, message });
+  };
   const cookieOptions = { httpOnly: true, secure: refreshCookieSecure, sameSite: 'strict', path: REFRESH_COOKIE_PATH };
 
   const clearRefreshCookie = (res) => res.clearCookie(REFRESH_COOKIE_NAME, cookieOptions);
@@ -58,21 +89,27 @@ export function createAuthRouter({ authService, refreshCookieSecure = true }) {
     return result.success ? result.data : undefined;
   };
 
-  router.post('/register', validateBody(registerBodySchema), async (req, res) => {
+  router.post('/register', limitBy('register'), validateBody(registerBodySchema), async (req, res) => {
     const user = await authService.register(req.body);
     res.status(201).json({ data: user });
   });
 
-  router.post('/verify-email', validateBody(verifyEmailBodySchema), async (req, res) => {
+  router.post('/verify-email', limitBy('verifyEmail'), validateBody(verifyEmailBodySchema), async (req, res) => {
     const user = await authService.verifyEmail(req.body.token);
     res.json({ data: user });
   });
 
-  router.post('/login', validateBody(loginBodySchema), async (req, res) => {
-    sendSession(res, await authService.login(req.body));
-  });
+  router.post(
+    '/login',
+    limitBy('login'),
+    validateBody(loginBodySchema),
+    limitBy('loginEmail', (req) => req.body.email),
+    async (req, res) => {
+      sendSession(res, await authService.login(req.body));
+    },
+  );
 
-  router.post('/refresh', async (req, res) => {
+  router.post('/refresh', trustedOrigin, limitBy('refresh'), async (req, res) => {
     const token = refreshTokenFrom(req);
     try {
       if (!token) {
@@ -90,7 +127,7 @@ export function createAuthRouter({ authService, refreshCookieSecure = true }) {
     }
   });
 
-  router.post('/logout', async (req, res) => {
+  router.post('/logout', trustedOrigin, async (req, res) => {
     const token = refreshTokenFrom(req);
     if (token) await authService.logout(token);
     clearRefreshCookie(res);

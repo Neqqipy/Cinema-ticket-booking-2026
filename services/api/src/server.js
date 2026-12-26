@@ -13,6 +13,7 @@ import { createAuditoriumsService } from './modules/auditoriums/auditoriums.serv
 import { createAuthService } from './modules/auth/auth.service.js';
 import { createAccessTokenService } from './modules/auth/tokens.js';
 import { createBookingsService } from './modules/bookings/bookings.service.js';
+import { createTicketEmailSender } from './modules/bookings/ticket-email.js';
 import { createGenresService } from './modules/catalog/genres.service.js';
 import { createMoviesService } from './modules/catalog/movies.service.js';
 import { createCheckInService } from './modules/check-in/check-in.service.js';
@@ -94,6 +95,7 @@ const bookingsService = createBookingsService({
   paymentClient,
   logger,
   maxSeatsPerSession: env.SEAT_HOLD_MAX_SEATS,
+  qrHmacSecret: env.QR_TICKET_HMAC_SECRET,
 });
 const checkInService = createCheckInService({
   db,
@@ -107,16 +109,7 @@ const paymentWebhookService = createPaymentWebhookService({
   logger,
   paymentClient,
   qrHmacSecret: env.QR_TICKET_HMAC_SECRET,
-  onBookingConfirmed: async (confirmed) => {
-    await notificationClient.sendBookingConfirmation({
-      to: confirmed.customerEmail,
-      customerName: confirmed.customerName,
-      bookingCode: confirmed.bookingCode,
-      showtimeId: confirmed.showtimeId,
-      totalAmountVnd: confirmed.totalAmountVnd,
-      qrPayload: confirmed.qrPayload,
-    });
-  },
+  onBookingConfirmed: createTicketEmailSender({ db, notificationClient, logger }),
   onLatePaymentRefunded: async (info) => {
     if (!info.customerEmail) return;
     await notificationClient.sendLatePaymentRefundNotice({
@@ -149,6 +142,8 @@ const server = createApp({
   showtimeWriteGuard,
   seatHoldsService,
   bookingsService,
+  bookingLookupRateLimitMax: env.BOOKING_LOOKUP_RATE_LIMIT_MAX,
+  bookingLookupRateLimitWindowMs: env.BOOKING_LOOKUP_RATE_LIMIT_WINDOW_MS,
   accessTokens,
   seatHoldRateLimitMax: env.SEAT_HOLD_RATE_LIMIT_MAX,
   seatHoldRateLimitWindowMs: env.SEAT_HOLD_RATE_LIMIT_WINDOW_MS,
@@ -161,6 +156,12 @@ const server = createApp({
   shareService,
   webAppUrl: env.WEB_APP_URL,
   trustProxy: env.TRUST_PROXY,
+  corsOrigins: env.CORS_ORIGIN,
+  rateLimitMax: env.RATE_LIMIT_MAX,
+  authRateLimits: {
+    login: { max: env.LOGIN_RATE_LIMIT_MAX },
+    register: { max: env.REGISTER_RATE_LIMIT_MAX },
+  },
   paymentWebhookService,
 }).listen(env.API_PORT, (err) => {
   if (err) throw err;
