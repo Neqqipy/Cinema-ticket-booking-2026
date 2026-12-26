@@ -250,14 +250,9 @@ export function createAppRoutes(authStore) {
                   path: 'users',
                   handle: {
                     title: 'Người dùng & phân quyền',
-                    description: 'Quản lý tài khoản hệ thống, gán vai trò và phân công cụm rạp cho Staff/Manager.',
+                    description: 'Quản lý tài khoản hệ thống, gán vai trò và phân công cụm rạp cho Staff, Manager.',
                   },
-                  lazy: lazyPlaceholder({
-                    areaLabel: 'Quản trị viên · Admin',
-                    title: 'Quản lý người dùng và vai trò',
-                    description: 'Phân quyền customer, staff, manager, admin và khóa/mở khóa tài khoản.',
-                    allowedSummary: 'Quản trị viên (admin).',
-                  }),
+                  lazy: lazyComponent(() => import('@/pages/AdminUsersPage'), 'AdminUsersPage'),
                 },
               ],
             }),
