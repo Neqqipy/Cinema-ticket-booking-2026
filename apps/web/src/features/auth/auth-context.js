@@ -17,7 +17,13 @@ export function useAuth() {
       user: session?.user ?? null,
       isAuthenticated: session !== null,
       isRestoring,
-      updateUser: (user) => store.setSession({ ...store.getSession(), user }),
+      /** Bỏ qua và trả `false` nếu phiên đã kết thúc hoặc đã đổi tài khoản trong lúc chờ server trả lời. */
+      updateUser: (user) => {
+        const current = store.getSession();
+        if (current?.user.id !== user.id) return false;
+        store.setSession({ ...current, user });
+        return true;
+      },
     }),
     [session, isRestoring, store],
   );

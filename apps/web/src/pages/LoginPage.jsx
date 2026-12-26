@@ -7,6 +7,7 @@ import { Separator } from '@/components/ui/separator';
 import { useAuth } from '@/features/auth/auth-context';
 import { isDevLoginEnabled } from '@/features/auth/dev-sessions';
 import { FormAlert } from '@/features/auth/FormAlert';
+import { GoogleSoonButton } from '@/features/auth/GoogleSoonButton';
 import { resolvePostLoginPath } from '@/features/auth/login-route';
 import { LoginForm } from '@/features/auth/LoginForm';
 import { RegisterForm } from '@/features/auth/RegisterForm';
@@ -81,6 +82,16 @@ function IntroNote({ isLogin }) {
   );
 }
 
+function OrDivider() {
+  return (
+    <div className="flex items-center gap-3">
+      <span className="h-px flex-1 bg-border" />
+      <span className="text-xs text-muted-foreground">hoặc</span>
+      <span className="h-px flex-1 bg-border" />
+    </div>
+  );
+}
+
 function LoginPanel({ registerPath }) {
   return (
     <>
@@ -101,14 +112,13 @@ function LoginPanel({ registerPath }) {
         </Link>
       </nav>
       <LoginForm />
-      <div className="flex items-center gap-3">
-        <span className="h-px flex-1 bg-border" />
-        <span className="text-xs text-muted-foreground">hoặc</span>
-        <span className="h-px flex-1 bg-border" />
+      <OrDivider />
+      <div className="space-y-2.5">
+        <GoogleSoonButton>Đăng nhập bằng Google</GoogleSoonButton>
+        <Button asChild variant="outline" className="w-full rounded-xl text-xs">
+          <Link to={PATHS.showtimes}>Tiếp tục với tư cách khách</Link>
+        </Button>
       </div>
-      <Button asChild variant="outline" className="w-full rounded-xl text-xs">
-        <Link to={PATHS.showtimes}>Tiếp tục với tư cách khách</Link>
-      </Button>
       {isDevLoginEnabled() ? <DevLoginPanel /> : null}
     </>
   );
@@ -127,6 +137,8 @@ function RegisterPanel({ loginPath }) {
         </p>
       </div>
       <RegisterForm />
+      <OrDivider />
+      <GoogleSoonButton>Đăng ký bằng Google</GoogleSoonButton>
     </>
   );
 }

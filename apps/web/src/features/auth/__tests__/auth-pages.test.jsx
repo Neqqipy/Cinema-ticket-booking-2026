@@ -1,8 +1,9 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, renderHook, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter } from 'react-router';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '@/App';
+import { AuthStoreContext, useAuth } from '@/features/auth/auth-context';
 import { createAuthStore } from '@/features/auth/auth-store';
 import { createQueryClient } from '@/lib/query-client';
 import { createAppRoutes } from '@/routes/routes';
@@ -16,6 +17,18 @@ const fail = (status, code, message, details) => ({ status, body: { error: { cod
 describe('auth and account pages', () => {
   let handlers;
   let requests;
+
+  // Các trang được tải lười; nạp trước để lần tải đầu trên máy chậm không làm hết giờ chờ của test.
+  beforeAll(
+    () =>
+      Promise.all([
+        import('@/pages/LoginPage'),
+        import('@/pages/VerifyEmailPage'),
+        import('@/pages/ProfilePage'),
+        import('@/pages/MyBookingsPage'),
+      ]),
+    30_000,
+  );
 
   beforeEach(() => {
     requests = [];
@@ -44,8 +57,9 @@ describe('auth and account pages', () => {
     const authStore = createAuthStore(session);
     if (restore) authStore.trackRestore(restore(authStore));
     const router = createMemoryRouter(createAppRoutes(authStore), { initialEntries: [path] });
-    render(<App router={router} authStore={authStore} queryClient={createQueryClient()} defaultTheme="light" />);
-    return { router, authStore, user: userEvent.setup() };
+    const queryClient = createQueryClient();
+    render(<App router={router} authStore={authStore} queryClient={queryClient} defaultTheme="light" />);
+    return { router, authStore, queryClient, user: userEvent.setup() };
   }
   const signedIn = { session: { user: USER, accessToken: 'jwt' } };
 
@@ -159,6 +173,79 @@ describe('auth and account pages', () => {
     expect(await screen.findByText('Đã lưu hồ sơ')).toBeInTheDocument();
     expect(sent('PATCH /auth/me')[0].body).toEqual({ fullName: 'Trần Bình', phone: null });
     expect(screen.getByRole('link', { name: 'Trần Bình' })).toBeInTheDocument();
+  });
+
+  it.each([
+    ['/login', /Đăng nhập bằng Google/],
+    ['/register', /Đăng ký bằng Google/],
+  ])('shows Google sign-in on %s as disabled and coming soon', async (path, name) => {
+    const { user } = renderAt(path);
+
+    const button = await screen.findByRole('button', { name });
+    expect(button).toBeDisabled();
+    expect(button).toHaveTextContent('Sắp ra mắt');
+    const before = requests.length;
+    await user.click(button);
+    expect(requests).toHaveLength(before);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('does not bring back an ended session or change another account through updateUser', () => {
+    const authStore = createAuthStore();
+    const { result } = renderHook(() => useAuth(), {
+      wrapper: ({ children }) => <AuthStoreContext value={authStore}>{children}</AuthStoreContext>,
+    });
+
+    expect(result.current.updateUser(USER)).toBe(false);
+    expect(authStore.getSession()).toBeNull();
+
+    const other = { user: { ...USER, id: 'u-2' }, accessToken: 'jwt-2' };
+    act(() => authStore.setSession(other));
+    expect(result.current.updateUser(USER)).toBe(false);
+    expect(authStore.getSession()).toEqual(other);
+  });
+
+  it('ignores a profile save that finishes after the session ended', async () => {
+    let finishSave;
+    handlers['GET /auth/me'] = () => ok(PROFILE);
+    handlers['PATCH /auth/me'] = () => new Promise((resolve) => (finishSave = resolve));
+    const { authStore, queryClient, user } = renderAt('/account/profile', signedIn);
+
+    await user.type(await screen.findByLabelText(/^Họ và tên/), ' B');
+    await user.click(screen.getByRole('button', { name: 'Lưu thay đổi' }));
+    await waitFor(() => expect(finishSave).toBeDefined());
+    act(() => authStore.clearSession());
+    await act(async () => {
+      finishSave(ok({ ...PROFILE, fullName: 'Nguyễn An B' }));
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+
+    expect(authStore.getSession()).toBeNull();
+    expect(queryClient.getQueryData(['account', 'profile'])).toBeUndefined();
+  });
+
+  it('shows a refetched profile but keeps the field being edited', async () => {
+    let profile = PROFILE;
+    handlers['GET /auth/me'] = () => ok(profile);
+    const { queryClient, user } = renderAt('/account/profile', signedIn);
+    const name = await screen.findByLabelText(/^Họ và tên/);
+    const phone = screen.getByLabelText(/^Số điện thoại/);
+    const save = screen.getByRole('button', { name: 'Lưu thay đổi' });
+    const refetch = () => act(() => queryClient.refetchQueries({ queryKey: ['account', 'profile'] }));
+
+    profile = { ...PROFILE, fullName: 'Tên Mới', phone: '0911111111' };
+    await refetch();
+    await waitFor(() => expect(name).toHaveValue('Tên Mới'));
+    expect(phone).toHaveValue('0911111111');
+    expect(save).toBeDisabled();
+
+    await user.clear(name);
+    await user.type(name, 'Đang Sửa');
+    profile = { ...PROFILE, fullName: 'Tên Khác', phone: '0922222222' };
+    await refetch();
+    await waitFor(() => expect(phone).toHaveValue('0922222222'));
+    expect(name).toHaveValue('Đang Sửa');
+    expect(save).toBeEnabled();
   });
 
   it('lists bookings, opens the QR code and filters checked-in tickets', async () => {

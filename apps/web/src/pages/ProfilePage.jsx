@@ -32,14 +32,20 @@ function ProfileForm({ profile }) {
     reset,
     setError,
     formState: { errors, isDirty, isSubmitting },
-  } = useForm({ resolver: zodResolver(updateProfileBodySchema), defaultValues: toFormValues(profile) });
+  } = useForm({
+    resolver: zodResolver(updateProfileBodySchema),
+    // Nhận dữ liệu mới khi hồ sơ được tải lại ngầm. `keepDirty` đi kèm `keepDirtyValues` để nút Lưu
+    // không bị tắt trong lúc người dùng đang sửa dở.
+    values: toFormValues(profile),
+    resetOptions: { keepDirtyValues: true, keepDirty: true, keepErrors: true },
+  });
 
   async function onSubmit(values) {
     setFailure('');
     try {
       const updated = await updateProfile(values);
+      if (!updateUser(updated)) return;
       queryClient.setQueryData(PROFILE_QUERY_KEY, updated);
-      updateUser(updated);
       reset(toFormValues(updated));
       toast.success('Đã lưu hồ sơ');
     } catch (error) {
