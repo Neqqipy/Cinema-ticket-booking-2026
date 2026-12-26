@@ -54,7 +54,7 @@ export function registerShowtimeOpenApi(registry) {
     security: [],
     summary: 'Lấy danh sách suất chiếu có phân trang và bộ lọc',
     description:
-      'Endpoint công khai trả về danh sách suất chiếu hỗ trợ phân trang (`pageSize <= 100`), sắp xếp theo whitelist và lọc theo cụm rạp (`cinemaId`), phim, phòng chiếu, trạng thái, định dạng và khoảng thời gian.',
+      'Endpoint công khai trả về danh sách suất chiếu hỗ trợ phân trang (`pageSize <= 100`), sắp xếp theo whitelist và lọc theo cụm rạp (`cinemaId`), phim, phòng chiếu, trạng thái, định dạng và khoảng thời gian. Tự động ẩn suất `draft` với người dùng công khai; chỉ Admin toàn chuỗi và Manager trong phạm vi cụm rạp phụ trách (kèm Bearer token) mới xem được suất `draft`.',
     request: {
       query: listShowtimesQuerySchema,
     },
@@ -80,7 +80,7 @@ export function registerShowtimeOpenApi(registry) {
     security: [],
     summary: 'Lấy thông tin chi tiết một suất chiếu',
     description:
-      'Endpoint công khai trả về thông tin chi tiết suất chiếu theo UUID; tự động cô lập theo `cinemaId` khi gắn `scopeToCinema`.',
+      'Endpoint công khai trả về thông tin chi tiết suất chiếu theo UUID; tự động ẩn suất `draft` (trả `404`) với truy cập công khai và cô lập theo `cinemaId` khi Manager đã xác thực.',
     request: {
       params: showtimeIdParamsSchema,
     },
@@ -106,7 +106,7 @@ export function registerShowtimeOpenApi(registry) {
     tags: ['Showtimes'],
     summary: 'Tạo suất chiếu mới và kiểm tra trùng giờ phòng chiếu',
     description:
-      'Tạo lịch chiếu mới, tự tính `endsAt` theo thời lượng phim cộng thời gian dọn phòng, đồng thời chặn trùng khung giờ trong cùng phòng chiếu (`409 Conflict`). Yêu cầu xác thực và phân quyền hợp lệ.',
+      'Tạo lịch chiếu mới (bắt buộc `startsAt > now()`), tự tính `endsAt` theo thời lượng phim cộng thời gian dọn phòng, đồng thời chặn trùng khung giờ trong cùng phòng chiếu (`409 Conflict`). Yêu cầu xác thực và phân quyền hợp lệ.',
     request: {
       body: {
         required: true,
@@ -143,7 +143,7 @@ export function registerShowtimeOpenApi(registry) {
     tags: ['Showtimes'],
     summary: 'Cập nhật lịch suất chiếu ở trạng thái nháp',
     description:
-      'Cập nhật phim, phòng chiếu hoặc giờ bắt đầu cho suất chiếu đang ở trạng thái `draft`, tự tính lại `endsAt`, kiểm tra trùng giờ phòng chiếu và xử lý cập nhật đồng thời (`409 CONCURRENT_MODIFICATION`). Yêu cầu xác thực và phân quyền hợp lệ.',
+      'Cập nhật phim, phòng chiếu hoặc giờ bắt đầu (`startsAt > now()`) cho suất chiếu đang ở trạng thái `draft`, tự tính lại `endsAt`, kiểm tra trùng giờ phòng chiếu và xử lý cập nhật đồng thời (`409 CONCURRENT_MODIFICATION`). Yêu cầu xác thực và phân quyền hợp lệ.',
     request: {
       params: showtimeIdParamsSchema,
       body: {

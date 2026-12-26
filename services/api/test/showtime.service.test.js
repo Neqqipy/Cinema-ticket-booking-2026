@@ -9,6 +9,7 @@ const AUDITORIUM_C = '550e8400-e29b-41d4-a716-446655440006';
 const CINEMA_A = '550e8400-e29b-41d4-a716-446655440003';
 const CINEMA_B = '550e8400-e29b-41d4-a716-446655440009';
 const SHOWTIME_ID = '550e8400-e29b-41d4-a716-446655440004';
+const FIXED_NOW = () => new Date('2026-12-20T00:00:00.000Z');
 
 function createChain({
   firstResult,
@@ -93,9 +94,9 @@ function createTransactionalMockDb(attemptQueues) {
 }
 
 describe('createShowtimeService (unit nghiệp vụ, thứ tự khóa & retry stale-read)', () => {
-  it('list trả danh sách rỗng ngay lập tức khi scopedCinemaId khác cinemaId người dùng truyền', async () => {
+  it('list trả danh sách rỗng ngay lập tức khi scopedCinemaId khác cinemaId người dùng truyền hoặc công khai lọc draft', async () => {
     const { db } = createMockDb({});
-    const service = createShowtimeService({ db });
+    const service = createShowtimeService({ db, now: FIXED_NOW });
 
     const result = await service.list(
       { page: 1, pageSize: 20, sortBy: 'startsAt', sortDir: 'asc', cinemaId: CINEMA_B },
@@ -106,7 +107,104 @@ describe('createShowtimeService (unit nghiệp vụ, thứ tự khóa & retry st
       data: [],
       meta: { page: 1, pageSize: 20, total: 0, totalPages: 0 },
     });
+
+    const publicDraftResult = await service.list(
+      { page: 1, pageSize: 20, sortBy: 'startsAt', sortDir: 'asc', status: 'draft' },
+      { includeDraft: false },
+    );
+    expect(publicDraftResult).toEqual({
+      data: [],
+      meta: { page: 1, pageSize: 20, total: 0, totalPages: 0 },
+    });
+
+    const foreignManagerDraftResult = await service.list(
+      { page: 1, pageSize: 20, sortBy: 'startsAt', sortDir: 'asc', status: 'draft', cinemaId: CINEMA_B },
+      { includeDraft: false, draftCinemaId: CINEMA_A },
+    );
+    expect(foreignManagerDraftResult).toEqual({
+      data: [],
+      meta: { page: 1, pageSize: 20, total: 0, totalPages: 0 },
+    });
     expect(db).not.toHaveBeenCalled();
+  });
+
+  it('getById tự động loại trừ suất chiếu draft ở chế độ công khai và chỉ mở draft đúng cụm rạp cho Manager', async () => {
+    const publicChain = createChain({ firstResult: undefined });
+    const managerChain = createChain({ firstResult: undefined });
+    const { db } = createMockDb({ showtimes: [publicChain, managerChain] });
+    const service = createShowtimeService({ db, now: FIXED_NOW });
+
+    await expect(service.getById(SHOWTIME_ID, { includeDraft: false })).rejects.toMatchObject({
+      status: 404,
+      code: 'SHOWTIME_NOT_FOUND',
+    });
+    expect(publicChain.whereNot).toHaveBeenCalledWith({ status: 'draft' });
+
+    await expect(service.getById(SHOWTIME_ID, { includeDraft: false, draftCinemaId: CINEMA_A })).rejects.toMatchObject({
+      status: 404,
+      code: 'SHOWTIME_NOT_FOUND',
+    });
+    const draftPredicate = managerChain.where.mock.calls.find((call) => typeof call[0] === 'function')?.[0];
+    expect(draftPredicate).toBeTypeOf('function');
+    const qb = { whereNot: vi.fn(), orWhere: vi.fn() };
+    qb.whereNot.mockReturnValue(qb);
+    draftPredicate(qb);
+    expect(qb.whereNot).toHaveBeenCalledWith('status', 'draft');
+    expect(qb.orWhere).toHaveBeenCalledWith('cinema_id', CINEMA_A);
+  });
+
+  it('create và update chặn 422 SHOWTIME_START_IN_PAST khi startsAt <= now()', async () => {
+    const { db } = createMockDb({});
+    const service = createShowtimeService({ db, now: FIXED_NOW });
+
+    await expect(
+      service.create({
+        movieId: MOVIE_ID,
+        auditoriumId: AUDITORIUM_A,
+        startsAt: '2026-12-20T00:00:00.000Z',
+      }),
+    ).rejects.toMatchObject({ status: 422, code: 'SHOWTIME_START_IN_PAST' });
+
+    await expect(
+      service.create({
+        movieId: MOVIE_ID,
+        auditoriumId: AUDITORIUM_A,
+        startsAt: '2026-12-19T23:59:59.000Z',
+      }),
+    ).rejects.toMatchObject({ status: 422, code: 'SHOWTIME_START_IN_PAST' });
+    expect(db.transaction).not.toHaveBeenCalled();
+
+    const updateDb = createTransactionalMockDb([
+      {
+        showtimes: [
+          createChain({ firstResult: { id: SHOWTIME_ID, auditorium_id: AUDITORIUM_A } }),
+          createChain({
+            firstResult: {
+              id: SHOWTIME_ID,
+              movie_id: MOVIE_ID,
+              auditorium_id: AUDITORIUM_A,
+              cinema_id: CINEMA_A,
+              starts_at: new Date('2026-12-22T12:00:00.000Z'),
+              ends_at: new Date('2026-12-22T14:05:00.000Z'),
+              format: '2D',
+              status: 'draft',
+            },
+          }),
+        ],
+        auditoriums: [
+          createChain({
+            selectResult: [{ id: AUDITORIUM_A, cinema_id: CINEMA_A, format: '2D', is_active: true }],
+          }),
+        ],
+        movies: [createChain({ firstResult: { id: MOVIE_ID, duration_minutes: 110, status: 'now_showing' } })],
+      },
+    ]);
+
+    await expect(
+      createShowtimeService({ db: updateDb.db, now: FIXED_NOW }).update(SHOWTIME_ID, {
+        startsAt: '2026-12-19T12:00:00.000Z',
+      }),
+    ).rejects.toMatchObject({ status: 422, code: 'SHOWTIME_START_IN_PAST' });
   });
 
   it('create trả 404 khi phòng chiếu không thuộc scopedCinemaId (chống IDOR)', async () => {
@@ -117,7 +215,7 @@ describe('createShowtimeService (unit nghiệp vụ, thứ tự khóa & retry st
         }),
       ],
     });
-    const service = createShowtimeService({ db });
+    const service = createShowtimeService({ db, now: FIXED_NOW });
 
     await expect(
       service.create(
@@ -136,7 +234,7 @@ describe('createShowtimeService (unit nghiệp vụ, thứ tự khóa & retry st
       ],
     });
     await expect(
-      createShowtimeService({ db: inactiveDb.db }).create({
+      createShowtimeService({ db: inactiveDb.db, now: FIXED_NOW }).create({
         movieId: MOVIE_ID,
         auditoriumId: AUDITORIUM_A,
         startsAt: '2026-12-22T12:00:00Z',
@@ -151,7 +249,7 @@ describe('createShowtimeService (unit nghiệp vụ, thứ tự khóa & retry st
       ],
     });
     await expect(
-      createShowtimeService({ db: mismatchCinemaDb.db }).create({
+      createShowtimeService({ db: mismatchCinemaDb.db, now: FIXED_NOW }).create({
         movieId: MOVIE_ID,
         auditoriumId: AUDITORIUM_A,
         cinemaId: CINEMA_B,
@@ -168,7 +266,7 @@ describe('createShowtimeService (unit nghiệp vụ, thứ tự khóa & retry st
       movies: [createChain({ firstResult: { id: MOVIE_ID, duration_minutes: 110, status: 'ended' } })],
     });
     await expect(
-      createShowtimeService({ db: endedMovieDb.db }).create({
+      createShowtimeService({ db: endedMovieDb.db, now: FIXED_NOW }).create({
         movieId: MOVIE_ID,
         auditoriumId: AUDITORIUM_A,
         startsAt: '2026-12-22T12:00:00Z',
@@ -184,7 +282,7 @@ describe('createShowtimeService (unit nghiệp vụ, thứ tự khóa & retry st
       movies: [createChain({ firstResult: { id: MOVIE_ID, duration_minutes: 110, status: 'now_showing' } })],
     });
     await expect(
-      createShowtimeService({ db: formatMismatchDb.db }).create({
+      createShowtimeService({ db: formatMismatchDb.db, now: FIXED_NOW }).create({
         movieId: MOVIE_ID,
         auditoriumId: AUDITORIUM_A,
         startsAt: '2026-12-22T12:00:00Z',
@@ -209,7 +307,7 @@ describe('createShowtimeService (unit nghiệp vụ, thứ tự khóa & retry st
       showtimes: [createChain({ firstResult: undefined }), createChain({ throwOnInsert: pgExclusionError })],
     });
 
-    const service = createShowtimeService({ db, cleaningMinutes: 15 });
+    const service = createShowtimeService({ db, cleaningMinutes: 15, now: FIXED_NOW });
 
     await expect(
       service.create({
@@ -319,7 +417,9 @@ describe('createShowtimeService (unit nghiệp vụ, thứ tự khóa & retry st
       },
     ]);
 
-    const result = await createShowtimeService({ db }).update(SHOWTIME_ID, { auditoriumId: AUDITORIUM_C });
+    const result = await createShowtimeService({ db, now: FIXED_NOW }).update(SHOWTIME_ID, {
+      auditoriumId: AUDITORIUM_C,
+    });
 
     expect(db.transaction).toHaveBeenCalledTimes(2);
     expect(result.auditoriumId).toBe(AUDITORIUM_C);
