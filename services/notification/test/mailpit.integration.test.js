@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.js';
 import { createMailer } from '../src/mail/mailer.js';
-import { internalClient, serviceAuth } from './helpers.js';
+import { bookingBody, confirmationBody, decodeQr, internalClient, qrPayload, serviceAuth, ticket } from './helpers.js';
 
 /**
  * Gửi thư thật qua SMTP của Mailpit rồi đọc lại bằng API HTTP của Mailpit.
@@ -28,7 +28,7 @@ async function findMessage(to) {
   throw new Error(`Không thấy email gửi tới ${to} trong Mailpit`);
 }
 
-describe.skipIf(!MAILPIT_URL)('Gửi email xác thực qua Mailpit (SMTP thật)', () => {
+describe.skipIf(!MAILPIT_URL)('Gửi email qua Mailpit (SMTP thật)', () => {
   const mailer = createMailer({
     host: SMTP_HOST,
     port: SMTP_PORT,
@@ -57,6 +57,37 @@ describe.skipIf(!MAILPIT_URL)('Gửi email xác thực qua Mailpit (SMTP thật)
     expect(message.HTML).toContain('Xin chào <strong>Nguyễn &lt;b&gt;Khách&lt;/b&gt; Mới</strong>');
     expect(message.HTML).toContain(`href="${verifyUrl}"`);
     expect(message.Text).toContain(verifyUrl);
+  });
+
+  it('email vé có ảnh QR inline trong Mailpit, quét ra đúng payload đã ký', async () => {
+    const to = `ve.${randomUUID()}@example.com`;
+    const api = await internalClient(app);
+
+    const res = await api.post('/api/v1/notifications/booking-confirmation').send({ ...confirmationBody, to });
+
+    expect(res.status).toBe(202);
+    const { message } = await findMessage(to);
+    expect(message.Subject).toBe('Vé điện tử CinemaVN - Mã đặt chỗ CVN-ABCD2345');
+    expect(message.HTML).toContain('cid:ticket-qr');
+    expect(message.Attachments).toHaveLength(0);
+    expect(message.Inline).toHaveLength(1);
+    expect(message.Inline[0]).toMatchObject({ ContentID: 'ticket-qr', ContentType: 'image/png' });
+    const image = await fetch(`${MAILPIT_URL}/api/v1/message/${message.ID}/part/${message.Inline[0].PartID}`);
+    expect(decodeQr(await image.arrayBuffer())).toBe(qrPayload);
+  });
+
+  it('email hủy vé xuất hiện trong Mailpit', async () => {
+    const to = `huy.${randomUUID()}@example.com`;
+    const api = await internalClient(app);
+
+    const res = await api
+      .post('/api/v1/notifications/booking-cancelled')
+      .send({ ...bookingBody, to, refundAmountVnd: 279000, refunded: true, ticket });
+
+    expect(res.status).toBe(202);
+    const { message } = await findMessage(to);
+    expect(message.Subject).toBe('Xác nhận hủy vé CinemaVN - Mã đặt chỗ CVN-ABCD2345');
+    expect(message.Text).toContain('Ghế: A1, A2');
   });
 
   it('trả 502 khi không kết nối được máy chủ SMTP', async () => {
