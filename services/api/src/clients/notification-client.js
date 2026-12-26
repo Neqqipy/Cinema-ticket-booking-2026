@@ -6,9 +6,9 @@ import { S2S_AUDIENCES, S2S_SCOPES } from '@cinema/shared-schemas/s2s';
  * (`@cinema/shared-schemas/notification`); thành công trả 202, SMTP lỗi trả 502.
  */
 export const EMAIL_VERIFICATION_PATH = '/api/v1/notifications/email-verification';
-/** Đường dẫn nội bộ gửi email vé điện tử kèm mã QR (hoàn thiện ở Issue #35). */
+/** Đường dẫn nội bộ gửi email vé điện tử kèm mã QR. */
 export const BOOKING_CONFIRMATION_PATH = '/api/v1/notifications/booking-confirmation';
-/** Đường dẫn nội bộ gửi email thông báo hoàn tiền / hủy vé (hoàn thiện ở Issue #35). */
+/** Đường dẫn nội bộ gửi email thông báo hoàn tiền / hủy vé. */
 export const BOOKING_REFUNDED_PATH = '/api/v1/notifications/booking-refunded';
 
 /**

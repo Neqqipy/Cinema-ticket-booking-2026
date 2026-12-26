@@ -13,6 +13,7 @@ import { createAuditoriumsService } from './modules/auditoriums/auditoriums.serv
 import { createAuthService } from './modules/auth/auth.service.js';
 import { createAccessTokenService } from './modules/auth/tokens.js';
 import { createBookingsService } from './modules/bookings/bookings.service.js';
+import { createTicketEmailSender } from './modules/bookings/ticket-email.js';
 import { createGenresService } from './modules/catalog/genres.service.js';
 import { createMoviesService } from './modules/catalog/movies.service.js';
 import { createCheckInService } from './modules/check-in/check-in.service.js';
@@ -107,16 +108,7 @@ const paymentWebhookService = createPaymentWebhookService({
   logger,
   paymentClient,
   qrHmacSecret: env.QR_TICKET_HMAC_SECRET,
-  onBookingConfirmed: async (confirmed) => {
-    await notificationClient.sendBookingConfirmation({
-      to: confirmed.customerEmail,
-      customerName: confirmed.customerName,
-      bookingCode: confirmed.bookingCode,
-      showtimeId: confirmed.showtimeId,
-      totalAmountVnd: confirmed.totalAmountVnd,
-      qrPayload: confirmed.qrPayload,
-    });
-  },
+  onBookingConfirmed: createTicketEmailSender({ db, notificationClient, logger }),
   onLatePaymentRefunded: async (info) => {
     if (!info.customerEmail) return;
     await notificationClient.sendLatePaymentRefundNotice({

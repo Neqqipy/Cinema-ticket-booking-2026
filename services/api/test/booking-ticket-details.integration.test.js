@@ -1,7 +1,12 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { generateKeyPairSync } from 'node:crypto';
 import { bookingConfirmationBodySchema } from '@cinema/shared-schemas/notification';
+import { S2S_AUDIENCES, createServiceAuthenticator, createServiceCredentials } from '@cinema/shared-schemas/s2s';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createApp as createNotificationApp } from '../../notification/src/app.js';
+import { createNotificationClient } from '../src/clients/notification-client.js';
 import { createDb } from '../src/db/knex.js';
 import { loadBookingTicketDetails } from '../src/modules/bookings/booking-ticket-details.js';
+import { createTicketEmailSender } from '../src/modules/bookings/ticket-email.js';
 import { signQrTicket } from '../src/modules/check-in/qr-signature.js';
 
 const DB_URL = process.env.TEST_CORE_DATABASE_URL;
@@ -102,5 +107,64 @@ describe.skipIf(!DB_URL)('loadBookingTicketDetails (PostgreSQL 17)', () => {
 
   it('trả null khi không có đơn', async () => {
     expect(await loadBookingTicketDetails(trx, '00000000-0000-4000-8000-000000000000')).toBeNull();
+  });
+
+  describe('createTicketEmailSender gọi Notification Service thật qua HTTP', () => {
+    const apiKey = 'k'.repeat(32);
+    const { privateKey, publicKey } = generateKeyPairSync('ed25519');
+    const mailer = { send: vi.fn(async () => ({ messageId: '<m@demo>' })) };
+    let server;
+    let notificationClient;
+
+    beforeAll(async () => {
+      const serviceAuth = createServiceAuthenticator({ apiKey, publicKey, audience: S2S_AUDIENCES.NOTIFICATION });
+      const app = createNotificationApp({ mailer, serviceAuth });
+      await new Promise((resolve) => {
+        server = app.listen(0, '127.0.0.1', resolve);
+      });
+      notificationClient = createNotificationClient({
+        baseUrl: `http://127.0.0.1:${server.address().port}`,
+        credentials: createServiceCredentials({ apiKey, privateKey }),
+      });
+    });
+    beforeEach(() => mailer.send.mockClear());
+    afterAll(() => new Promise((resolve) => server.close(resolve)));
+
+    /** Đúng dạng webhook thanh toán truyền cho `onBookingConfirmed`. */
+    const confirmed = () => ({
+      id: bookingId,
+      bookingCode: 'CVN-VE35TEST',
+      showtimeId: showtime.id,
+      totalAmountVnd: 279000,
+      customerEmail: 'an@example.com',
+      customerName: 'Nguyễn Văn An',
+      qrPayload: signQrTicket({
+        bookingCode: 'CVN-VE35TEST',
+        showtimeId: showtime.id,
+        secret: 'integration-test-qr-hmac-secret-0123456789abcdef',
+      }).qrPayload,
+      eventId: 'evt-1',
+    });
+
+    it('email có phim, ghế và ảnh QR đính kèm', async () => {
+      await createTicketEmailSender({ db: trx, notificationClient })(confirmed());
+
+      const [mail] = mailer.send.mock.calls[0];
+      expect(mail.to).toBe('an@example.com');
+      expect(mail.text).toContain('A2, B2, AA1');
+      expect(mail.attachments).toHaveLength(1);
+    });
+
+    it('lỗi khi nạp chi tiết vé thì vẫn gửi email có mã QR và ghi log lỗi', async () => {
+      const logger = { error: vi.fn() };
+      const brokenDb = () => {
+        throw new Error('mất kết nối CSDL');
+      };
+      await createTicketEmailSender({ db: brokenDb, notificationClient, logger })(confirmed());
+
+      expect(mailer.send).toHaveBeenCalledTimes(1);
+      expect(mailer.send.mock.calls[0][0].attachments).toHaveLength(1);
+      expect(logger.error).toHaveBeenCalledTimes(1);
+    });
   });
 });
