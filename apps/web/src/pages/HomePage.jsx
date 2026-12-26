@@ -229,8 +229,8 @@ export function HomePage() {
                 KHOA HỌC VIỄN TƯỞNG · T16 · Múi giờ Việt Nam (UTC+7)
               </p>
               <p className="max-w-xl text-sm leading-relaxed text-muted-foreground">
-                Chọn ghế trực quan theo thời gian thực, hỗ trợ đặt vé không cần tài khoản (Guest Checkout) và phát hành
-                vé QR điện tử chuẩn múi giờ Việt Nam.
+                Chọn ghế trực quan theo thời gian thực, đặt vé không cần tài khoản và phát hành vé QR điện tử chuẩn múi
+                giờ Việt Nam.
               </p>
             </div>
 
