@@ -41,6 +41,9 @@ export const AuthSessionResponseSchema = z
 const json = (schema) => ({ 'application/json': { schema } });
 const error = (description) => ({ description, content: json(ErrorResponseSchema) });
 
+const rateLimited = error('Gọi quá nhiều lần, thử lại sau số giây ghi trong header `Retry-After`');
+const originNotAllowed = error('Header `Origin` không nằm trong whitelist (`ORIGIN_NOT_ALLOWED`)');
+
 const setRefreshCookie = {
   'Set-Cookie': {
     description: `\`${REFRESH_COOKIE_NAME}=<token>; Path=${REFRESH_COOKIE_PATH}; HttpOnly; Secure; SameSite=Strict\` (hạn 7 ngày)`,
@@ -75,6 +78,7 @@ openApiRegistry.registerPath({
     201: { description: 'Đã tạo tài khoản', content: json(UserResponseSchema) },
     409: error('Email đã được đăng ký'),
     422: error('Dữ liệu không hợp lệ'),
+    429: rateLimited,
   },
 });
 
@@ -90,6 +94,7 @@ openApiRegistry.registerPath({
     200: { description: 'Email đã được xác thực', content: json(UserResponseSchema) },
     400: error('Mã xác thực sai, đã dùng hoặc đã hết hạn'),
     422: error('Thiếu mã xác thực'),
+    429: rateLimited,
   },
 });
 
@@ -107,6 +112,7 @@ openApiRegistry.registerPath({
     401: error('Email hoặc mật khẩu không đúng (`INVALID_CREDENTIALS`)'),
     403: error('Tài khoản chưa xác thực email (`EMAIL_NOT_VERIFIED`)'),
     422: error('Dữ liệu không hợp lệ'),
+    429: rateLimited,
   },
 });
 
@@ -126,6 +132,8 @@ openApiRegistry.registerPath({
       ...error('Thiếu, sai, hết hạn (`REFRESH_TOKEN_INVALID`) hoặc bị dùng lại (`REFRESH_TOKEN_REUSED`)'),
       headers: clearRefreshCookie,
     },
+    403: originNotAllowed,
+    429: rateLimited,
   },
 });
 
@@ -141,6 +149,7 @@ openApiRegistry.registerPath({
   responses: {
     204: { description: 'Đã đăng xuất', headers: clearRefreshCookie },
     400: error('Body gửi kèm không phải JSON hợp lệ (`INVALID_JSON`)'),
+    403: originNotAllowed,
   },
 });
 

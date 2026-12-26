@@ -13,7 +13,13 @@ describe('Đặc tả OpenAPI 3.1', () => {
   });
 
   it('mô tả đủ các endpoint mà app phục vụ', () => {
-    expect(Object.keys(openApiDocument.paths)).toEqual(['/health', '/api/v1/notifications/email-verification']);
+    expect(Object.keys(openApiDocument.paths)).toEqual([
+      '/health',
+      '/api/v1/notifications/email-verification',
+      '/api/v1/notifications/booking-confirmation',
+      '/api/v1/notifications/booking-cancelled',
+      '/api/v1/notifications/booking-refunded',
+    ]);
   });
 
   it('schema body sinh từ Zod giữ cả giới hạn độ dài lẫn định dạng', () => {
@@ -25,6 +31,15 @@ describe('Đặc tả OpenAPI 3.1', () => {
     expect(schema.properties.to).toMatchObject({ type: 'string', format: 'email', maxLength: 254 });
     expect(schema.properties.fullName).toMatchObject({ type: 'string', minLength: 2, maxLength: 100 });
     expect(schema.properties.verifyUrl).toMatchObject({ type: 'string', format: 'uri', maxLength: 2048 });
+  });
+
+  it('schema lồng nhau của vé bắt buộc đúng trường và không chặn trường lạ', () => {
+    const { properties, required } = openApiDocument.components.schemas.BookingConfirmationRequest;
+
+    expect(required).toEqual(['to', 'customerName', 'bookingCode', 'totalAmountVnd', 'qrPayload']);
+    expect(properties.ticket.required).toEqual(['movieTitle', 'cinemaName', 'auditoriumName', 'startsAt', 'seats']);
+    expect(properties.ticket.properties.concessions.items.required).toEqual(['name', 'quantity']);
+    expect(JSON.stringify(properties)).not.toContain('additionalProperties');
   });
 
   it('mọi $ref đều trỏ tới schema có thật trong components', () => {
