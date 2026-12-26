@@ -1,0 +1,128 @@
+import { Clock, CreditCard, Loader2, ReceiptText } from 'lucide-react';
+import { Link } from 'react-router';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Separator } from '@/components/ui/separator';
+import { formatCountdownSeconds } from '@/features/booking/seat-map-utils';
+import { formatCurrency, formatDateTime } from '@/lib/intl';
+
+/**
+ * Thẻ tóm tắt đơn đặt vé cập nhật tức thì qua BookingContext + nút gửi thanh toán.
+ */
+export function BookingSummaryCard({
+  formId = 'booking-checkout-contact-form',
+  showtime,
+  selectedSeats = [],
+  concessions = [],
+  ticketsTotalVnd = 0,
+  concessionsTotalVnd = 0,
+  totalAmountVnd = 0,
+  isPricingReady = true,
+  remainingSeconds = 0,
+  isHoldExpired = false,
+  isSubmitting = false,
+  backToSeatsPath,
+}) {
+  return (
+    <Card className="h-fit lg:sticky lg:top-20">
+      <CardHeader className="pb-3">
+        <div className="flex items-center justify-between gap-2">
+          <CardTitle className="flex items-center gap-2 text-base">
+            <ReceiptText className="h-4 w-4 text-primary" aria-hidden="true" />
+            <span>Tóm tắt đơn đặt vé</span>
+          </CardTitle>
+          {!isHoldExpired && remainingSeconds > 0 ? (
+            <Badge variant="default" className="gap-1 font-mono text-xs" aria-live="polite">
+              <Clock className="h-3 w-3" aria-hidden="true" />
+              <span>{formatCountdownSeconds(remainingSeconds)}</span>
+            </Badge>
+          ) : null}
+        </div>
+        {showtime?.startsAt ? (
+          <CardDescription>
+            Suất chiếu {formatDateTime(showtime.startsAt)} · Định dạng {showtime.format}
+          </CardDescription>
+        ) : null}
+      </CardHeader>
+
+      <CardContent className="space-y-4">
+        <div className="space-y-1.5">
+          <p className="text-xs font-medium text-muted-foreground">Ghế đang giữ ({selectedSeats.length})</p>
+          <div className="flex flex-wrap gap-1.5">
+            {selectedSeats.map((seat) => (
+              <Badge key={seat.id} variant="secondary" className="font-mono">
+                {seat.code || seat.id}
+              </Badge>
+            ))}
+          </div>
+        </div>
+
+        {concessions.length > 0 ? (
+          <div className="space-y-1.5">
+            <p className="text-xs font-medium text-muted-foreground">Combo bắp nước</p>
+            <ul className="space-y-1 text-sm">
+              {concessions.map((item) => (
+                <li key={item.id} className="flex items-center justify-between gap-2">
+                  <span className="truncate text-foreground">
+                    {item.name} x{item.quantity}
+                  </span>
+                  <span className="shrink-0 font-medium text-foreground">
+                    {formatCurrency(item.unitPriceVnd * item.quantity)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+
+        <Separator />
+
+        <div className="space-y-1.5 text-sm">
+          <div className="flex items-center justify-between text-muted-foreground">
+            <span>Tiền vé ({selectedSeats.length} ghế)</span>
+            <span>{isPricingReady ? formatCurrency(ticketsTotalVnd) : 'Đang tính...'}</span>
+          </div>
+          <div className="flex items-center justify-between text-muted-foreground">
+            <span>Combo bắp nước</span>
+            <span>{formatCurrency(concessionsTotalVnd)}</span>
+          </div>
+          <div className="flex items-center justify-between pt-2 text-base font-bold text-foreground">
+            <span>Tổng cộng</span>
+            <span className="text-primary">{isPricingReady ? formatCurrency(totalAmountVnd) : 'Đang tính...'}</span>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Tổng tiền chính thức sẽ được hệ thống tính lại từ bảng giá khi xác nhận tạo đơn.
+          </p>
+        </div>
+
+        <div className="flex flex-col gap-2 pt-1">
+          <Button
+            type="submit"
+            form={formId}
+            disabled={isHoldExpired || isSubmitting || selectedSeats.length === 0}
+            className="w-full"
+          >
+            {isSubmitting ? (
+              <>
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
+                <span>Đang tạo đơn thanh toán...</span>
+              </>
+            ) : (
+              <>
+                <CreditCard className="mr-2 h-4 w-4" aria-hidden="true" />
+                <span>Tiếp tục thanh toán</span>
+              </>
+            )}
+          </Button>
+
+          {backToSeatsPath ? (
+            <Button asChild variant="outline" size="sm" className="w-full">
+              <Link to={backToSeatsPath}>Quay lại đổi ghế</Link>
+            </Button>
+          ) : null}
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
