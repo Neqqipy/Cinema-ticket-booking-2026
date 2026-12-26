@@ -3,7 +3,7 @@ import { emailSchema, fullNameSchema, phoneSchema } from './auth.js';
 import { z } from './openapi.js';
 import { PAYMENT_STATUSES, bookingCodeSchema } from './payment.js';
 import { holdTokenSchema } from './seat-holds.js';
-import { showtimeBookingStatusSchema } from './showtimes.js';
+import { showtimeBookingStatusSchema, showtimeStatusSchema } from './showtimes.js';
 
 /** Giới hạn số dòng combo bắp nước trong 1 đơn đặt vé. */
 export const BOOKING_MAX_CONCESSION_LINES = 20;
@@ -14,6 +14,10 @@ export const BOOKING_MAX_CONCESSION_QUANTITY = 20;
 /** Giới hạn tần suất mặc định cho API tạo đơn đặt vé (10 lượt / 60 giây). */
 export const BOOKING_CREATE_RATE_LIMIT_MAX = 10;
 export const BOOKING_CREATE_RATE_LIMIT_WINDOW_MS = 60000;
+
+/** Giới hạn tần suất mặc định cho API tra cứu vé bằng mã đặt chỗ (20 lượt / 60 giây). */
+export const BOOKING_LOOKUP_RATE_LIMIT_MAX = 20;
+export const BOOKING_LOOKUP_RATE_LIMIT_WINDOW_MS = 60000;
 
 const optionalPhoneSchema = z.preprocess(
   (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
@@ -129,3 +133,84 @@ export const CreateBookingResponseSchema = z
     data: BookingDtoSchema,
   })
   .openapi('CreateBookingResponse');
+
+/** Query của `GET /api/v1/bookings/lookup`: tra cứu vé bằng mã đặt chỗ cho khách vãng lai. */
+export const BookingLookupQuerySchema = z
+  .object({
+    bookingCode: bookingCodeSchema.openapi({
+      example: 'CVN-ABCD2345',
+      description: 'Mã đặt chỗ cần tra cứu (không phân biệt chữ hoa/thường)',
+    }),
+  })
+  .openapi('BookingLookupQuery');
+
+export const BookingLookupCustomerSchema = z
+  .object({
+    name: z.string().min(1).max(100).openapi({ example: 'Nguyễn Văn An' }),
+    emailMasked: z.string().min(1).max(254).openapi({
+      example: 'ng***n@e***.com',
+      description: 'Email người nhận vé đã che bớt PII',
+    }),
+    phoneMasked: z.string().max(32).nullable().openapi({
+      example: '090****567',
+      description: 'Số điện thoại người nhận vé đã che bớt PII (hoặc null nếu không cung cấp)',
+    }),
+  })
+  .openapi('BookingLookupCustomer');
+
+export const BookingLookupShowtimeSchema = z
+  .object({
+    id: z.uuid().openapi({ example: '55555555-5555-4555-8555-555555555501' }),
+    startsAt: z.string().openapi({ example: '2026-12-26T12:30:00.000Z' }),
+    endsAt: z.string().openapi({ example: '2026-12-26T14:40:00.000Z' }),
+    format: z.string().min(1).max(20).openapi({ example: '2D' }),
+    status: showtimeStatusSchema.openapi({ example: 'on_sale' }),
+    movie: z.object({
+      id: z.uuid().openapi({ example: '11111111-1111-4111-8111-111111111101' }),
+      slug: z.string().min(1).max(200).openapi({ example: 'mai-2026' }),
+      title: z.string().min(1).max(200).openapi({ example: 'Mai' }),
+      posterUrl: z.string().nullable().openapi({ example: 'https://cdn.cinemavn.demo/posters/mai.jpg' }),
+      ageRating: z.string().min(1).max(10).openapi({ example: 'T18' }),
+      durationMinutes: z.number().int().min(1).openapi({ example: 131 }),
+    }),
+    cinema: z.object({
+      id: z.uuid().openapi({ example: '22222222-2222-4222-8222-222222222201' }),
+      name: z.string().min(1).max(150).openapi({ example: 'CineVN Nguyễn Văn Cừ' }),
+      address: z.string().min(1).max(500).openapi({ example: '227 Nguyễn Văn Cừ, Quận 5, TP.HCM' }),
+      city: z.string().min(1).max(100).openapi({ example: 'TP. Hồ Chí Minh' }),
+    }),
+    auditorium: z.object({
+      id: z.uuid().openapi({ example: '33333333-3333-4333-8333-333333333301' }),
+      name: z.string().min(1).max(100).openapi({ example: 'Phòng 1' }),
+    }),
+  })
+  .openapi('BookingLookupShowtime');
+
+export const BookingLookupDtoSchema = z
+  .object({
+    bookingCode: bookingCodeSchema,
+    status: showtimeBookingStatusSchema.openapi({ example: 'confirmed' }),
+    customer: BookingLookupCustomerSchema,
+    showtime: BookingLookupShowtimeSchema,
+    tickets: z.array(BookingTicketItemSchema),
+    concessions: z.array(BookingConcessionLineSchema),
+    ticketsTotalVnd: z.number().int().min(0).openapi({ example: 190000 }),
+    concessionsTotalVnd: z.number().int().min(0).openapi({ example: 89000 }),
+    totalAmountVnd: z.number().int().min(0).openapi({ example: 279000 }),
+    qrPayload: z.string().nullable().openapi({
+      example: '{"bookingCode":"CVN-ABCD2345","showtimeId":"55555555-5555-4555-8555-555555555501","sig":"..."}',
+      description: 'Chuỗi mã QR đã ký HMAC-SHA256 (chỉ trả khi đơn ở trạng thái confirmed, còn lại là null)',
+    }),
+    checkedInAt: z.string().nullable().openapi({
+      example: null,
+      description: 'Thời điểm nhân viên rạp đã soát vé (ISO-8601) hoặc null nếu chưa soát',
+    }),
+    createdAt: z.string().openapi({ example: '2026-12-25T15:00:00.000Z' }),
+  })
+  .openapi('BookingLookup');
+
+export const BookingLookupResponseSchema = z
+  .object({
+    data: BookingLookupDtoSchema,
+  })
+  .openapi('BookingLookupResponse');
