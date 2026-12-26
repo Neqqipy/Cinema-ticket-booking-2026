@@ -239,7 +239,9 @@ describe.skipIf(!DB_URL)('POST /api/v1/bookings/cancel (PostgreSQL 17 - #43)', (
     expect(idorRes.status).toBe(404);
     expect(idorRes.body.error.code).toBe('BOOKING_NOT_FOUND');
 
-    // 3. Đã check-in -> 409 BOOKING_ALREADY_CHECKED_IN
+    // 3. Đã check-in -> 409 BOOKING_ALREADY_CHECKED_IN (dọn ghế cũ để không trùng uq_booking_seats_active_showtime_seat)
+    await db('booking_seats').del();
+    await db('bookings').del();
     await seedConfirmedBooking({
       bookingCode: 'CVN-CAN43CHK',
       hoursUntilShowtime: 6,
