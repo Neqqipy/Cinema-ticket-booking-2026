@@ -182,21 +182,52 @@ describe('calculateOrderTotal (pure function — Issue #20)', () => {
     expect(late.totalAmountVnd).toBe(80000);
   });
 
-  it('6. ném lỗi rõ ràng UNSUPPORTED_COUPLE_PRICING_SEMANTICS khi gặp ghế couple (FB-008 chưa chốt)', () => {
-    try {
-      calculateOrderTotal({
-        format: '2D',
-        startsAt: '2026-12-21T11:00:00.000Z',
-        seats: [
-          { seatId: 'c1', seatType: 'couple', coupleGroup: 'H-01' },
-          { seatId: 'c2', seatType: 'couple', coupleGroup: 'H-01' },
-        ],
-        pricingRules: SAMPLE_RULES,
-      });
-      expect.unreachable('Phải ném OrderCalculationError');
-    } catch (err) {
-      expect(err).toBeInstanceOf(OrderCalculationError);
-      expect(err.code).toBe('UNSUPPORTED_COUPLE_PRICING_SEMANTICS');
+  it('6. tính giá ghế đôi (couple - FB-008): 1 giá quy tắc cho cả cặp 2 ghế, chia đều nguyên VND xuống 2 ghế', () => {
+    const res = calculateOrderTotal({
+      format: '2D',
+      startsAt: '2026-12-21T11:00:00.000Z',
+      seats: [
+        { seatId: 'c1', seatType: 'couple', coupleGroup: 'H-01' },
+        { seatId: 'c2', seatType: 'couple', coupleGroup: 'H-01' },
+      ],
+      pricingRules: SAMPLE_RULES,
+    });
+    expect(res.ticketsTotalVnd).toBe(210000);
+    expect(res.totalAmountVnd).toBe(210000);
+    expect(res.tickets.map((t) => t.priceVnd)).toEqual([105000, 105000]);
+
+    // Trường hợp giá cặp là số lẻ: Math.ceil + Math.floor vẫn bằng chính xác giá cặp
+    const oddRules = SAMPLE_RULES.map((r) => (r.seatType === 'couple' ? { ...r, priceVnd: 195001 } : r));
+    const oddRes = calculateOrderTotal({
+      format: '2D',
+      startsAt: '2026-12-21T11:00:00.000Z',
+      seats: [
+        { seatId: 'c1', seatType: 'couple', coupleGroup: 'H-01' },
+        { seatId: 'c2', seatType: 'couple', coupleGroup: 'H-01' },
+      ],
+      pricingRules: oddRules,
+    });
+    expect(oddRes.tickets.map((t) => t.priceVnd)).toEqual([97501, 97500]);
+    expect(oddRes.ticketsTotalVnd).toBe(195001);
+  });
+
+  it('6b. ném lỗi INVALID_COUPLE_PAIR khi ghế đôi chọn lẻ 1 ghế hoặc thiếu coupleGroup', () => {
+    for (const badSeats of [
+      [{ seatId: 'c1', seatType: 'couple', coupleGroup: 'H-01' }],
+      [{ seatId: 'c1', seatType: 'couple', coupleGroup: null }],
+    ]) {
+      try {
+        calculateOrderTotal({
+          format: '2D',
+          startsAt: '2026-12-21T11:00:00.000Z',
+          seats: badSeats,
+          pricingRules: SAMPLE_RULES,
+        });
+        expect.unreachable('Phải ném INVALID_COUPLE_PAIR');
+      } catch (err) {
+        expect(err).toBeInstanceOf(OrderCalculationError);
+        expect(err.code).toBe('INVALID_COUPLE_PAIR');
+      }
     }
   });
 

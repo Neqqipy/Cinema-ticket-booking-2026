@@ -74,6 +74,10 @@ export function generateOpenApiDocument() {
         description: 'Truy vấn trạng thái sơ đồ ghế trực tiếp và giữ ghế tạm thời theo TTL',
       },
       {
+        name: 'Bookings',
+        description: 'Tạo đơn đặt vé cho Khách hàng đăng nhập và Khách vãng lai (Guest Checkout)',
+      },
+      {
         name: 'Staff Check-in',
         description:
           'Soát vé vào rạp bằng mã QR đã ký HMAC hoặc mã đặt chỗ nhập tay và danh sách khán giả theo suất chiếu',

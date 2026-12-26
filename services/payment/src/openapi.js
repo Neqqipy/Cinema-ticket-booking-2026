@@ -37,6 +37,10 @@ const idPathParam = {
   schema: { type: 'string', format: 'uuid' },
 };
 
+/** Endpoint nội bộ cần đồng thời API key và Service Token. */
+const internalSecurity = [{ apiKey: [], serviceToken: [] }];
+const unauthorized = errorResponse('Thiếu hoặc sai API key, Service Token, `aud`, `scope`, hoặc token hết hạn');
+
 /** Đặc tả OpenAPI 3.1 của Payment Service, phục vụ tại `GET /openapi.json`. */
 export const openApiDocument = {
   openapi: '3.1.0',
@@ -45,7 +49,7 @@ export const openApiDocument = {
     version: '0.1.0',
     description:
       'Dịch vụ thanh toán giả lập và hoàn tiền sở hữu CSDL riêng `cinema_payment`. ' +
-      'Xác thực S2S (API Key + Ed25519) bổ sung ở Issue #26 và gửi Webhook HMAC-SHA256 bổ sung ở Issue #30.',
+      'Chỉ Core API được gọi, xác thực bằng API key + Service Token Ed25519; kết quả gửi về qua Webhook HMAC-SHA256.',
   },
   servers: [{ url: 'http://localhost:3001', description: 'Local / Docker Compose' }],
   tags: [
@@ -69,6 +73,7 @@ export const openApiDocument = {
     '/api/v1/payments/sessions': {
       post: {
         tags: ['Payments'],
+        security: internalSecurity,
         operationId: 'createPaymentSession',
         summary: 'Tạo phiên thanh toán giả lập',
         parameters: [requestIdParam],
@@ -81,6 +86,7 @@ export const openApiDocument = {
             description: 'Tạo phiên thanh toán thành công (trạng thái pending)',
             content: { 'application/json': { schema: { $ref: '#/components/schemas/PaymentSingleResponse' } } },
           },
+          401: unauthorized,
           400: errorResponse('Body không phải JSON hợp lệ'),
           409: errorResponse('Đơn đặt chỗ đã được thanh toán thành công trước đó'),
           422: errorResponse('Dữ liệu đầu vào không hợp lệ'),
@@ -90,6 +96,7 @@ export const openApiDocument = {
     '/api/v1/payments': {
       get: {
         tags: ['Payments'],
+        security: internalSecurity,
         operationId: 'listPayments',
         summary: 'Lấy danh sách giao dịch thanh toán có phân trang',
         parameters: [
@@ -114,6 +121,7 @@ export const openApiDocument = {
             description: 'Danh sách giao dịch thanh toán',
             content: { 'application/json': { schema: { $ref: '#/components/schemas/PaymentListResponse' } } },
           },
+          401: unauthorized,
           422: errorResponse('Tham số truy vấn không hợp lệ'),
         },
       },
@@ -121,6 +129,7 @@ export const openApiDocument = {
     '/api/v1/payments/{id}': {
       get: {
         tags: ['Payments'],
+        security: internalSecurity,
         operationId: 'getPaymentById',
         summary: 'Xem chi tiết phiên thanh toán theo UUID',
         parameters: [requestIdParam, idPathParam],
@@ -129,6 +138,7 @@ export const openApiDocument = {
             description: 'Thông tin phiên thanh toán',
             content: { 'application/json': { schema: { $ref: '#/components/schemas/PaymentSingleResponse' } } },
           },
+          401: unauthorized,
           404: errorResponse('Không tìm thấy giao dịch thanh toán'),
           422: errorResponse('UUID không hợp lệ'),
         },
@@ -137,6 +147,7 @@ export const openApiDocument = {
     '/api/v1/payments/{id}/confirm': {
       post: {
         tags: ['Payments'],
+        security: internalSecurity,
         operationId: 'confirmPayment',
         summary: 'Xác nhận kết quả thanh toán giả lập (succeeded hoặc failed)',
         parameters: [requestIdParam, idPathParam],
@@ -149,6 +160,7 @@ export const openApiDocument = {
             description: 'Cập nhật trạng thái thanh toán thành công',
             content: { 'application/json': { schema: { $ref: '#/components/schemas/PaymentSingleResponse' } } },
           },
+          401: unauthorized,
           400: errorResponse('Body không phải JSON hợp lệ'),
           404: errorResponse('Không tìm thấy giao dịch thanh toán'),
           409: errorResponse('Trạng thái giao dịch không hợp lệ hoặc đơn đã thanh toán thành công'),
@@ -159,6 +171,7 @@ export const openApiDocument = {
     '/api/v1/payments/{id}/refund': {
       post: {
         tags: ['Payments'],
+        security: internalSecurity,
         operationId: 'refundPayment',
         summary: 'Xử lý hoàn tiền cho giao dịch đã thanh toán thành công',
         parameters: [requestIdParam, idPathParam],
@@ -171,6 +184,7 @@ export const openApiDocument = {
             description: 'Hoàn tiền thành công (trạng thái refunded)',
             content: { 'application/json': { schema: { $ref: '#/components/schemas/PaymentSingleResponse' } } },
           },
+          401: unauthorized,
           404: errorResponse('Không tìm thấy giao dịch thanh toán'),
           409: errorResponse('Giao dịch chưa thành công hoặc đã hoàn tiền trước đó'),
           422: errorResponse('Dữ liệu đầu vào không hợp lệ'),
@@ -179,6 +193,15 @@ export const openApiDocument = {
     },
   },
   components: {
+    securitySchemes: {
+      apiKey: { type: 'apiKey', in: 'header', name: 'x-api-key', description: 'API key nội bộ giữa các dịch vụ' },
+      serviceToken: {
+        type: 'http',
+        scheme: 'bearer',
+        bearerFormat: 'JWT',
+        description: 'Service Token ký Ed25519, hạn 60 giây, đúng `aud` và `scope`',
+      },
+    },
     schemas: {
       HealthResponse: {
         type: 'object',

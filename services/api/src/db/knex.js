@@ -1,5 +1,6 @@
 import { fileURLToPath } from 'node:url';
 import knex from 'knex';
+import { toPgSsl } from '@cinema/shared-schemas/env';
 
 export const MIGRATIONS_DIR = fileURLToPath(new URL('./migrations', import.meta.url));
 export const SEEDS_DIR = fileURLToPath(new URL('./seeds', import.meta.url));
@@ -18,12 +19,16 @@ export const DEFAULT_DB_ACQUIRE_TIMEOUT_MS = 10000;
  * @param {object} [options]
  * @param {import('knex').Knex.PoolConfig} [options.pool]
  * @param {number} [options.statementTimeoutMs] Giới hạn thời gian chạy tối đa 1 câu SQL (ms)
+ * @param {'disable' | 'require' | 'verify-full'} [options.ssl] Chế độ SSL (`DB_SSL`); mặc định disable
  */
-export function buildDbConfig(connectionString, { pool, statementTimeoutMs = DEFAULT_DB_STATEMENT_TIMEOUT_MS } = {}) {
+export function buildDbConfig(
+  connectionString,
+  { pool, statementTimeoutMs = DEFAULT_DB_STATEMENT_TIMEOUT_MS, ssl = 'disable' } = {},
+) {
   const connection =
     typeof connectionString === 'string'
-      ? { connectionString, statement_timeout: statementTimeoutMs }
-      : { ...connectionString, statement_timeout: statementTimeoutMs };
+      ? { connectionString, statement_timeout: statementTimeoutMs, ssl: toPgSsl(ssl) }
+      : { ...connectionString, statement_timeout: statementTimeoutMs, ssl: toPgSsl(ssl) };
 
   const max = pool?.max ?? DEFAULT_DB_POOL_MAX;
   const min = Math.min(pool?.min ?? DEFAULT_DB_POOL_MIN, max);
@@ -51,6 +56,7 @@ export function buildDbConfig(connectionString, { pool, statementTimeoutMs = DEF
  * @param {string} connectionString Chuỗi kết nối PostgreSQL (`CORE_DATABASE_URL`)
  * @param {object} [options]
  * @param {import('knex').Knex.PoolConfig} [options.pool]
+ * @param {'disable' | 'require' | 'verify-full'} [options.ssl] Chế độ SSL (`DB_SSL`); mặc định disable
  * @param {number} [options.statementTimeoutMs]
  */
 export function createDb(connectionString, options = {}) {

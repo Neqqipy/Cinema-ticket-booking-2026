@@ -8,6 +8,7 @@ import { createAdminUsersRouter } from './modules/admin-users/admin-users.routes
 import { createAnalyticsRouter } from './modules/analytics/analytics.routes.js';
 import { createAuditoriumsRouter } from './modules/auditoriums/auditoriums.routes.js';
 import { createAuthRouter } from './modules/auth/auth.routes.js';
+import { createBookingsRouter } from './modules/bookings/bookings.routes.js';
 import { createGenresRouter, createMoviesRouter } from './modules/catalog/catalog.routes.js';
 import { createStaffCheckInRouter } from './modules/check-in/check-in.routes.js';
 import { createCinemasRouter } from './modules/cinemas/cinemas.routes.js';
@@ -74,6 +75,9 @@ export function createApp({
   seatHoldRateLimitMax,
   seatHoldRateLimitWindowMs,
   seatHoldNewSessionRateLimitMax,
+  bookingsService,
+  bookingRateLimitMax,
+  bookingRateLimitWindowMs,
   checkInService,
   staffCheckInGuard,
   checkInRateLimitMax,
@@ -149,6 +153,17 @@ export function createApp({
         rateLimitMax: seatHoldRateLimitMax,
         rateLimitWindowMs: seatHoldRateLimitWindowMs,
         newSessionRateLimitMax: seatHoldNewSessionRateLimitMax,
+      }),
+    );
+  }
+  if (bookingsService) {
+    app.use(
+      '/api/v1/bookings',
+      createBookingsRouter({
+        bookingsService,
+        accessTokens,
+        rateLimitMax: bookingRateLimitMax,
+        rateLimitWindowMs: bookingRateLimitWindowMs,
       }),
     );
   }

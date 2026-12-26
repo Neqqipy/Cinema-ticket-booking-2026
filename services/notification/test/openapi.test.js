@@ -35,4 +35,10 @@ describe('Đặc tả OpenAPI 3.1', () => {
       expect(openApiDocument.components.schemas).toHaveProperty(name);
     }
   });
+
+  it('ẩn /openapi.json khi tắt exposeOpenApi (production)', async () => {
+    const res = await request(createApp({ exposeOpenApi: false })).get('/openapi.json');
+
+    expect(res.status).toBe(404);
+  });
 });

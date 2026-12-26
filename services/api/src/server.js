@@ -1,7 +1,9 @@
 import { createLogger } from '@cinema/observability';
 import { EnvValidationError } from '@cinema/shared-schemas/env';
+import { createServiceCredentials } from '@cinema/shared-schemas/s2s';
 import { createApp } from './app.js';
 import { createNotificationClient } from './clients/notification-client.js';
+import { createPaymentClient } from './clients/payment-client.js';
 import { SERVICE_NAME, loadEnv } from './config/env.js';
 import { createDb } from './db/knex.js';
 import { createAccessGuards } from './http/rbac.js';
@@ -10,6 +12,7 @@ import { createAnalyticsService } from './modules/analytics/analytics.service.js
 import { createAuditoriumsService } from './modules/auditoriums/auditoriums.service.js';
 import { createAuthService } from './modules/auth/auth.service.js';
 import { createAccessTokenService } from './modules/auth/tokens.js';
+import { createBookingsService } from './modules/bookings/bookings.service.js';
 import { createGenresService } from './modules/catalog/genres.service.js';
 import { createMoviesService } from './modules/catalog/movies.service.js';
 import { createCheckInService } from './modules/check-in/check-in.service.js';
@@ -36,6 +39,7 @@ const logger = createLogger({ service: SERVICE_NAME, level: env.LOG_LEVEL });
 const db = createDb(env.CORE_DATABASE_URL, {
   pool: { min: env.DB_POOL_MIN, max: env.DB_POOL_MAX },
   statementTimeoutMs: env.DB_STATEMENT_TIMEOUT_MS,
+  ssl: env.DB_SSL,
 });
 
 const accessTokens = createAccessTokenService({
@@ -44,9 +48,26 @@ const accessTokens = createAccessTokenService({
   audience: env.JWT_AUDIENCE,
 });
 
+// Header xác thực S2S (#26) cho mọi lời gọi từ Core API sang dịch vụ nội bộ.
+const serviceCredentials = createServiceCredentials({
+  apiKey: env.INTERNAL_API_KEY,
+  privateKey: env.SERVICE_TOKEN_ED25519_PRIVATE_KEY_BASE64,
+});
+
+const notificationClient = createNotificationClient({
+  baseUrl: env.NOTIFICATION_SERVICE_URL,
+  timeoutMs: env.NOTIFICATION_TIMEOUT_MS,
+  credentials: serviceCredentials,
+});
+const paymentClient = createPaymentClient({
+  baseUrl: env.PAYMENT_SERVICE_URL,
+  credentials: serviceCredentials,
+  timeoutMs: env.PAYMENT_TIMEOUT_MS,
+});
+
 const authService = createAuthService({
   db,
-  notificationClient: createNotificationClient({ baseUrl: env.NOTIFICATION_SERVICE_URL }),
+  notificationClient,
   webAppUrl: env.WEB_APP_URL,
   accessTokens,
   bcryptRounds: env.BCRYPT_ROUNDS,
@@ -68,6 +89,12 @@ const seatHoldsService = createSeatHoldsService({
   ttlSeconds: env.SEAT_HOLD_TTL_SECONDS,
   maxSeatsPerSession: env.SEAT_HOLD_MAX_SEATS,
 });
+const bookingsService = createBookingsService({
+  db,
+  paymentClient,
+  logger,
+  maxSeatsPerSession: env.SEAT_HOLD_MAX_SEATS,
+});
 const checkInService = createCheckInService({
   db,
   qrHmacSecret: env.QR_TICKET_HMAC_SECRET,
@@ -78,6 +105,29 @@ const paymentWebhookService = createPaymentWebhookService({
   secret: env.PAYMENT_WEBHOOK_HMAC_SECRET,
   toleranceSeconds: env.WEBHOOK_TOLERANCE_SECONDS,
   logger,
+  paymentClient,
+  qrHmacSecret: env.QR_TICKET_HMAC_SECRET,
+  onBookingConfirmed: async (confirmed) => {
+    await notificationClient.sendBookingConfirmation({
+      to: confirmed.customerEmail,
+      customerName: confirmed.customerName,
+      bookingCode: confirmed.bookingCode,
+      showtimeId: confirmed.showtimeId,
+      totalAmountVnd: confirmed.totalAmountVnd,
+      qrPayload: confirmed.qrPayload,
+    });
+  },
+  onLatePaymentRefunded: async (info) => {
+    if (!info.customerEmail) return;
+    await notificationClient.sendLatePaymentRefundNotice({
+      to: info.customerEmail,
+      customerName: info.customerName,
+      bookingCode: info.bookingCode,
+      amountVnd: info.amountVnd,
+      reason: info.reason,
+      refunded: info.refunded,
+    });
+  },
 });
 const shareService = createShareService({ db, moviesService });
 // RBAC (#25): Admin toàn chuỗi; Manager giới hạn theo cụm rạp; Staff/Manager soát vé theo cụm rạp.
@@ -98,6 +148,7 @@ const server = createApp({
   showtimeService,
   showtimeWriteGuard,
   seatHoldsService,
+  bookingsService,
   accessTokens,
   seatHoldRateLimitMax: env.SEAT_HOLD_RATE_LIMIT_MAX,
   seatHoldRateLimitWindowMs: env.SEAT_HOLD_RATE_LIMIT_WINDOW_MS,

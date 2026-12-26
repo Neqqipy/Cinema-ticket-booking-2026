@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
-import request from 'supertest';
 import { afterAll, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.js';
 import { createMailer } from '../src/mail/mailer.js';
+import { internalClient, serviceAuth } from './helpers.js';
 
 /**
  * Gửi thư thật qua SMTP của Mailpit rồi đọc lại bằng API HTTP của Mailpit.
@@ -34,7 +34,7 @@ describe.skipIf(!MAILPIT_URL)('Gửi email xác thực qua Mailpit (SMTP thật)
     port: SMTP_PORT,
     from: '"CinemaVN Ticket" <no-reply@cinemavn.demo>',
   });
-  const app = createApp({ mailer });
+  const app = createApp({ mailer, serviceAuth });
 
   afterAll(() => mailer.close());
 
@@ -42,7 +42,9 @@ describe.skipIf(!MAILPIT_URL)('Gửi email xác thực qua Mailpit (SMTP thật)
     const to = `khach.${randomUUID()}@example.com`;
     const verifyUrl = 'http://localhost:5173/verify-email?token=mailpit-test';
 
-    const res = await request(app)
+    const res = await (
+      await internalClient(app)
+    )
       .post('/api/v1/notifications/email-verification')
       .send({ to, fullName: 'Nguyễn <b>Khách</b> Mới', verifyUrl });
 
@@ -61,7 +63,9 @@ describe.skipIf(!MAILPIT_URL)('Gửi email xác thực qua Mailpit (SMTP thật)
     // Cổng 9 (discard) không có SMTP: kết nối bị từ chối ngay.
     const deadMailer = createMailer({ host: '127.0.0.1', port: 9, from: 'no-reply@cinemavn.demo' });
 
-    const res = await request(createApp({ mailer: deadMailer }))
+    const res = await (
+      await internalClient(createApp({ mailer: deadMailer, serviceAuth }))
+    )
       .post('/api/v1/notifications/email-verification')
       .send({ to: 'an@example.com', fullName: 'Nguyễn An', verifyUrl: 'http://localhost:5173/verify-email?token=x' });
 

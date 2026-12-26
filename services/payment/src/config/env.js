@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { envFields, parseEnv } from '@cinema/shared-schemas/env';
+import { envFields, parseEnv, withPlatformPort } from '@cinema/shared-schemas/env';
+import { s2sEnvFields } from '@cinema/shared-schemas/s2s';
 
 export const SERVICE_NAME = 'payment';
 
@@ -15,6 +16,8 @@ export const envSchema = z.object({
   PAYMENT_PORT: envFields.port(),
   /** CSDL riêng `cinema_payment` */
   PAYMENT_DATABASE_URL: envFields.databaseUrl(),
+  /** SSL tới PostgreSQL: disable (local) | require (Supabase/Render) | verify-full; mặc định disable */
+  DB_SSL: envFields.dbSsl(),
   /** Khóa bí mật ký HMAC-SHA256 cho webhook thanh toán (tối thiểu 32 byte) */
   PAYMENT_WEBHOOK_HMAC_SECRET: envFields
     .string()
@@ -22,6 +25,14 @@ export const envSchema = z.object({
       (value) => Buffer.byteLength(value, 'utf8') >= 32,
       'PAYMENT_WEBHOOK_HMAC_SECRET phải dài tối thiểu 32 byte',
     ),
+  /** API key chung cho lời gọi nội bộ (tối thiểu 32 byte) */
+  INTERNAL_API_KEY: s2sEnvFields.apiKey(),
+  /** Khóa công khai Ed25519 kiểm chứng Service Token do Core API ký */
+  SERVICE_TOKEN_ED25519_PUBLIC_KEY_BASE64: s2sEnvFields.publicKey(),
+  /** Khóa ký checkout token cho trang /checkout/:id (tối thiểu 32 byte) */
+  CHECKOUT_TOKEN_SECRET: envFields
+    .string()
+    .refine((value) => Buffer.byteLength(value, 'utf8') >= 32, 'CHECKOUT_TOKEN_SECRET phải dài tối thiểu 32 byte'),
   /** URL đích trên Core API để đẩy webhook thanh toán */
   CORE_WEBHOOK_URL: envFields.url(),
   /** Thời gian chờ tối đa cho mỗi lần gọi webhook (ms, 500-30000); mặc định 5000 */
@@ -33,7 +44,10 @@ export const envSchema = z.object({
     .default(5000),
 });
 
-/** Đọc và kiểm chứng env; ném `EnvValidationError` liệt kê mọi biến thiếu/sai. */
+/**
+ * Đọc và kiểm chứng env; ném `EnvValidationError` liệt kê mọi biến thiếu/sai.
+ * Khi chạy trên Cloud (Render), `PAYMENT_PORT` lấy theo `PORT` do nền tảng cấp nếu chưa khai báo.
+ */
 export function loadEnv(source = process.env) {
-  return parseEnv(SERVICE_NAME, envSchema, source);
+  return parseEnv(SERVICE_NAME, envSchema, withPlatformPort(source, 'PAYMENT_PORT'));
 }

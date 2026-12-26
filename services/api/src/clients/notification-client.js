@@ -1,33 +1,52 @@
 import { fetchWithRequestId } from '@cinema/observability';
+import { S2S_AUDIENCES, S2S_SCOPES } from '@cinema/shared-schemas/s2s';
 
 /**
  * Đường dẫn nội bộ của Notification Service gửi email xác thực. Body theo `emailVerificationBodySchema`
  * (`@cinema/shared-schemas/notification`); thành công trả 202, SMTP lỗi trả 502.
  */
 export const EMAIL_VERIFICATION_PATH = '/api/v1/notifications/email-verification';
+/** Đường dẫn nội bộ gửi email vé điện tử kèm mã QR (hoàn thiện ở Issue #35). */
+export const BOOKING_CONFIRMATION_PATH = '/api/v1/notifications/booking-confirmation';
+/** Đường dẫn nội bộ gửi email thông báo hoàn tiền / hủy vé (hoàn thiện ở Issue #35). */
+export const BOOKING_REFUNDED_PATH = '/api/v1/notifications/booking-refunded';
 
 /**
  * Client gọi Notification Service. Header `x-request-id` được truyền tiếp tự động để log hai dịch vụ
- * nối được với nhau. Xác thực S2S (API key + token Ed25519) bổ sung ở issue #26.
+ * nối được với nhau. Mỗi lời gọi kèm API key và Service Token Ed25519 hạn 60 giây.
  *
  * @param {object} options
  * @param {string} options.baseUrl Ví dụ `http://notification:3002`
+ * @param {ReturnType<import('@cinema/shared-schemas/s2s').createServiceCredentials>} options.credentials
  * @param {typeof fetch} [options.fetch] Thay thế trong test
  * @param {number} [options.timeoutMs]
  */
-export function createNotificationClient({ baseUrl, fetch = fetchWithRequestId, timeoutMs = 5000 }) {
+export function createNotificationClient({ baseUrl, credentials, fetch = fetchWithRequestId, timeoutMs = 5000 }) {
+  async function postNotification(path, body) {
+    const res = await fetch(new URL(path, baseUrl), {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        ...(await credentials.headers({
+          audience: S2S_AUDIENCES.NOTIFICATION,
+          scope: S2S_SCOPES.NOTIFICATION_SEND,
+        })),
+      },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    if (!res.ok) {
+      throw new Error(`Notification Service trả HTTP ${res.status}`);
+    }
+  }
+
   return {
     /** Ném lỗi khi Notification Service không phản hồi 2xx. */
-    async sendEmailVerification({ to, fullName, verifyUrl }) {
-      const res = await fetch(new URL(EMAIL_VERIFICATION_PATH, baseUrl), {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ to, fullName, verifyUrl }),
-        signal: AbortSignal.timeout(timeoutMs),
-      });
-      if (!res.ok) {
-        throw new Error(`Notification Service trả HTTP ${res.status}`);
-      }
-    },
+    sendEmailVerification: ({ to, fullName, verifyUrl }) =>
+      postNotification(EMAIL_VERIFICATION_PATH, { to, fullName, verifyUrl }),
+    /** Gửi email vé điện tử kèm payload mã QR đã ký HMAC (best-effort phía người gọi). */
+    sendBookingConfirmation: (payload) => postNotification(BOOKING_CONFIRMATION_PATH, payload),
+    /** Gửi email thông báo hoàn tiền tự động khi thanh toán về muộn (Late Payment). */
+    sendLatePaymentRefundNotice: (payload) => postNotification(BOOKING_REFUNDED_PATH, payload),
   };
 }

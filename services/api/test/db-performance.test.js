@@ -1,3 +1,4 @@
+import { generateKeyPairSync } from 'node:crypto';
 import { EnvValidationError } from '@cinema/shared-schemas/env';
 import request from 'supertest';
 import { describe, expect, it, vi } from 'vitest';
@@ -20,10 +21,15 @@ const BASE_ENV = {
   CORE_DATABASE_URL: 'postgresql://postgres:postgres_test_only@localhost:5432/cinema_core',
   CORS_ORIGIN: 'http://localhost:5173',
   NOTIFICATION_SERVICE_URL: 'http://localhost:3002',
+  PAYMENT_SERVICE_URL: 'http://localhost:3001',
   WEB_APP_URL: 'http://localhost:5173',
   JWT_ACCESS_SECRET: 'change_me_test_secret_at_least_32_characters_long',
   QR_TICKET_HMAC_SECRET: 'change_me_qr_hmac_secret_at_least_32_characters',
   PAYMENT_WEBHOOK_HMAC_SECRET: 'change_me_webhook_hmac_secret_at_least_32_chars',
+  INTERNAL_API_KEY: 'change_me_internal_api_key_at_least_32_chars',
+  SERVICE_TOKEN_ED25519_PRIVATE_KEY_BASE64: generateKeyPairSync('ed25519')
+    .privateKey.export({ type: 'pkcs8', format: 'der' })
+    .toString('base64'),
   JWT_ISSUER: 'cinema-core-api',
   JWT_AUDIENCE: 'cinema-web-client',
 };
@@ -36,6 +42,7 @@ describe('DB performance config (Knex pool, statement_timeout) & HTTP gzip compr
     expect(cfg.connection).toEqual({
       connectionString: 'postgresql://postgres:postgres_test_only@localhost:5432/cinema_core',
       statement_timeout: DEFAULT_DB_STATEMENT_TIMEOUT_MS,
+      ssl: false,
     });
     expect(cfg.acquireConnectionTimeout).toBe(DEFAULT_DB_ACQUIRE_TIMEOUT_MS);
     expect(cfg.pool).toEqual({

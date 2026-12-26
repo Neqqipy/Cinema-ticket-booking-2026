@@ -62,7 +62,52 @@ export const envFields = {
 
   /** Mức log của pino; mặc định info. */
   logLevel: () => z.enum(LOG_LEVELS, { error: `Chỉ nhận một trong: ${LOG_LEVELS.join(', ')}` }).default('info'),
+
+  /**
+   * Chế độ SSL khi kết nối PostgreSQL (`DB_SSL`); mặc định `disable` cho Docker Compose local.
+   * - `require`: mã hóa kết nối, không kiểm chứng chứng chỉ (Supabase pooler, Render Postgres).
+   * - `verify-full`: mã hóa và kiểm chứng chứng chỉ theo CA hệ thống.
+   */
+  dbSsl: () => z.enum(DB_SSL_MODES, { error: `Chỉ nhận một trong: ${DB_SSL_MODES.join(', ')}` }).default('disable'),
+
+  /** Cờ bật/tắt nhận chuỗi `true`/`false`; mặc định theo `defaultValue`. */
+  boolean: (defaultValue) =>
+    z
+      .enum(['true', 'false'], { error: 'Chỉ nhận true hoặc false' })
+      .default(String(defaultValue))
+      .transform((value) => value === 'true'),
 };
+
+/** Các chế độ hợp lệ cho biến `DB_SSL`. */
+export const DB_SSL_MODES = ['disable', 'require', 'verify-full'];
+
+/**
+ * Đổi chế độ `DB_SSL` sang tùy chọn `ssl` của node-postgres.
+ *
+ * @param {'disable' | 'require' | 'verify-full'} mode
+ * @returns {false | { rejectUnauthorized: boolean }}
+ */
+export function toPgSsl(mode = 'disable') {
+  if (mode === 'require') return { rejectUnauthorized: false };
+  if (mode === 'verify-full') return { rejectUnauthorized: true };
+  return false;
+}
+
+/**
+ * Nền tảng Cloud (Render, Railway, Heroku) cấp cổng qua biến `PORT`. Trả về bản sao `source`
+ * trong đó `key` (ví dụ `API_PORT`) lấy giá trị `PORT` khi `key` chưa được khai báo;
+ * biến riêng của dịch vụ vẫn được ưu tiên để chạy nhiều dịch vụ trên cùng một máy.
+ *
+ * @param {Record<string, string | undefined>} source
+ * @param {string} key
+ */
+export function withPlatformPort(source, key) {
+  const own = source[key];
+  if ((own === undefined || String(own).trim() === '') && source.PORT !== undefined) {
+    return { ...source, [key]: source.PORT };
+  }
+  return source;
+}
 
 /**
  * Kiểm chứng `source` (mặc định `process.env`) theo `schema`.
