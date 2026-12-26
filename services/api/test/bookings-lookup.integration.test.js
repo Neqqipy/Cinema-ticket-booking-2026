@@ -10,7 +10,7 @@ import { verifyQrTicketSignature } from '../src/modules/check-in/qr-signature.js
 const DB_URL = process.env.TEST_CORE_DATABASE_URL;
 const QR_SECRET = 'test_qr_hmac_secret_key_for_lookup_integration_32bytes';
 
-describe.skipIf(!DB_URL)('GET /api/v1/bookings/lookup (PostgreSQL 17 - #40)', () => {
+describe.skipIf(!DB_URL)('POST /api/v1/bookings/lookup (PostgreSQL 17 - #40)', () => {
   let db;
   let app;
   let showtime;
@@ -50,7 +50,7 @@ describe.skipIf(!DB_URL)('GET /api/v1/bookings/lookup (PostgreSQL 17 - #40)', ()
     await db?.destroy();
   });
 
-  it('tra cứu thành công đơn confirmed: mask email/SĐT, có Cache-Control: no-store và qrPayload hợp lệ', async () => {
+  it('tra cứu thành công đơn confirmed khi khớp mã + email (không phân biệt hoa/thường): mask PII, no-store và qrPayload hợp lệ', async () => {
     const [booking] = await db('bookings')
       .insert({
         booking_code: 'CVN-LK40CONF',
@@ -79,7 +79,9 @@ describe.skipIf(!DB_URL)('GET /api/v1/bookings/lookup (PostgreSQL 17 - #40)', ()
       unit_price_vnd: concession.price_vnd,
     });
 
-    const res = await request(app).get('/api/v1/bookings/lookup').query({ bookingCode: 'cvn-lk40conf' });
+    const res = await request(app)
+      .post('/api/v1/bookings/lookup')
+      .send({ bookingCode: 'cvn-lk40conf', email: 'NGUYENVANAN@EXAMPLE.COM' });
 
     expect(res.status).toBe(200);
     expect(res.headers['cache-control']).toBe('no-store');
@@ -109,6 +111,36 @@ describe.skipIf(!DB_URL)('GET /api/v1/bookings/lookup (PostgreSQL 17 - #40)', ()
     ).toBe(true);
   });
 
+  it('trả 404 thống nhất khi đúng mã đặt chỗ nhưng sai email, sai định dạng mã, hoặc mã không tồn tại', async () => {
+    await db('bookings').insert({
+      booking_code: 'CVN-LK40AUTH',
+      showtime_id: showtime.id,
+      customer_name: 'Nguyễn Văn An',
+      customer_email: 'an@example.com',
+      customer_phone: '0901234567',
+      total_amount_vnd: 95000,
+      status: 'confirmed',
+    });
+
+    const wrongEmail = await request(app)
+      .post('/api/v1/bookings/lookup')
+      .send({ bookingCode: 'CVN-LK40AUTH', email: 'khac@example.com' });
+    const badCodeFormat = await request(app)
+      .post('/api/v1/bookings/lookup')
+      .send({ bookingCode: '!!', email: 'an@example.com' });
+    const notFound = await request(app)
+      .post('/api/v1/bookings/lookup')
+      .send({ bookingCode: 'CVN-NOTFOUND', email: 'an@example.com' });
+
+    for (const res of [wrongEmail, badCodeFormat, notFound]) {
+      expect(res.status).toBe(404);
+      expect(res.headers['cache-control']).toBe('no-store');
+      expect(res.body.error.code).toBe('BOOKING_NOT_FOUND');
+    }
+    expect(wrongEmail.body.error.message).toBe(notFound.body.error.message);
+    expect(badCodeFormat.body.error.message).toBe(notFound.body.error.message);
+  });
+
   it('đơn cancelled trả qrPayload = null và vẫn hiển thị danh sách ghế từng đặt (is_active = false)', async () => {
     const [booking] = await db('bookings')
       .insert({
@@ -130,7 +162,9 @@ describe.skipIf(!DB_URL)('GET /api/v1/bookings/lookup (PostgreSQL 17 - #40)', ()
       is_active: false,
     });
 
-    const res = await request(app).get('/api/v1/bookings/lookup').query({ bookingCode: 'CVN-LK40CANC' });
+    const res = await request(app)
+      .post('/api/v1/bookings/lookup')
+      .send({ bookingCode: 'CVN-LK40CANC', email: 'binh@example.com' });
 
     expect(res.status).toBe(200);
     expect(res.headers['cache-control']).toBe('no-store');
@@ -138,13 +172,5 @@ describe.skipIf(!DB_URL)('GET /api/v1/bookings/lookup (PostgreSQL 17 - #40)', ()
     expect(res.body.data.qrPayload).toBeNull();
     expect(res.body.data.customer.phoneMasked).toBeNull();
     expect(res.body.data.tickets).toHaveLength(1);
-  });
-
-  it('trả 404 BOOKING_NOT_FOUND khi không có mã đặt chỗ (chống IDOR)', async () => {
-    const res = await request(app).get('/api/v1/bookings/lookup').query({ bookingCode: 'CVN-NOTFOUND' });
-
-    expect(res.status).toBe(404);
-    expect(res.headers['cache-control']).toBe('no-store');
-    expect(res.body.error.code).toBe('BOOKING_NOT_FOUND');
   });
 });

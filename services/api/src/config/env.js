@@ -108,7 +108,7 @@ export const envSchema = z
       .min(1000, 'SEAT_HOLD_RATE_LIMIT_WINDOW_MS phải từ 1000 đến 3600000')
       .max(3600000, 'SEAT_HOLD_RATE_LIMIT_WINDOW_MS phải từ 1000 đến 3600000')
       .default(60000),
-    /** Giới hạn số lần gọi GET /bookings/lookup trong mỗi cửa sổ rate limit (1-1000); mặc định 20 */
+    /** Giới hạn số lần gọi POST /bookings/lookup trong mỗi cửa sổ rate limit (1-1000); mặc định 20 */
     BOOKING_LOOKUP_RATE_LIMIT_MAX: z.coerce
       .number({ error: 'Phải là số nguyên' })
       .int('Phải là số nguyên')

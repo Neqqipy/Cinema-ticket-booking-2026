@@ -4,14 +4,14 @@ import {
   BOOKING_CREATE_RATE_LIMIT_WINDOW_MS,
   BOOKING_LOOKUP_RATE_LIMIT_MAX,
   BOOKING_LOOKUP_RATE_LIMIT_WINDOW_MS,
-  BookingLookupQuerySchema,
+  BookingLookupBodySchema,
   CreateBookingBodySchema,
 } from '@cinema/shared-schemas/bookings';
 import { holdTokenSchema } from '@cinema/shared-schemas/seat-holds';
 import { optionalAuthenticate } from '../../http/authenticate.js';
 import { HttpError } from '../../http/errors.js';
 import { createRateLimiter } from '../../http/rate-limit.js';
-import { validateBody, validateQuery } from '../../http/validate.js';
+import { validateBody } from '../../http/validate.js';
 
 /**
  * Router đặt vé `/api/v1/bookings` (Issue #32):
@@ -62,9 +62,10 @@ export function createBookingsRouter({
     next();
   });
 
-  router.get('/lookup', maybeAuth, lookupRateLimiter, validateQuery(BookingLookupQuerySchema), async (req, res) => {
+  router.post('/lookup', maybeAuth, lookupRateLimiter, validateBody(BookingLookupBodySchema), async (req, res) => {
     const data = await bookingsService.lookupBookingByCode({
-      bookingCode: req.validatedQuery.bookingCode,
+      bookingCode: req.body.bookingCode,
+      email: req.body.email,
     });
     res.json({ data });
   });

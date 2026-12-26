@@ -57,53 +57,64 @@ const SAMPLE_LOOKUP = {
   createdAt: '2026-12-25T15:00:00.000Z',
 };
 
-describe('GET /api/v1/bookings/lookup (routes #40)', () => {
-  it('trả 200 kèm Cache-Control: no-store, chuẩn hóa mã in hoa và không lộ PII thô', async () => {
+describe('POST /api/v1/bookings/lookup (routes #40)', () => {
+  it('trả 200 kèm Cache-Control: no-store, chuẩn hóa mã in hoa + email chữ thường và không lộ PII thô', async () => {
     const lookupBookingByCode = vi.fn().mockResolvedValue(SAMPLE_LOOKUP);
     const app = createApp({
       bookingsService: { createBooking: vi.fn(), lookupBookingByCode },
     });
 
-    const res = await request(app).get('/api/v1/bookings/lookup').query({ bookingCode: '  cvn-abcd2345 ' });
+    const res = await request(app)
+      .post('/api/v1/bookings/lookup')
+      .send({ bookingCode: '  cvn-abcd2345 ', email: '  NguyenVanAn@Example.COM  ' });
 
     expect(res.status).toBe(200);
     expect(res.headers['cache-control']).toBe('no-store');
-    expect(lookupBookingByCode).toHaveBeenCalledWith({ bookingCode: 'CVN-ABCD2345' });
+    expect(lookupBookingByCode).toHaveBeenCalledWith({
+      bookingCode: 'CVN-ABCD2345',
+      email: 'nguyenvanan@example.com',
+    });
     expect(BookingLookupResponseSchema.parse(res.body)).toEqual({ data: SAMPLE_LOOKUP });
     expect(res.body.data).not.toHaveProperty('userId');
     expect(res.body.data).not.toHaveProperty('customerEmail');
     expect(res.body.data).not.toHaveProperty('customerPhone');
   });
 
-  it('trả 404 BOOKING_NOT_FOUND kèm Cache-Control: no-store khi mã không tồn tại (chống IDOR)', async () => {
+  it('trả 404 BOOKING_NOT_FOUND kèm Cache-Control: no-store khi không tìm thấy hoặc sai email (chống IDOR)', async () => {
     const lookupBookingByCode = vi
       .fn()
-      .mockRejectedValue(new HttpError(404, 'BOOKING_NOT_FOUND', 'Không tìm thấy đơn đặt vé phù hợp với mã đặt chỗ'));
+      .mockRejectedValue(
+        new HttpError(404, 'BOOKING_NOT_FOUND', 'Không tìm thấy đơn đặt vé phù hợp với mã đặt chỗ và email'),
+      );
     const app = createApp({
       bookingsService: { createBooking: vi.fn(), lookupBookingByCode },
     });
 
-    const res = await request(app).get('/api/v1/bookings/lookup').query({ bookingCode: 'CVN-KHONGTONTAI' });
+    const res = await request(app)
+      .post('/api/v1/bookings/lookup')
+      .send({ bookingCode: 'CVN-ABCD2345', email: 'sai@example.com' });
 
     expect(res.status).toBe(404);
     expect(res.headers['cache-control']).toBe('no-store');
     expect(res.body.error.code).toBe('BOOKING_NOT_FOUND');
   });
 
-  it('trả 422 VALIDATION_ERROR khi thiếu hoặc sai định dạng bookingCode', async () => {
+  it('trả 422 VALIDATION_ERROR khi thiếu bookingCode hoặc email sai định dạng', async () => {
     const lookupBookingByCode = vi.fn();
     const app = createApp({
       bookingsService: { createBooking: vi.fn(), lookupBookingByCode },
     });
 
-    const missing = await request(app).get('/api/v1/bookings/lookup');
+    const missing = await request(app).post('/api/v1/bookings/lookup').send({});
     expect(missing.status).toBe(422);
     expect(missing.body.error.code).toBe('VALIDATION_ERROR');
     expect(missing.headers['cache-control']).toBe('no-store');
 
-    const invalid = await request(app).get('/api/v1/bookings/lookup').query({ bookingCode: '!!' });
-    expect(invalid.status).toBe(422);
-    expect(invalid.body.error.details[0].field).toBe('bookingCode');
+    const badEmail = await request(app)
+      .post('/api/v1/bookings/lookup')
+      .send({ bookingCode: 'CVN-ABCD2345', email: 'khong-hop-le' });
+    expect(badEmail.status).toBe(422);
+    expect(badEmail.body.error.details[0].field).toBe('email');
     expect(lookupBookingByCode).not.toHaveBeenCalled();
   });
 
@@ -115,9 +126,10 @@ describe('GET /api/v1/bookings/lookup (routes #40)', () => {
       bookingLookupRateLimitWindowMs: 60000,
     });
 
-    const r1 = await request(app).get('/api/v1/bookings/lookup').query({ bookingCode: 'CVN-ABCD2345' });
-    const r2 = await request(app).get('/api/v1/bookings/lookup').query({ bookingCode: 'CVN-ABCD2345' });
-    const r3 = await request(app).get('/api/v1/bookings/lookup').query({ bookingCode: 'CVN-ABCD2345' });
+    const payload = { bookingCode: 'CVN-ABCD2345', email: 'nguyenvanan@example.com' };
+    const r1 = await request(app).post('/api/v1/bookings/lookup').send(payload);
+    const r2 = await request(app).post('/api/v1/bookings/lookup').send(payload);
+    const r3 = await request(app).post('/api/v1/bookings/lookup').send(payload);
 
     expect(r1.status).toBe(200);
     expect(r2.status).toBe(200);

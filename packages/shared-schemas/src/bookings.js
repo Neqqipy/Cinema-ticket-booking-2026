@@ -134,15 +134,24 @@ export const CreateBookingResponseSchema = z
   })
   .openapi('CreateBookingResponse');
 
-/** Query của `GET /api/v1/bookings/lookup`: tra cứu vé bằng mã đặt chỗ cho khách vãng lai. */
-export const BookingLookupQuerySchema = z
+/** Body của `POST /api/v1/bookings/lookup`: tra cứu vé bằng mã đặt chỗ kèm email xác minh. */
+export const BookingLookupBodySchema = z
   .object({
-    bookingCode: bookingCodeSchema.openapi({
-      example: 'CVN-ABCD2345',
-      description: 'Mã đặt chỗ cần tra cứu (không phân biệt chữ hoa/thường)',
-    }),
+    bookingCode: z
+      .string({ error: 'Mã đặt chỗ là bắt buộc' })
+      .trim()
+      .min(1, 'Vui lòng nhập mã đặt chỗ')
+      .max(64, 'Mã đặt chỗ quá dài')
+      .transform((value) => value.toUpperCase())
+      .openapi({
+        example: 'CVN-ABCD2345',
+        description: 'Mã đặt chỗ cần tra cứu (không phân biệt chữ hoa/thường; sai định dạng sẽ trả 404 thống nhất)',
+      }),
+    email: emailSchema,
   })
-  .openapi('BookingLookupQuery');
+  .openapi('BookingLookupBody', {
+    description: 'Thông tin tra cứu vé gồm mã đặt chỗ và email đặt vé (gửi qua POST body để không lộ email trên URL)',
+  });
 
 export const BookingLookupCustomerSchema = z
   .object({

@@ -1,4 +1,5 @@
 import { getLogger } from '@cinema/observability';
+import { BOOKING_CODE_REGEX } from '@cinema/shared-schemas/payment';
 import { OrderCalculationError, calculateOrderTotal } from '@cinema/shared-schemas/pricing';
 import { DEFAULT_MAX_SEATS_PER_SELECTION, validateSeatSelection } from '@cinema/shared-schemas/seat-rules';
 import { HttpError } from '../../http/errors.js';
@@ -439,15 +440,30 @@ export function createBookingsService({
     },
 
     /**
-     * Tra cứu thông tin vé bằng mã đặt chỗ cho khách vãng lai (Issue #40).
+     * Tra cứu thông tin vé bằng mã đặt chỗ kèm email đặt vé cho khách vãng lai (Issue #40).
      * - Che bớt email/SĐT (PII masking).
-     * - Trả 404 thống nhất khi không tìm thấy để chống IDOR.
+     * - Trả 404 thống nhất khi mã sai định dạng, không tồn tại hoặc không khớp email (không phân biệt hoa/thường) để chống IDOR.
      * - Chỉ trả `qrPayload` đã ký HMAC khi đơn ở trạng thái `confirmed`.
      */
-    async lookupBookingByCode({ bookingCode }) {
+    async lookupBookingByCode({ bookingCode, email }) {
       const normalizedCode = String(bookingCode ?? '')
         .trim()
         .toUpperCase();
+      const normalizedEmail = String(email ?? '')
+        .trim()
+        .toLowerCase();
+
+      const notFoundError = () =>
+        new HttpError(404, 'BOOKING_NOT_FOUND', 'Không tìm thấy đơn đặt vé phù hợp với mã đặt chỗ và email');
+
+      if (
+        normalizedCode.length < 3 ||
+        normalizedCode.length > 32 ||
+        !BOOKING_CODE_REGEX.test(normalizedCode) ||
+        !normalizedEmail
+      ) {
+        throw notFoundError();
+      }
 
       const booking = await db('bookings as b')
         .join('showtimes as s', 's.id', 'b.showtime_id')
@@ -455,6 +471,7 @@ export function createBookingsService({
         .join('cinemas as c', 'c.id', 's.cinema_id')
         .join('auditoriums as a', 'a.id', 's.auditorium_id')
         .where('b.booking_code', normalizedCode)
+        .whereRaw('LOWER(b.customer_email) = ?', [normalizedEmail])
         .first(
           'b.id',
           'b.booking_code',
@@ -485,7 +502,7 @@ export function createBookingsService({
         );
 
       if (!booking) {
-        throw new HttpError(404, 'BOOKING_NOT_FOUND', 'Không tìm thấy đơn đặt vé phù hợp với mã đặt chỗ');
+        throw notFoundError();
       }
 
       const [tickets, concessions] = await Promise.all([

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BookingLookupQuerySchema, BookingLookupResponseSchema, CreateBookingBodySchema } from '../src/bookings.js';
+import { BookingLookupBodySchema, BookingLookupResponseSchema, CreateBookingBodySchema } from '../src/bookings.js';
 
 const SHOWTIME_ID = '55555555-5555-4555-8555-555555555501';
 const CONCESSION_ID = '77777777-7777-4777-8777-777777777701';
@@ -74,14 +74,28 @@ describe('CreateBookingBodySchema (#32)', () => {
   });
 });
 
-describe('BookingLookupQuerySchema & BookingLookupResponseSchema (#40)', () => {
-  it('chuẩn hóa trim và chuyển chữ in hoa cho bookingCode', () => {
-    const parsed = BookingLookupQuerySchema.parse({ bookingCode: '  cvn-abcd2345  ' });
-    expect(parsed).toEqual({ bookingCode: 'CVN-ABCD2345' });
+describe('BookingLookupBodySchema & BookingLookupResponseSchema (#40)', () => {
+  it('chuẩn hóa bookingCode in hoa và email chữ thường', () => {
+    const parsed = BookingLookupBodySchema.parse({
+      bookingCode: '  cvn-abcd2345  ',
+      email: '  Khach@Example.COM  ',
+    });
+    expect(parsed).toEqual({
+      bookingCode: 'CVN-ABCD2345',
+      email: 'khach@example.com',
+    });
   });
 
-  it.each(['', '  ', 'AB', 'CVN_INVALID!', 'A'.repeat(33)])('từ chối mã đặt chỗ sai định dạng: %j', (bookingCode) => {
-    expect(BookingLookupQuerySchema.safeParse({ bookingCode }).success).toBe(false);
+  it('từ chối khi thiếu bookingCode hoặc email không đúng định dạng', () => {
+    expect(BookingLookupBodySchema.safeParse({ bookingCode: '   ', email: 'khach@example.com' }).success).toBe(false);
+    expect(BookingLookupBodySchema.safeParse({ bookingCode: 'CVN-ABCD2345', email: 'khong-phai-email' }).success).toBe(
+      false,
+    );
+  });
+
+  it('cho phép mã đặt chỗ sai định dạng đi qua schema để service trả 404 thống nhất', () => {
+    const parsed = BookingLookupBodySchema.parse({ bookingCode: '!!', email: 'khach@example.com' });
+    expect(parsed.bookingCode).toBe('!!');
   });
 
   it('chấp nhận payload phản hồi tra cứu vé đã che PII', () => {
