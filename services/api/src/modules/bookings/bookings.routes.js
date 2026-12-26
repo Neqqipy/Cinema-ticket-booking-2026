@@ -6,12 +6,13 @@ import {
   BOOKING_LOOKUP_RATE_LIMIT_WINDOW_MS,
   BookingLookupBodySchema,
   CreateBookingBodySchema,
+  listMyBookingsQuerySchema,
 } from '@cinema/shared-schemas/bookings';
 import { holdTokenSchema } from '@cinema/shared-schemas/seat-holds';
-import { optionalAuthenticate } from '../../http/authenticate.js';
+import { authenticate, optionalAuthenticate } from '../../http/authenticate.js';
 import { HttpError } from '../../http/errors.js';
 import { clientIpKey, createRateLimiter } from '../../http/rate-limit.js';
-import { validateBody } from '../../http/validate.js';
+import { validateBody, validateQuery } from '../../http/validate.js';
 
 /**
  * Router đặt vé `/api/v1/bookings` (Issue #32):
@@ -58,6 +59,12 @@ export function createBookingsRouter({
     res.set('Cache-Control', 'no-store');
     next();
   });
+
+  if (accessTokens) {
+    router.get('/me', authenticate(accessTokens), validateQuery(listMyBookingsQuerySchema), async (req, res) => {
+      res.json(await bookingsService.listMyBookings({ userId: req.auth.userId, ...req.validatedQuery }));
+    });
+  }
 
   router.post('/lookup', maybeAuth, lookupRateLimiter, validateBody(BookingLookupBodySchema), async (req, res) => {
     const data = await bookingsService.lookupBookingByCode({

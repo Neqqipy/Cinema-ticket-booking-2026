@@ -63,6 +63,23 @@ export const loginBodySchema = z.object({
     .refine((value) => byteLength(value) <= PASSWORD_MAX_BYTES, `Mật khẩu tối đa ${PASSWORD_MAX_BYTES} byte`),
 });
 
+/** Body của `POST /api/v1/auth/resend-verification`: email của tài khoản cần gửi lại liên kết xác thực. */
+export const resendVerificationBodySchema = z.object({ email: emailSchema });
+
+/**
+ * Body của `PATCH /api/v1/auth/me`. Chỉ nhận họ tên và số điện thoại; trường lạ (`role`, `email`, `cinemaId`) bị loại bỏ.
+ * Số điện thoại để trống hoặc `null` nghĩa là xóa số đang lưu.
+ */
+export const updateProfileBodySchema = z
+  .object({
+    fullName: fullNameSchema.optional(),
+    phone: z.preprocess(
+      (value) => (typeof value === 'string' && value.trim() === '' ? null : value),
+      phoneSchema.nullable().optional(),
+    ),
+  })
+  .refine((body) => body.fullName !== undefined || body.phone !== undefined, 'Cần ít nhất một trường để cập nhật');
+
 /** Refresh token gốc trong cookie: 32 byte ngẫu nhiên mã hóa base64url (đúng 43 ký tự). */
 export const refreshTokenSchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/, 'Refresh token không hợp lệ');
 

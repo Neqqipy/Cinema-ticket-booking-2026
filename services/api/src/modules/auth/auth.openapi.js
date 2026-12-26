@@ -3,6 +3,8 @@ import {
   USER_ROLES,
   loginBodySchema,
   registerBodySchema,
+  resendVerificationBodySchema,
+  updateProfileBodySchema,
   verifyEmailBodySchema,
 } from '@cinema/shared-schemas';
 import { z } from '@cinema/shared-schemas/openapi';
@@ -25,6 +27,10 @@ export const UserSchema = z
   .openapi('User');
 
 export const UserResponseSchema = z.object({ data: UserSchema }).openapi('UserResponse');
+
+export const ResendVerificationResponseSchema = z
+  .object({ data: z.object({ message: z.string() }) })
+  .openapi('ResendVerificationResponse');
 
 /** Phiên đăng nhập: Access Token trong body, refresh token chỉ nằm trong cookie HttpOnly. */
 export const AuthSessionResponseSchema = z
@@ -100,6 +106,23 @@ openApiRegistry.registerPath({
 
 openApiRegistry.registerPath({
   method: 'post',
+  path: '/api/v1/auth/resend-verification',
+  operationId: 'resendEmailVerification',
+  tags: ['Auth'],
+  security: [],
+  summary: 'Gửi lại email xác thực',
+  description:
+    'Gửi liên kết xác thực mới (hạn 24 giờ) nếu email thuộc một tài khoản chưa xác thực. Luôn trả cùng một phản hồi `202` để không lộ email nào đã đăng ký.',
+  request: { body: { required: true, content: json(resendVerificationBodySchema) } },
+  responses: {
+    202: { description: 'Đã tiếp nhận yêu cầu', content: json(ResendVerificationResponseSchema) },
+    422: error('Email không hợp lệ'),
+    429: rateLimited,
+  },
+});
+
+openApiRegistry.registerPath({
+  method: 'post',
   path: '/api/v1/auth/login',
   operationId: 'login',
   tags: ['Auth'],
@@ -164,5 +187,20 @@ openApiRegistry.registerPath({
     401: error(
       'Thiếu (`AUTH_REQUIRED`), sai (`ACCESS_TOKEN_INVALID`) hoặc hết hạn (`ACCESS_TOKEN_EXPIRED`) Access Token',
     ),
+  },
+});
+
+openApiRegistry.registerPath({
+  method: 'patch',
+  path: '/api/v1/auth/me',
+  operationId: 'updateCurrentUser',
+  tags: ['Auth'],
+  summary: 'Cập nhật họ tên, số điện thoại của người dùng đang đăng nhập',
+  description: 'Trường không gửi lên được giữ nguyên; `phone` rỗng hoặc `null` sẽ xóa số điện thoại đang lưu.',
+  request: { body: { required: true, content: json(updateProfileBodySchema) } },
+  responses: {
+    200: { description: 'Hồ sơ sau khi cập nhật', content: json(UserResponseSchema) },
+    401: error('Thiếu, sai hoặc hết hạn Access Token'),
+    422: error('Dữ liệu không hợp lệ hoặc không có trường nào để cập nhật'),
   },
 });

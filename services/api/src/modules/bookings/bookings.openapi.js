@@ -13,7 +13,9 @@ import {
   CreateBookingBodySchema,
   CreateBookingResponseSchema,
   ErrorResponseSchema,
+  MyBookingListResponseSchema,
   holdTokenSchema,
+  listMyBookingsQuerySchema,
 } from '@cinema/shared-schemas';
 import { z } from '@cinema/shared-schemas/openapi';
 
@@ -119,6 +121,27 @@ export function registerBookingsOpenApi(registry) {
       404: jsonError('Không tìm thấy đơn đặt vé phù hợp (mã sai định dạng, không tồn tại hoặc không khớp email)'),
       422: jsonError('Thiếu mã đặt chỗ hoặc email không đúng định dạng'),
       429: jsonError('Vượt quá giới hạn tần suất tra cứu vé'),
+      500: jsonError('Lỗi nội bộ hệ thống'),
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: '/api/v1/bookings/me',
+    operationId: 'listMyBookings',
+    tags: ['Bookings'],
+    summary: 'Lịch sử đặt vé của người dùng đang đăng nhập',
+    description:
+      'Danh sách đơn gắn với tài khoản, mới nhất trước, có phân trang và lọc theo trạng thái. Mỗi đơn cùng cấu trúc với kết quả tra cứu vé (đã che PII, `qrPayload` chỉ có khi `confirmed`). Header `Cache-Control: no-store`.',
+    request: { query: listMyBookingsQuerySchema },
+    responses: {
+      200: {
+        description: 'Danh sách đơn đặt vé của tài khoản',
+        content: { 'application/json': { schema: MyBookingListResponseSchema } },
+      },
+      401: jsonError('Thiếu, sai hoặc hết hạn Access Token'),
+      422: jsonError('Tham số phân trang hoặc trạng thái không hợp lệ'),
+      429: jsonError('Vượt quá giới hạn tần suất toàn API'),
       500: jsonError('Lỗi nội bộ hệ thống'),
     },
   });

@@ -15,34 +15,39 @@
 
 ## 2. Danh sách Endpoint chính
 
-| Phương thức | Đường dẫn                   | Quyền truy cập | Mô tả                                                                                               |
-| ----------- | --------------------------- | -------------- | --------------------------------------------------------------------------------------------------- |
-| `GET`       | `/health`                   | Công khai      | Kiểm tra dịch vụ đang chạy                                                                          |
-| `GET`       | `/api-docs/`                | Công khai      | Giao diện tài liệu API tương tác Swagger UI (sinh từ OpenAPI 3.1)                                   |
-| `POST`      | `/api/v1/auth/register`     | Công khai      | Đăng ký `customer`: 201, 409 trùng email, 422 dữ liệu sai                                           |
-| `POST`      | `/api/v1/auth/verify-email` | Công khai      | Xác thực email bằng `{ token }`: 200, 400 mã sai/đã dùng/hết hạn                                    |
-| `POST`      | `/api/v1/auth/login`        | Công khai      | Đăng nhập: 200 kèm Access Token và cookie refresh token, 401 sai thông tin, 403 chưa xác thực email |
-| `POST`      | `/api/v1/auth/refresh`      | Cookie         | Xoay vòng refresh token: 200 cặp token mới, 401 sai/hết hạn/bị dùng lại                             |
-| `POST`      | `/api/v1/auth/logout`       | Cookie         | Thu hồi cả họ token của phiên và xóa cookie: luôn 204                                               |
-| `GET`       | `/api/v1/auth/me`           | Bearer token   | Hồ sơ người dùng đang đăng nhập: 200, 401 thiếu/sai/hết hạn token                                   |
-| `GET`       | `/api/v1/showtimes`         | Công khai      | Danh sách suất chiếu có phân trang, sắp xếp whitelist, lọc `cinemaId`                               |
-| `GET`       | `/api/v1/showtimes/:id`     | Công khai      | Chi tiết một suất chiếu theo UUID (`200`, `404`)                                                    |
-| `POST`      | `/api/v1/showtimes`         | Bảo vệ (guard) | Tạo suất chiếu, tự tính `endsAt`, chặn trùng giờ cùng phòng (`409`); fail-closed `401`/`403`        |
-| `PATCH`     | `/api/v1/showtimes/:id`     | Bảo vệ (guard) | Cập nhật suất chiếu ở trạng thái `draft`, kiểm tra trùng giờ (`409`); fail-closed `401`/`403`       |
-| `DELETE`    | `/api/v1/showtimes/:id`     | Bảo vệ (guard) | Xóa suất chiếu ở trạng thái `draft` (`204`, `409` nếu đã mở bán); fail-closed `401`/`403`           |
+| Phương thức | Đường dẫn                          | Quyền truy cập | Mô tả                                                                                               |
+| ----------- | ---------------------------------- | -------------- | --------------------------------------------------------------------------------------------------- |
+| `GET`       | `/health`                          | Công khai      | Kiểm tra dịch vụ đang chạy                                                                          |
+| `GET`       | `/api-docs/`                       | Công khai      | Giao diện tài liệu API tương tác Swagger UI (sinh từ OpenAPI 3.1)                                   |
+| `POST`      | `/api/v1/auth/register`            | Công khai      | Đăng ký `customer`: 201, 409 trùng email, 422 dữ liệu sai                                           |
+| `POST`      | `/api/v1/auth/verify-email`        | Công khai      | Xác thực email bằng `{ token }`: 200, 400 mã sai/đã dùng/hết hạn                                    |
+| `POST`      | `/api/v1/auth/resend-verification` | Công khai      | Gửi lại email xác thực: luôn 202 với email hợp lệ, không lộ email đã đăng ký                        |
+| `POST`      | `/api/v1/auth/login`               | Công khai      | Đăng nhập: 200 kèm Access Token và cookie refresh token, 401 sai thông tin, 403 chưa xác thực email |
+| `POST`      | `/api/v1/auth/refresh`             | Cookie         | Xoay vòng refresh token: 200 cặp token mới, 401 sai/hết hạn/bị dùng lại                             |
+| `POST`      | `/api/v1/auth/logout`              | Cookie         | Thu hồi cả họ token của phiên và xóa cookie: luôn 204                                               |
+| `GET`       | `/api/v1/auth/me`                  | Bearer token   | Hồ sơ người dùng đang đăng nhập: 200, 401 thiếu/sai/hết hạn token                                   |
+| `PATCH`     | `/api/v1/auth/me`                  | Bearer token   | Cập nhật họ tên, số điện thoại: 200, 401, 422                                                       |
+| `GET`       | `/api/v1/bookings/me`              | Bearer token   | Lịch sử đặt vé của tài khoản, phân trang, lọc `status`, `checkedIn`: 200, 401, 422                  |
+| `GET`       | `/api/v1/showtimes`                | Công khai      | Danh sách suất chiếu có phân trang, sắp xếp whitelist, lọc `cinemaId`                               |
+| `GET`       | `/api/v1/showtimes/:id`            | Công khai      | Chi tiết một suất chiếu theo UUID (`200`, `404`)                                                    |
+| `POST`      | `/api/v1/showtimes`                | Bảo vệ (guard) | Tạo suất chiếu, tự tính `endsAt`, chặn trùng giờ cùng phòng (`409`); fail-closed `401`/`403`        |
+| `PATCH`     | `/api/v1/showtimes/:id`            | Bảo vệ (guard) | Cập nhật suất chiếu ở trạng thái `draft`, kiểm tra trùng giờ (`409`); fail-closed `401`/`403`       |
+| `DELETE`    | `/api/v1/showtimes/:id`            | Bảo vệ (guard) | Xóa suất chiếu ở trạng thái `draft` (`204`, `409` nếu đã mở bán); fail-closed `401`/`403`           |
 
 ### Giới hạn tần suất riêng
 
-| Endpoint                  | Giới hạn                                     | Đếm theo          |
-| ------------------------- | -------------------------------------------- | ----------------- |
-| `POST /auth/login`        | 10 lần/phút (`LOGIN_RATE_LIMIT_MAX`)         | IP                |
-| `POST /auth/login`        | 20 lần/5 phút                                | Email đăng nhập   |
-| `POST /auth/register`     | 10 lần/15 phút (`REGISTER_RATE_LIMIT_MAX`)   | IP                |
-| `POST /auth/verify-email` | 10 lần/phút                                  | IP                |
-| `POST /auth/refresh`      | 60 lần/phút                                  | IP                |
-| `POST /holds`             | 20 lần/phút, tối đa 5 phiên giữ ghế mới/phút | IP                |
-| `POST /bookings`          | 10 lần/phút                                  | Tài khoản hoặc IP |
-| `POST /staff/check-in`    | 60 lần/phút                                  | Tài khoản         |
+| Endpoint                         | Giới hạn                                     | Đếm theo          |
+| -------------------------------- | -------------------------------------------- | ----------------- |
+| `POST /auth/login`               | 10 lần/phút (`LOGIN_RATE_LIMIT_MAX`)         | IP                |
+| `POST /auth/login`               | 20 lần/5 phút                                | Email đăng nhập   |
+| `POST /auth/register`            | 10 lần/15 phút (`REGISTER_RATE_LIMIT_MAX`)   | IP                |
+| `POST /auth/verify-email`        | 10 lần/phút                                  | IP                |
+| `POST /auth/resend-verification` | 5 lần/15 phút                                | IP                |
+| `POST /auth/resend-verification` | 3 lần/15 phút                                | Email nhận        |
+| `POST /auth/refresh`             | 60 lần/phút                                  | IP                |
+| `POST /holds`                    | 20 lần/phút, tối đa 5 phiên giữ ghế mới/phút | IP                |
+| `POST /bookings`                 | 10 lần/phút                                  | Tài khoản hoặc IP |
+| `POST /staff/check-in`           | 60 lần/phút                                  | Tài khoản         |
 
 ### Lưu ý cho SPA (`apps/web`, Task #31)
 

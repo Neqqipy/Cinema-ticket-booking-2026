@@ -1,5 +1,6 @@
 import { ROW_LABEL_REGEX, SEAT_TYPES } from './auditorium.js';
 import { emailSchema, fullNameSchema, phoneSchema } from './auth.js';
+import { PaginationMetaSchema } from './common.js';
 import { z } from './openapi.js';
 import { PAYMENT_STATUSES, bookingCodeSchema } from './payment.js';
 import { holdTokenSchema } from './seat-holds.js';
@@ -223,3 +224,21 @@ export const BookingLookupResponseSchema = z
     data: BookingLookupDtoSchema,
   })
   .openapi('BookingLookupResponse');
+
+/** Query của `GET /api/v1/bookings/me`: phân trang và lọc theo trạng thái đơn. */
+export const listMyBookingsQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).max(10_000).default(1).openapi({ example: 1 }),
+  pageSize: z.coerce.number().int().min(1).max(50).default(10).openapi({ example: 10 }),
+  status: showtimeBookingStatusSchema.optional(),
+  checkedIn: z
+    .enum(['true', 'false'])
+    .optional()
+    .openapi({ description: 'Lọc vé đã soát (`true`) hoặc chưa soát (`false`)' }),
+});
+
+export const MyBookingListResponseSchema = z
+  .object({
+    data: z.array(BookingLookupDtoSchema),
+    meta: PaginationMetaSchema,
+  })
+  .openapi('MyBookingListResponse');

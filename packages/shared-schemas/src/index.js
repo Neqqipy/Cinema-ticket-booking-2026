@@ -10,6 +10,8 @@ export {
   phoneSchema,
   refreshTokenSchema,
   registerBodySchema,
+  resendVerificationBodySchema,
+  updateProfileBodySchema,
   verifyEmailBodySchema,
 } from './auth.js';
 export {
@@ -248,6 +250,8 @@ export {
   BookingTicketItemSchema,
   CreateBookingBodySchema,
   CreateBookingResponseSchema,
+  MyBookingListResponseSchema,
+  listMyBookingsQuerySchema,
 } from './bookings.js';
 export {
   DEFAULT_WEBHOOK_TOLERANCE_SECONDS,
