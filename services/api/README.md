@@ -7,6 +7,8 @@
 - Đăng nhập JWT (BR-08): Access Token HS256 ký bằng `jose`, hạn 15 phút, kiểm tra `iss`, `aud`, `exp` và chỉ chấp nhận thuật toán `HS256` (chặn `alg: none`). Refresh token ngẫu nhiên 256 bit chỉ lưu bản băm SHA-256 trong `refresh_tokens`, gửi qua cookie `refresh_token` (`HttpOnly`, `Secure`, `SameSite=Strict`, `Path=/api/v1/auth`), hạn 7 ngày.
 - Mỗi lần `/auth/refresh` thu hồi token cũ và cấp token mới cùng họ (`family_id`). Gửi lại token đã thu hồi bị coi là token bị đánh cắp: thu hồi cả họ, kể cả phiên mới nhất, và ghi log cảnh báo.
 - Gọi dịch vụ nội bộ qua `src/clients` (`notification-client.js`, `payment-client.js`): mỗi lời gọi kèm API key và Service Token Ed25519 mới, hạn 60 giây.
+- Bảo mật HTTP (Issue #39): header `helmet` (CSP, HSTS, nosniff, chống nhúng iframe), CORS whitelist kèm `credentials`, `/auth/refresh` và `/auth/logout` trả `403 ORIGIN_NOT_ALLOWED` với origin lạ, body tối đa 100kb (`413`). Rate limit (`429` kèm `Retry-After`) đếm trong bộ nhớ của từng tiến trình: 600 request/phút/IP cho toàn API và giới hạn riêng ở bảng dưới. Kết quả kiểm thử: [`docs/security-checklist.md`](../../docs/security-checklist.md).
+- Admin đổi `role` hoặc `cinemaId` của một người dùng sẽ thu hồi mọi refresh token còn hiệu lực của người đó. Access Token đã cấp vẫn dùng được tới khi hết hạn (tối đa 15 phút).
 - Khi khởi động, kiểm chứng biến môi trường bằng Zod (`src/config/env.js`); thiếu/sai biến sẽ in danh sách lỗi và thoát với mã 1.
 - Ghi log JSON bằng `pino` (`@cinema/observability`): mọi phản hồi có header `x-request-id`, log của cùng một request có chung `requestId`, token/mật khẩu bị che.
 - Lỗi trả về dạng chuẩn `{ "error": { "code", "message", "details?", "requestId" } }`, không lộ stack trace hay lỗi thô của PostgreSQL. Response người dùng chỉ gồm các trường trong whitelist (`src/modules/auth/user.dto.js`), không bao giờ có `password_hash`.
@@ -29,15 +31,29 @@
 | `PATCH`     | `/api/v1/showtimes/:id`     | Bảo vệ (guard) | Cập nhật suất chiếu ở trạng thái `draft`, kiểm tra trùng giờ (`409`); fail-closed `401`/`403`       |
 | `DELETE`    | `/api/v1/showtimes/:id`     | Bảo vệ (guard) | Xóa suất chiếu ở trạng thái `draft` (`204`, `409` nếu đã mở bán); fail-closed `401`/`403`           |
 
+### Giới hạn tần suất riêng
+
+| Endpoint                  | Giới hạn                                     | Đếm theo          |
+| ------------------------- | -------------------------------------------- | ----------------- |
+| `POST /auth/login`        | 10 lần/phút (`LOGIN_RATE_LIMIT_MAX`)         | IP                |
+| `POST /auth/login`        | 20 lần/5 phút                                | Email đăng nhập   |
+| `POST /auth/register`     | 10 lần/15 phút (`REGISTER_RATE_LIMIT_MAX`)   | IP                |
+| `POST /auth/verify-email` | 10 lần/phút                                  | IP                |
+| `POST /auth/refresh`      | 60 lần/phút                                  | IP                |
+| `POST /holds`             | 20 lần/phút, tối đa 5 phiên giữ ghế mới/phút | IP                |
+| `POST /bookings`          | 10 lần/phút                                  | Tài khoản hoặc IP |
+| `POST /staff/check-in`    | 60 lần/phút                                  | Tài khoản         |
+
 ### Lưu ý cho SPA (`apps/web`, Task #31)
 
 - Giữ Access Token trong bộ nhớ (không lưu `localStorage`), gửi qua header `Authorization: Bearer <token>`.
 - Gọi `/auth/login`, `/auth/refresh`, `/auth/logout` với `credentials: 'include'` để trình duyệt nhận và gửi cookie.
 - Chỉ cho chạy một request `/auth/refresh` tại một thời điểm (dùng chung một Promise): hai request song song cùng cookie sẽ bị coi là dùng lại token và cả phiên bị thu hồi.
+- `/auth/refresh` trả `429` nghĩa là gọi quá nhanh, phiên vẫn còn hiệu lực: chờ theo `Retry-After`, không xóa phiên đăng nhập.
 
 ## 3. Biến môi trường & CSDL
 
-- Biến bắt buộc: `API_PORT`, `CORE_DATABASE_URL`, `CORS_ORIGIN`, `NOTIFICATION_SERVICE_URL`, `WEB_APP_URL` (xem `.env.example` ở gốc repo), `JWT_ACCESS_SECRET` (tối thiểu 32 byte), `JWT_ISSUER`, `JWT_AUDIENCE`. Tùy chọn: `NODE_ENV` (mặc định `development`), `LOG_LEVEL` (mặc định `info`), `BCRYPT_ROUNDS` (mặc định `12`), `SHOWTIME_CLEANING_MINUTES` (mặc định `15`), `REFRESH_COOKIE_SECURE` (mặc định `true`; `.env.example` đặt `false` để chạy local qua http).
+- Biến bắt buộc: `API_PORT`, `CORE_DATABASE_URL`, `CORS_ORIGIN`, `NOTIFICATION_SERVICE_URL`, `WEB_APP_URL` (xem `.env.example` ở gốc repo), `JWT_ACCESS_SECRET` (tối thiểu 32 byte), `JWT_ISSUER`, `JWT_AUDIENCE`. Tùy chọn: `NODE_ENV` (mặc định `development`), `LOG_LEVEL` (mặc định `info`), `BCRYPT_ROUNDS` (mặc định `12`), `SHOWTIME_CLEANING_MINUTES` (mặc định `15`), `RATE_LIMIT_MAX` (mặc định `600`), `LOGIN_RATE_LIMIT_MAX` và `REGISTER_RATE_LIMIT_MAX` (mặc định `10`), `TRUST_PROXY` (mặc định `false`; production không nhận `true`), `REFRESH_COOKIE_SECURE` (mặc định `true`; `.env.example` đặt `false` để chạy local qua http).
 - CSDL sở hữu: `cinema_core`. Migration và seed (Knex 3, ES Module) nằm trong `src/db/migrations` và `src/db/seeds`.
 
 | Bảng                  | Ý nghĩa                                                                                                                                                          |
