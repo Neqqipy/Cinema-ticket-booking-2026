@@ -302,7 +302,7 @@ export const ConcessionSingleResponseSchema = z
 /** Lỗi nghiệp vụ thuần khiết của hàm tính tổng tiền dùng chung FE/BE. */
 export class OrderCalculationError extends Error {
   /**
-   * @param {string} code Mã lỗi (ví dụ: `UNSUPPORTED_COUPLE_PRICING_SEMANTICS`, `PRICING_RULE_NOT_FOUND`, `INVALID_ORDER_INPUT`)
+   * @param {string} code Mã lỗi (ví dụ: `INVALID_COUPLE_PAIR`, `PRICING_RULE_NOT_FOUND`, `INVALID_ORDER_INPUT`)
    * @param {string} message Thông báo tiếng Việt rõ ràng
    */
   constructor(code, message) {

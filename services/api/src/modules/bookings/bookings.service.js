@@ -365,7 +365,10 @@ export function createBookingsService({
             );
           }
 
-          await trx('seat_holds').where({ showtime_id: showtimeId, hold_token: holdToken }).del();
+          await trx('seat_holds')
+            .where({ showtime_id: showtimeId, hold_token: holdToken })
+            .whereIn('seat_id', targetSeatIds)
+            .del();
 
           const tickets = orderSummary.tickets.map((ticket) => {
             const seat = seatMetaMap.get(ticket.seatId);

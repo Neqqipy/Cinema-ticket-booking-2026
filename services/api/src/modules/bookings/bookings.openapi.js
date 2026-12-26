@@ -41,7 +41,7 @@ export function registerBookingsOpenApi(registry) {
     path: '/api/v1/bookings',
     operationId: 'createBooking',
     tags: ['Bookings'],
-    security: [],
+    security: [{}, { bearerAuth: [] }],
     summary: 'Tạo đơn đặt vé cho Khách hàng đăng nhập hoặc Khách vãng lai (Guest Checkout)',
     description:
       'Kiểm tra hiệu lực phiên giữ ghế (`X-Hold-Token` hoặc `holdToken`), tự tính lại toàn bộ tiền vé và combo bắp nước ở server, sinh mã đặt chỗ khó đoán (`bookingCode`), tạo đơn ở trạng thái `pending_payment` và gọi Payment Service khởi tạo phiên thanh toán kèm `checkoutUrl`. Trả header `Cache-Control: no-store`.',
@@ -73,6 +73,7 @@ export function registerBookingsOpenApi(registry) {
       422: jsonError('Dữ liệu đầu vào, thông tin khách vãng lai hoặc quy tắc chọn ghế không hợp lệ'),
       429: jsonError('Vượt quá giới hạn tần suất tạo đơn đặt vé'),
       502: jsonError('Không thể kết nối Payment Service (ghế đã được tự động giải phóng)'),
+      503: jsonError('Không thể sinh mã đặt chỗ tạm thời, vui lòng thử lại'),
       500: jsonError('Lỗi nội bộ hệ thống'),
     },
   });

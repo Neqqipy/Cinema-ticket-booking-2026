@@ -101,7 +101,12 @@ describe.skipIf(!DB_URL)('Bookings Checkout & Late Payment (PostgreSQL 17)', () 
     if (db) await db.destroy();
   });
 
-  function buildTestStack({ paymentClientOverrides = {}, onBookingConfirmed, onLatePaymentRefunded } = {}) {
+  function buildTestStack({
+    paymentClientOverrides = {},
+    onBookingConfirmed,
+    onLatePaymentRefunded,
+    generateCode,
+  } = {}) {
     const paymentClient = {
       createSession: vi.fn(async ({ bookingCode, amountVnd }) => ({
         id: '99999999-9999-4999-8999-999999999901',
@@ -115,7 +120,7 @@ describe.skipIf(!DB_URL)('Bookings Checkout & Late Payment (PostgreSQL 17)', () 
     };
 
     const seatHoldsService = createSeatHoldsService({ db, ttlSeconds: 420, maxSeatsPerSession: 8 });
-    const bookingsService = createBookingsService({ db, paymentClient, maxSeatsPerSession: 8 });
+    const bookingsService = createBookingsService({ db, paymentClient, maxSeatsPerSession: 8, generateCode });
     const paymentWebhookService = createPaymentWebhookService({
       db,
       secret: WEBHOOK_SECRET,
@@ -231,7 +236,7 @@ describe.skipIf(!DB_URL)('Bookings Checkout & Late Payment (PostgreSQL 17)', () 
   });
 
   it('Guest Checkout đặt cặp ghế đôi (couple - FB-008): userId = null, chia đều giá cặp xuống 2 booking_seats', async () => {
-    if (coupleSeats.length < 2) return;
+    expect(coupleSeats.length).toBeGreaterThanOrEqual(2);
     const { app } = buildTestStack();
 
     const holdRes = await request(app)
@@ -319,5 +324,140 @@ describe.skipIf(!DB_URL)('Bookings Checkout & Late Payment (PostgreSQL 17)', () 
         refunded: true,
       }),
     );
+  });
+
+  it('chặn đặt ghế đang bị người khác giữ và chặn phiên giữ ghế đã hết hạn (409 HOLD_EXPIRED_OR_INVALID)', async () => {
+    const { app } = buildTestStack();
+
+    const otherUser = await db('users').whereNot({ id: customerUser.id }).first();
+    const otherJwt = await accessTokens.sign(otherUser);
+
+    const holdRes = await request(app)
+      .post('/api/v1/holds')
+      .set('Authorization', `Bearer ${customerJwt}`)
+      .send({ showtimeId: onSaleShowtime.id, seatIds: [standardSeats[0].id] });
+    expect(holdRes.status).toBe(201);
+    const { holdToken } = holdRes.body.data;
+
+    // Guest cố dùng holdToken của Customer A -> 409 HOLD_EXPIRED_OR_INVALID
+    const guestStealRes = await request(app)
+      .post('/api/v1/bookings')
+      .set('X-Hold-Token', holdToken)
+      .send({
+        showtimeId: onSaleShowtime.id,
+        customer: { name: 'Khách Lạ', email: 'stranger@example.com' },
+      });
+    expect(guestStealRes.status).toBe(409);
+    expect(guestStealRes.body.error.code).toBe('HOLD_EXPIRED_OR_INVALID');
+
+    // Customer B cố dùng holdToken của Customer A -> 409 HOLD_EXPIRED_OR_INVALID
+    const otherUserRes = await request(app)
+      .post('/api/v1/bookings')
+      .set('Authorization', `Bearer ${otherJwt}`)
+      .set('X-Hold-Token', holdToken)
+      .send({ showtimeId: onSaleShowtime.id });
+    expect(otherUserRes.status).toBe(409);
+    expect(otherUserRes.body.error.code).toBe('HOLD_EXPIRED_OR_INVALID');
+
+    // Hết hạn hold -> chính Customer A cũng không thể checkout
+    await db('seat_holds')
+      .where({ showtime_id: onSaleShowtime.id, hold_token: holdToken })
+      .update({ expires_at: new Date(Date.now() - 60_000) });
+
+    const expiredRes = await request(app)
+      .post('/api/v1/bookings')
+      .set('Authorization', `Bearer ${customerJwt}`)
+      .set('X-Hold-Token', holdToken)
+      .send({ showtimeId: onSaleShowtime.id });
+    expect(expiredRes.status).toBe(409);
+    expect(expiredRes.body.error.code).toBe('HOLD_EXPIRED_OR_INVALID');
+  });
+
+  it('xử lý concurrency khi gửi đồng thời 2 request checkout trên cùng holdToken: đúng 1 thành công 201 và 1 bị chặn 409', async () => {
+    const { app } = buildTestStack();
+
+    const holdRes = await request(app)
+      .post('/api/v1/holds')
+      .set('Authorization', `Bearer ${customerJwt}`)
+      .send({ showtimeId: onSaleShowtime.id, seatIds: [standardSeats[0].id, standardSeats[1].id] });
+    expect(holdRes.status).toBe(201);
+    const { holdToken } = holdRes.body.data;
+
+    const [resA, resB] = await Promise.all([
+      request(app)
+        .post('/api/v1/bookings')
+        .set('Authorization', `Bearer ${customerJwt}`)
+        .set('X-Hold-Token', holdToken)
+        .send({ showtimeId: onSaleShowtime.id }),
+      request(app)
+        .post('/api/v1/bookings')
+        .set('Authorization', `Bearer ${customerJwt}`)
+        .set('X-Hold-Token', holdToken)
+        .send({ showtimeId: onSaleShowtime.id }),
+    ]);
+
+    const statuses = [resA.status, resB.status].sort((a, b) => a - b);
+    expect(statuses).toEqual([201, 409]);
+
+    const [{ count }] = await db('bookings').count({ count: '*' });
+    expect(Number(count)).toBe(1);
+  });
+
+  it('retry sinh booking_code qua SAVEPOINT khi lần đầu vấp 23505 trùng mã đã tồn tại', async () => {
+    await db('bookings').insert({
+      booking_code: 'CVN-COLLIDE1',
+      showtime_id: onSaleShowtime.id,
+      customer_name: 'Đơn Có Sẵn',
+      customer_email: 'existing@example.com',
+      total_amount_vnd: 85000,
+      status: 'expired',
+    });
+
+    const generateCode = vi.fn().mockReturnValueOnce('CVN-COLLIDE1').mockReturnValueOnce('CVN-RETRY002');
+    const { app } = buildTestStack({ generateCode });
+
+    const holdRes = await request(app)
+      .post('/api/v1/holds')
+      .send({ showtimeId: onSaleShowtime.id, seatIds: [standardSeats[0].id] });
+    expect(holdRes.status).toBe(201);
+
+    const res = await request(app)
+      .post('/api/v1/bookings')
+      .set('X-Hold-Token', holdRes.body.data.holdToken)
+      .send({
+        showtimeId: onSaleShowtime.id,
+        customer: { name: 'Khách Retry', email: 'retry@example.com' },
+      });
+
+    expect(res.status).toBe(201);
+    expect(res.body.data.bookingCode).toBe('CVN-RETRY002');
+    expect(generateCode).toHaveBeenCalledTimes(2);
+  });
+
+  it('Guest Checkout thiếu customer.name hoặc customer.email bị từ chối 422 VALIDATION_ERROR', async () => {
+    const { app } = buildTestStack();
+
+    const holdRes = await request(app)
+      .post('/api/v1/holds')
+      .send({ showtimeId: onSaleShowtime.id, seatIds: [standardSeats[0].id] });
+    expect(holdRes.status).toBe(201);
+    const { holdToken } = holdRes.body.data;
+
+    const noCustomerRes = await request(app)
+      .post('/api/v1/bookings')
+      .set('X-Hold-Token', holdToken)
+      .send({ showtimeId: onSaleShowtime.id });
+    expect(noCustomerRes.status).toBe(422);
+    expect(noCustomerRes.body.error.code).toBe('VALIDATION_ERROR');
+
+    const missingEmailRes = await request(app)
+      .post('/api/v1/bookings')
+      .set('X-Hold-Token', holdToken)
+      .send({
+        showtimeId: onSaleShowtime.id,
+        customer: { name: 'Khách Thiếu Email' },
+      });
+    expect(missingEmailRes.status).toBe(422);
+    expect(missingEmailRes.body.error.code).toBe('VALIDATION_ERROR');
   });
 });

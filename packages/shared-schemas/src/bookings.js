@@ -15,11 +15,16 @@ export const BOOKING_MAX_CONCESSION_QUANTITY = 20;
 export const BOOKING_CREATE_RATE_LIMIT_MAX = 10;
 export const BOOKING_CREATE_RATE_LIMIT_WINDOW_MS = 60000;
 
+const optionalPhoneSchema = z.preprocess(
+  (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+  phoneSchema.optional(),
+);
+
 export const BookingCustomerInputSchema = z
   .object({
     name: fullNameSchema,
     email: emailSchema,
-    phone: phoneSchema,
+    phone: optionalPhoneSchema,
   })
   .openapi('BookingCustomerInput', {
     description: 'Thông tin người nhận vé (bắt buộc với khách vãng lai, tùy chọn ghi đè với khách đăng nhập)',

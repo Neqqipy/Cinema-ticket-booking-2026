@@ -34,6 +34,20 @@ describe('CreateBookingBodySchema (#32)', () => {
     expect('priceVnd' in parsed).toBe(false);
   });
 
+  it('chấp nhận Guest Checkout không nhập phone hoặc nhập phone rỗng', () => {
+    const noPhone = CreateBookingBodySchema.parse({
+      showtimeId: SHOWTIME_ID,
+      customer: { name: 'Khách Không SĐT', email: 'nophone@example.com' },
+    });
+    expect(noPhone.customer).toEqual({ name: 'Khách Không SĐT', email: 'nophone@example.com', phone: undefined });
+
+    const emptyPhone = CreateBookingBodySchema.parse({
+      showtimeId: SHOWTIME_ID,
+      customer: { name: 'Khách SĐT Rỗng', email: 'empty@example.com', phone: '   ' },
+    });
+    expect(emptyPhone.customer.phone).toBeUndefined();
+  });
+
   it('chấp nhận payload tối giản cho Customer đăng nhập (không cần customer và concessions)', () => {
     const parsed = CreateBookingBodySchema.parse({ showtimeId: SHOWTIME_ID });
     expect(parsed).toEqual({

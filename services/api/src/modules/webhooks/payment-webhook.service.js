@@ -211,7 +211,8 @@ export function createPaymentWebhookService({
               customerEmail: booking.customer_email,
               customerName: booking.customer_name,
               eventId: payload.eventId,
-              reason: 'LATE_PAYMENT_BOOKING_EXPIRED',
+              reason:
+                booking.status === 'cancelled' ? 'LATE_PAYMENT_BOOKING_CANCELLED' : 'LATE_PAYMENT_BOOKING_EXPIRED',
             };
             warningLog = {
               meta: {
