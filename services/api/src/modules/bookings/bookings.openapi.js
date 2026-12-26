@@ -3,6 +3,11 @@ import {
   BookingConcessionLineSchema,
   BookingCustomerInputSchema,
   BookingDtoSchema,
+  BookingLookupCustomerSchema,
+  BookingLookupDtoSchema,
+  BookingLookupQuerySchema,
+  BookingLookupResponseSchema,
+  BookingLookupShowtimeSchema,
   BookingPaymentInfoSchema,
   BookingTicketItemSchema,
   CreateBookingBodySchema,
@@ -35,6 +40,10 @@ export function registerBookingsOpenApi(registry) {
   registry.register('BookingPaymentInfo', BookingPaymentInfoSchema);
   registry.register('Booking', BookingDtoSchema);
   registry.register('CreateBookingResponse', CreateBookingResponseSchema);
+  registry.register('BookingLookupCustomer', BookingLookupCustomerSchema);
+  registry.register('BookingLookupShowtime', BookingLookupShowtimeSchema);
+  registry.register('BookingLookup', BookingLookupDtoSchema);
+  registry.register('BookingLookupResponse', BookingLookupResponseSchema);
 
   registry.registerPath({
     method: 'post',
@@ -74,6 +83,34 @@ export function registerBookingsOpenApi(registry) {
       429: jsonError('Vượt quá giới hạn tần suất tạo đơn đặt vé'),
       502: jsonError('Không thể kết nối Payment Service (ghế đã được tự động giải phóng)'),
       503: jsonError('Không thể sinh mã đặt chỗ tạm thời, vui lòng thử lại'),
+      500: jsonError('Lỗi nội bộ hệ thống'),
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: '/api/v1/bookings/lookup',
+    operationId: 'lookupBookingByCode',
+    tags: ['Bookings'],
+    security: [{}, { bearerAuth: [] }],
+    summary: 'Tra cứu vé điện tử bằng mã đặt chỗ cho khách vãng lai',
+    description:
+      'Tra cứu trạng thái đơn đặt vé, suất chiếu, ghế và combo bắp nước theo mã đặt chỗ (`bookingCode`). Che bớt email và số điện thoại (PII masking), trả 404 thống nhất khi không tìm thấy để chống IDOR, gắn header `Cache-Control: no-store` và chỉ trả `qrPayload` đã ký HMAC khi đơn ở trạng thái `confirmed`.',
+    request: {
+      query: BookingLookupQuerySchema,
+    },
+    responses: {
+      200: {
+        description: 'Tìm thấy thông tin vé (đã che PII, kèm header Cache-Control: no-store)',
+        content: {
+          'application/json': {
+            schema: BookingLookupResponseSchema,
+          },
+        },
+      },
+      404: jsonError('Không tìm thấy đơn đặt vé phù hợp với mã đặt chỗ'),
+      422: jsonError('Mã đặt chỗ không đúng định dạng'),
+      429: jsonError('Vượt quá giới hạn tần suất tra cứu vé'),
       500: jsonError('Lỗi nội bộ hệ thống'),
     },
   });

@@ -94,6 +94,7 @@ const bookingsService = createBookingsService({
   paymentClient,
   logger,
   maxSeatsPerSession: env.SEAT_HOLD_MAX_SEATS,
+  qrHmacSecret: env.QR_TICKET_HMAC_SECRET,
 });
 const checkInService = createCheckInService({
   db,
@@ -149,6 +150,8 @@ const server = createApp({
   showtimeWriteGuard,
   seatHoldsService,
   bookingsService,
+  bookingLookupRateLimitMax: env.BOOKING_LOOKUP_RATE_LIMIT_MAX,
+  bookingLookupRateLimitWindowMs: env.BOOKING_LOOKUP_RATE_LIMIT_WINDOW_MS,
   accessTokens,
   seatHoldRateLimitMax: env.SEAT_HOLD_RATE_LIMIT_MAX,
   seatHoldRateLimitWindowMs: env.SEAT_HOLD_RATE_LIMIT_WINDOW_MS,

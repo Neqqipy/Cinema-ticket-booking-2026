@@ -3,8 +3,9 @@ import { OrderCalculationError, calculateOrderTotal } from '@cinema/shared-schem
 import { DEFAULT_MAX_SEATS_PER_SELECTION, validateSeatSelection } from '@cinema/shared-schemas/seat-rules';
 import { HttpError } from '../../http/errors.js';
 import { PG_ERROR_CODES, isPgError } from '../../http/pg-errors.js';
+import { signQrTicket } from '../check-in/qr-signature.js';
 import { generateBookingCode } from './booking-code.js';
-import { toBookingDto } from './booking.dto.js';
+import { toBookingDto, toBookingLookupDto } from './booking.dto.js';
 
 const MAX_BOOKING_CODE_RETRIES = 5;
 
@@ -25,6 +26,7 @@ function sanitizeRuleMessage(message) {
  * @param {() => Date} [deps.now]
  * @param {() => string} [deps.generateCode]
  * @param {number} [deps.maxSeatsPerSession]
+ * @param {string} [deps.qrHmacSecret] Khóa ký HMAC-SHA256 tạo `qrPayload` cho đơn đã xác nhận khi tra cứu
  */
 export function createBookingsService({
   db,
@@ -33,6 +35,7 @@ export function createBookingsService({
   now = () => new Date(),
   generateCode = generateBookingCode,
   maxSeatsPerSession = DEFAULT_MAX_SEATS_PER_SELECTION,
+  qrHmacSecret,
 }) {
   async function insertBookingWithCodeRetry(trx, baseRecord) {
     for (let attempt = 1; attempt <= MAX_BOOKING_CODE_RETRIES; attempt += 1) {
@@ -433,6 +436,88 @@ export function createBookingsService({
         concessionsTotalVnd: created.concessionsTotalVnd,
         payment,
       });
+    },
+
+    /**
+     * Tra cứu thông tin vé bằng mã đặt chỗ cho khách vãng lai (Issue #40).
+     * - Che bớt email/SĐT (PII masking).
+     * - Trả 404 thống nhất khi không tìm thấy để chống IDOR.
+     * - Chỉ trả `qrPayload` đã ký HMAC khi đơn ở trạng thái `confirmed`.
+     */
+    async lookupBookingByCode({ bookingCode }) {
+      const normalizedCode = String(bookingCode ?? '')
+        .trim()
+        .toUpperCase();
+
+      const booking = await db('bookings as b')
+        .join('showtimes as s', 's.id', 'b.showtime_id')
+        .join('movies as m', 'm.id', 's.movie_id')
+        .join('cinemas as c', 'c.id', 's.cinema_id')
+        .join('auditoriums as a', 'a.id', 's.auditorium_id')
+        .where('b.booking_code', normalizedCode)
+        .first(
+          'b.id',
+          'b.booking_code',
+          'b.showtime_id',
+          'b.customer_name',
+          'b.customer_email',
+          'b.customer_phone',
+          'b.total_amount_vnd',
+          'b.status',
+          'b.checked_in_at',
+          'b.created_at',
+          's.starts_at as showtime_starts_at',
+          's.ends_at as showtime_ends_at',
+          's.format as showtime_format',
+          's.status as showtime_status',
+          'm.id as movie_id',
+          'm.slug as movie_slug',
+          'm.title as movie_title',
+          'm.poster_url as movie_poster_url',
+          'm.age_rating as movie_age_rating',
+          'm.duration_minutes as movie_duration_minutes',
+          'c.id as cinema_id',
+          'c.name as cinema_name',
+          'c.address as cinema_address',
+          'c.city as cinema_city',
+          'a.id as auditorium_id',
+          'a.name as auditorium_name',
+        );
+
+      if (!booking) {
+        throw new HttpError(404, 'BOOKING_NOT_FOUND', 'Không tìm thấy đơn đặt vé phù hợp với mã đặt chỗ');
+      }
+
+      const [tickets, concessions] = await Promise.all([
+        db('booking_seats as bs')
+          .join('seats as st', 'st.id', 'bs.seat_id')
+          .where('bs.booking_id', booking.id)
+          .orderByRaw('length(st.row_label), st.row_label, st.seat_number')
+          .select(
+            'st.id as seatId',
+            'st.row_label as rowLabel',
+            'st.seat_number as seatNumber',
+            'st.seat_type as seatType',
+            'st.couple_group as coupleGroup',
+            'bs.price_vnd as priceVnd',
+          ),
+        db('booking_concessions as bc')
+          .join('concessions as c', 'c.id', 'bc.concession_id')
+          .where('bc.booking_id', booking.id)
+          .orderBy('c.name', 'asc')
+          .select('c.id as concessionId', 'c.code', 'c.name', 'bc.quantity', 'bc.unit_price_vnd as unitPriceVnd'),
+      ]);
+
+      const qrPayload =
+        booking.status === 'confirmed' && qrHmacSecret
+          ? signQrTicket({
+              bookingCode: booking.booking_code,
+              showtimeId: booking.showtime_id,
+              secret: qrHmacSecret,
+            }).qrPayload
+          : null;
+
+      return toBookingLookupDto({ booking, tickets, concessions, qrPayload });
     },
   };
 }

@@ -2,13 +2,16 @@ import { Router } from 'express';
 import {
   BOOKING_CREATE_RATE_LIMIT_MAX,
   BOOKING_CREATE_RATE_LIMIT_WINDOW_MS,
+  BOOKING_LOOKUP_RATE_LIMIT_MAX,
+  BOOKING_LOOKUP_RATE_LIMIT_WINDOW_MS,
+  BookingLookupQuerySchema,
   CreateBookingBodySchema,
 } from '@cinema/shared-schemas/bookings';
 import { holdTokenSchema } from '@cinema/shared-schemas/seat-holds';
 import { optionalAuthenticate } from '../../http/authenticate.js';
 import { HttpError } from '../../http/errors.js';
 import { createRateLimiter } from '../../http/rate-limit.js';
-import { validateBody } from '../../http/validate.js';
+import { validateBody, validateQuery } from '../../http/validate.js';
 
 /**
  * Router đặt vé `/api/v1/bookings` (Issue #32):
@@ -20,12 +23,16 @@ import { validateBody } from '../../http/validate.js';
  * @param {{ verify: (token: string) => Promise<{ userId: string, role: string, cinemaId: string | null }> }} [deps.accessTokens]
  * @param {number} [deps.rateLimitMax=10]
  * @param {number} [deps.rateLimitWindowMs=60000]
+ * @param {number} [deps.lookupRateLimitMax=20]
+ * @param {number} [deps.lookupRateLimitWindowMs=60000]
  */
 export function createBookingsRouter({
   bookingsService,
   accessTokens,
   rateLimitMax = BOOKING_CREATE_RATE_LIMIT_MAX,
   rateLimitWindowMs = BOOKING_CREATE_RATE_LIMIT_WINDOW_MS,
+  lookupRateLimitMax = BOOKING_LOOKUP_RATE_LIMIT_MAX,
+  lookupRateLimitWindowMs = BOOKING_LOOKUP_RATE_LIMIT_WINDOW_MS,
 }) {
   const router = Router();
   const maybeAuth = optionalAuthenticate(accessTokens);
@@ -39,10 +46,27 @@ export function createBookingsRouter({
     code: 'BOOKING_RATE_LIMITED',
     message: 'Bạn gửi yêu cầu đặt vé quá nhanh, vui lòng thử lại sau ít phút',
   });
+  const lookupRateLimiter = createRateLimiter({
+    max: lookupRateLimitMax,
+    windowMs: lookupRateLimitWindowMs,
+    keyGenerator: (req) =>
+      req.auth?.userId
+        ? `booking-lookup:user:${req.auth.userId}`
+        : `booking-lookup:ip:${req.ip || req.socket?.remoteAddress || 'unknown'}`,
+    code: 'BOOKING_LOOKUP_RATE_LIMITED',
+    message: 'Bạn tra cứu vé quá nhanh, vui lòng thử lại sau ít phút',
+  });
 
   router.use((_req, res, next) => {
     res.set('Cache-Control', 'no-store');
     next();
+  });
+
+  router.get('/lookup', maybeAuth, lookupRateLimiter, validateQuery(BookingLookupQuerySchema), async (req, res) => {
+    const data = await bookingsService.lookupBookingByCode({
+      bookingCode: req.validatedQuery.bookingCode,
+    });
+    res.json({ data });
   });
 
   router.post('/', maybeAuth, bookingRateLimiter, validateBody(CreateBookingBodySchema), async (req, res) => {
