@@ -268,4 +268,257 @@ describe('DataTable component and URL state integration', () => {
     const allIds = Array.from(container.querySelectorAll('[id]')).map((el) => el.id);
     expect(new Set(allIds).size).toBe(allIds.length);
   });
+
+  it('cycles sort through asc -> desc -> cleared, supports custom sortKey, custom render, and function rowKey', async () => {
+    const user = userEvent.setup();
+    const onSortChange = vi.fn();
+    const columns = [
+      { key: 'title', header: 'Phim', sortable: true },
+      {
+        key: 'displayRevenue',
+        sortKey: 'revenue_vnd',
+        header: 'Doanh thu ròng',
+        sortable: true,
+        align: 'right',
+        render: (row, rowIndex) => `#${rowIndex + 1}: ${row.revenue.toLocaleString('en-US')} VND`,
+      },
+    ];
+
+    const { rerender } = render(
+      <DataTable
+        columns={columns}
+        data={SAMPLE_ROWS.slice(0, 2)}
+        rowKey={(row) => `movie-${row.id}`}
+        sort={{ key: null, direction: null }}
+        sortableColumns={['title', 'revenue_vnd']}
+        onSortChange={onSortChange}
+      />,
+    );
+
+    expect(screen.getByText('#1: 48,600,000 VND')).toBeInTheDocument();
+    expect(screen.getByText('#2: 26,400,000 VND')).toBeInTheDocument();
+
+    const revenueHeader = screen.getByRole('columnheader', { name: /Doanh thu ròng/i });
+    expect(revenueHeader).toHaveAttribute('aria-sort', 'none');
+
+    await user.click(within(revenueHeader).getByRole('button', { name: 'Sắp xếp theo Doanh thu ròng' }));
+    expect(onSortChange).toHaveBeenLastCalledWith({ key: 'revenue_vnd', direction: SORT_DIRECTIONS.ASC });
+
+    rerender(
+      <DataTable
+        columns={columns}
+        data={SAMPLE_ROWS.slice(0, 2)}
+        rowKey={(row) => `movie-${row.id}`}
+        sort={{ key: 'revenue_vnd', direction: SORT_DIRECTIONS.ASC }}
+        sortableColumns={['title', 'revenue_vnd']}
+        onSortChange={onSortChange}
+      />,
+    );
+    expect(revenueHeader).toHaveAttribute('aria-sort', 'ascending');
+
+    await user.click(within(revenueHeader).getByRole('button', { name: 'Sắp xếp theo Doanh thu ròng' }));
+    expect(onSortChange).toHaveBeenLastCalledWith({ key: 'revenue_vnd', direction: SORT_DIRECTIONS.DESC });
+
+    rerender(
+      <DataTable
+        columns={columns}
+        data={SAMPLE_ROWS.slice(0, 2)}
+        rowKey={(row) => `movie-${row.id}`}
+        sort={{ key: 'revenue_vnd', direction: SORT_DIRECTIONS.DESC }}
+        sortableColumns={['title', 'revenue_vnd']}
+        onSortChange={onSortChange}
+      />,
+    );
+    expect(revenueHeader).toHaveAttribute('aria-sort', 'descending');
+
+    await user.click(within(revenueHeader).getByRole('button', { name: 'Sắp xếp theo Doanh thu ròng' }));
+    expect(onSortChange).toHaveBeenLastCalledWith({ key: null, direction: null });
+  });
+
+  it('shows background refetch status banner while keeping existing rows visible and disabling pagination', () => {
+    const { container } = render(
+      <DataTable
+        columns={SAMPLE_COLUMNS}
+        data={SAMPLE_ROWS.slice(0, 2)}
+        isFetching
+        isLoading={false}
+        pagination={{
+          page: 1,
+          pageSize: 2,
+          totalItems: 4,
+          pageSizeOptions: [2, 5],
+          onPageChange: vi.fn(),
+          onPageSizeChange: vi.fn(),
+        }}
+      />,
+    );
+
+    expect(container.querySelector('[data-slot="data-table"]')).toHaveAttribute('aria-busy', 'true');
+    expect(screen.getByRole('status')).toHaveTextContent('Đang cập nhật dữ liệu...');
+    expect(screen.getByText('Dune 2')).toBeInTheDocument();
+    expect(container.querySelectorAll('[data-slot="data-table-skeleton-row"]')).toHaveLength(0);
+    expect(screen.getByRole('button', { name: 'Trang sau' })).toBeDisabled();
+    expect(screen.getByRole('combobox', { name: 'Số dòng mỗi trang' })).toBeDisabled();
+  });
+
+  it('supports debounced search, clear search button, Escape key reset, and custom toolbar slot', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    const onSearchChange = vi.fn();
+
+    try {
+      const { rerender } = render(
+        <DataTable
+          columns={SAMPLE_COLUMNS}
+          data={SAMPLE_ROWS.slice(0, 2)}
+          search={{
+            value: '',
+            onChange: onSearchChange,
+            debounceMs: 250,
+            label: 'Tìm kiếm phim',
+          }}
+          toolbar={<button type="button">Xuất báo cáo</button>}
+        />,
+      );
+
+      expect(screen.getByRole('button', { name: 'Xuất báo cáo' })).toBeInTheDocument();
+
+      const searchInput = screen.getByRole('searchbox', { name: 'Tìm kiếm phim' });
+      await user.type(searchInput, 'Dune');
+
+      // Chưa hết thời gian debounce thì chưa bắn callback ra ngoài
+      expect(onSearchChange).not.toHaveBeenCalled();
+
+      vi.advanceTimersByTime(250);
+      expect(onSearchChange).toHaveBeenCalledTimes(1);
+      expect(onSearchChange).toHaveBeenLastCalledWith('Dune');
+
+      // Nhấn nút xóa từ khóa (X) phải xóa ngay lập tức không chờ debounce
+      await user.click(screen.getByRole('button', { name: 'Xóa từ khóa tìm kiếm' }));
+      expect(onSearchChange).toHaveBeenLastCalledWith('');
+      expect(searchInput).toHaveValue('');
+
+      // Đồng bộ giá trị từ prop bên ngoài rồi nhấn phím Escape để xóa
+      rerender(
+        <DataTable
+          columns={SAMPLE_COLUMNS}
+          data={SAMPLE_ROWS.slice(0, 2)}
+          search={{
+            value: 'Mai',
+            onChange: onSearchChange,
+            debounceMs: 250,
+            label: 'Tìm kiếm phim',
+          }}
+        />,
+      );
+      expect(searchInput).toHaveValue('Mai');
+
+      searchInput.focus();
+      await user.keyboard('{Escape}');
+      expect(onSearchChange).toHaveBeenLastCalledWith('');
+      expect(searchInput).toHaveValue('');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('respects pagination visibility flags, single-page hiding, and multi-page ellipsis navigation', async () => {
+    const user = userEvent.setup();
+    const onPageChange = vi.fn();
+
+    const { container, rerender } = render(
+      <DataTable
+        columns={SAMPLE_COLUMNS}
+        data={SAMPLE_ROWS.slice(0, 2)}
+        pagination={{
+          page: 1,
+          pageSize: 10,
+          totalItems: 2,
+          showSummary: false,
+          showPageSize: false,
+          hideWhenSinglePage: true,
+          onPageChange,
+        }}
+      />,
+    );
+
+    // Khi chỉ có 1 trang và tắt cả summary + pageSize + hideWhenSinglePage thì ẩn hoàn toàn khối phân trang
+    expect(container.querySelector('[data-slot="data-table-pagination"]')).not.toBeInTheDocument();
+
+    // Khi có 10 trang và đang ở trang 5 -> hiển thị dấu ... ở hai phía và đánh dấu aria-current="page"
+    rerender(
+      <DataTable
+        columns={SAMPLE_COLUMNS}
+        data={SAMPLE_ROWS}
+        pagination={{
+          page: 5,
+          pageSize: 10,
+          totalItems: 95,
+          onPageChange,
+        }}
+      />,
+    );
+
+    const currentPageBtn = screen.getByRole('button', { name: 'Trang 5' });
+    expect(currentPageBtn).toHaveAttribute('aria-current', 'page');
+    expect(screen.getAllByText('...')).toHaveLength(2);
+
+    await user.click(screen.getByRole('button', { name: 'Trang 10' }));
+    expect(onPageChange).toHaveBeenCalledWith(10);
+
+    // Trường hợp totalItems = 0 vẫn hiển thị thông báo rõ ràng
+    rerender(
+      <DataTable
+        columns={SAMPLE_COLUMNS}
+        data={[]}
+        pagination={{
+          page: 1,
+          pageSize: 10,
+          totalItems: 0,
+          onPageChange,
+        }}
+      />,
+    );
+    expect(screen.getByText('Không có mục nào')).toBeInTheDocument();
+  });
+
+  it('clamps skeletonRows bounds, supports custom emptyState action, and hides pagination on error', () => {
+    const { container, rerender } = render(
+      <DataTable columns={SAMPLE_COLUMNS} data={[]} isLoading skeletonRows={99} />,
+    );
+    expect(container.querySelectorAll('[data-slot="data-table-skeleton-row"]')).toHaveLength(20);
+
+    rerender(
+      <DataTable
+        columns={SAMPLE_COLUMNS}
+        data={[]}
+        emptyState={{
+          title: 'Chưa có suất chiếu mở bán',
+          description: 'Tạo lịch chiếu mới cho cụm rạp để bắt đầu bán vé.',
+          action: <button type="button">Tạo suất chiếu ngay</button>,
+        }}
+      />,
+    );
+    expect(screen.getByText('Chưa có suất chiếu mở bán')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Tạo suất chiếu ngay' })).toBeInTheDocument();
+
+    // Khi lỗi chỉ chứa mã quy tắc nội bộ, tự động hiển thị thông báo mặc định thân thiện và ẩn phân trang
+    rerender(
+      <DataTable
+        columns={SAMPLE_COLUMNS}
+        data={SAMPLE_ROWS}
+        error={new Error('BR-09')}
+        pagination={{
+          page: 1,
+          pageSize: 10,
+          totalItems: 4,
+          onPageChange: vi.fn(),
+        }}
+      />,
+    );
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent('Không thể tải dữ liệu lúc này. Vui lòng thử lại sau.');
+    expect(alert).not.toHaveTextContent('BR-09');
+    expect(container.querySelector('[data-slot="data-table-pagination"]')).not.toBeInTheDocument();
+  });
 });
