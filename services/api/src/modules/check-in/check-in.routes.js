@@ -9,7 +9,7 @@ import {
 } from '@cinema/shared-schemas/check-in';
 import { showtimeIdParamsSchema } from '@cinema/shared-schemas/showtimes';
 import { HttpError } from '../../http/errors.js';
-import { createRateLimiter } from '../../http/rate-limit.js';
+import { clientIpKey, createRateLimiter } from '../../http/rate-limit.js';
 import { validateBody, validateParams, validateQuery } from '../../http/validate.js';
 
 /**
@@ -78,7 +78,7 @@ export function createStaffCheckInRouter({
     windowMs: rateLimitWindowMs,
     keyGenerator: (req) => {
       if (req.auth?.userId) return `staff:${req.auth.userId}`;
-      return req.ip || req.socket?.remoteAddress || 'unknown';
+      return clientIpKey(req);
     },
     code: 'CHECK_IN_RATE_LIMITED',
     message: 'Bạn gửi yêu cầu soát vé quá nhanh, vui lòng thử lại sau ít phút',

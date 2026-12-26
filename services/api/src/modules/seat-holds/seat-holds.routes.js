@@ -73,14 +73,12 @@ export function createHoldsRouter({
   const holdRateLimiter = createRateLimiter({
     max: rateLimitMax,
     windowMs: rateLimitWindowMs,
-    keyGenerator: (req) => req.ip || req.socket?.remoteAddress || 'unknown',
     code: 'SEAT_HOLD_RATE_LIMITED',
     message: 'Bạn gửi yêu cầu giữ ghế quá nhanh, vui lòng thử lại sau ít phút',
   });
   const newSessionRateLimiter = createRateLimiter({
     max: Math.max(1, Math.min(rateLimitMax, newSessionRateLimitMax)),
     windowMs: rateLimitWindowMs,
-    keyGenerator: (req) => `new:${req.ip || req.socket?.remoteAddress || 'unknown'}`,
     code: 'SEAT_HOLD_RATE_LIMITED',
     message: 'Bạn tạo quá nhiều phiên giữ ghế mới, vui lòng thử lại sau ít phút',
   });
