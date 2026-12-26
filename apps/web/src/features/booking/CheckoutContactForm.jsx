@@ -69,7 +69,7 @@ export function CheckoutContactForm({
             ) : (
               <UserRound className="h-4 w-4 text-primary" aria-hidden="true" />
             )}
-            <span>2. Thông tin người đặt vé (Customer / Guest)</span>
+            <span>2. Thông tin người nhận vé</span>
           </CardTitle>
           <Badge
             variant="secondary"
@@ -77,7 +77,7 @@ export function CheckoutContactForm({
               isCustomer ? '' : 'border-emerald-500/30 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
             }
           >
-            {isCustomer ? 'Khách hàng đăng nhập' : 'Guest Checkout'}
+            {isCustomer ? 'Khách hàng đăng nhập' : 'Khách đặt nhanh'}
           </Badge>
         </div>
         <CardDescription>
@@ -147,14 +147,14 @@ export function CheckoutContactForm({
 
         <div className="space-y-2.5 pt-1">
           <p className="text-xs font-semibold tracking-wider text-amber-600 uppercase dark:text-amber-400">
-            Phương thức thanh toán (services/payment)
+            Phương thức thanh toán
           </p>
           <div className="flex items-start gap-3 rounded-xl border border-primary/60 bg-primary/10 px-4 py-3">
             <CreditCard className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
             <div className="min-w-0">
-              <p className="text-sm font-semibold text-foreground">Cổng thanh toán giả lập (HMAC-SHA256)</p>
+              <p className="text-sm font-semibold text-foreground">Cổng thanh toán trực tuyến CineVN</p>
               <p className="mt-0.5 text-xs text-muted-foreground">
-                Xác nhận giao dịch qua chữ ký Webhook HMAC-SHA256 và gửi vé QR qua Mailpit sau khi thanh toán.
+                Giao dịch được xác thực an toàn; vé điện tử sẽ được gửi tự động tới email của bạn sau khi thanh toán.
               </p>
             </div>
           </div>

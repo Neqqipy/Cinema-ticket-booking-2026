@@ -29,15 +29,17 @@ export function BookingResultCard({ booking, showtime, onStartNewBooking }) {
 
   const paymentUrl = resolvePaymentCheckoutUrl(booking?.payment?.checkoutUrl);
   const bookingCode = booking?.bookingCode ?? '';
+  const isConfirmed = booking?.status === 'confirmed';
+  const qrContent = booking?.qrPayload || bookingCode;
 
   useEffect(() => {
     let active = true;
-    if (!bookingCode) return undefined;
+    if (!qrContent) return undefined;
 
     import('qrcode')
       .then((mod) => {
         const qrApi = mod.default ?? mod;
-        return qrApi.toDataURL(bookingCode, {
+        return qrApi.toDataURL(qrContent, {
           width: 192,
           margin: 1,
           errorCorrectionLevel: 'M',
@@ -53,7 +55,7 @@ export function BookingResultCard({ booking, showtime, onStartNewBooking }) {
     return () => {
       active = false;
     };
-  }, [bookingCode]);
+  }, [qrContent]);
 
   async function handleCopyCode() {
     if (!bookingCode || typeof navigator === 'undefined' || !navigator.clipboard?.writeText) {
@@ -91,7 +93,9 @@ export function BookingResultCard({ booking, showtime, onStartNewBooking }) {
         <div className="grid grid-cols-1 gap-5 sm:grid-cols-12">
           <div className="flex flex-col items-center justify-center gap-3 rounded-xl border border-border bg-secondary/30 p-4 sm:col-span-5">
             <div className="flex w-full items-center justify-between gap-2">
-              <span className="text-xs font-medium text-muted-foreground">Vé tham dự</span>
+              <span className="text-xs font-medium text-muted-foreground">
+                {isConfirmed ? 'Vé tham dự' : 'Mã đặt chỗ tạm thời'}
+              </span>
               <Button type="button" variant="outline" size="sm" onClick={() => setQrModalOpen(true)}>
                 <Maximize2 className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
                 Phóng to QR
@@ -114,7 +118,11 @@ export function BookingResultCard({ booking, showtime, onStartNewBooking }) {
                 <span className="font-mono text-xs">{bookingCode}</span>
               </div>
             )}
-            <p className="text-center text-xs text-muted-foreground">Xuất trình mã QR tại cổng soát vé</p>
+            <p className="text-center text-xs text-muted-foreground">
+              {isConfirmed
+                ? 'Xuất trình mã QR tại cổng soát vé'
+                : 'Vui lòng hoàn tất thanh toán để kích hoạt vé điện tử và nhận mã QR có chữ ký qua email'}
+            </p>
           </div>
 
           <div className="space-y-3 sm:col-span-7">
@@ -173,7 +181,7 @@ export function BookingResultCard({ booking, showtime, onStartNewBooking }) {
 
             <div className="flex items-center justify-between text-base font-bold">
               <span>Tổng thanh toán</span>
-              <span className="text-primary">{formatCurrency(booking.totalAmountVnd)}</span>
+              <span className="text-primary tabular-nums">{formatCurrency(booking.totalAmountVnd)}</span>
             </div>
           </div>
         </div>

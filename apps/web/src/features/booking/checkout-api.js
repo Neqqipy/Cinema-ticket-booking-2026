@@ -26,8 +26,9 @@ export function resolvePaymentCheckoutUrl(checkoutUrl) {
     return null;
   }
   try {
-    const resolved = new URL(checkoutUrl.trim(), `${getPaymentPublicBaseUrl()}/`);
-    if (resolved.protocol !== 'http:' && resolved.protocol !== 'https:') {
+    const baseOrigin = new URL(`${getPaymentPublicBaseUrl()}/`).origin;
+    const resolved = new URL(checkoutUrl.trim(), `${baseOrigin}/`);
+    if ((resolved.protocol !== 'http:' && resolved.protocol !== 'https:') || resolved.origin !== baseOrigin) {
       return null;
     }
     return resolved.toString();

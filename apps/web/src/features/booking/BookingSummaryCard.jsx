@@ -19,6 +19,8 @@ export function BookingSummaryCard({
   concessionsTotalVnd = 0,
   totalAmountVnd = 0,
   isPricingReady = true,
+  isPricingUnavailable = false,
+  onRetryPricing,
   remainingSeconds = 0,
   isHoldExpired = false,
   isSubmitting = false,
@@ -67,7 +69,7 @@ export function BookingSummaryCard({
                   <span className="truncate text-foreground">
                     {item.name} x{item.quantity}
                   </span>
-                  <span className="shrink-0 font-medium text-foreground">
+                  <span className="shrink-0 font-medium text-foreground tabular-nums">
                     {formatCurrency(item.unitPriceVnd * item.quantity)}
                   </span>
                 </li>
@@ -79,23 +81,40 @@ export function BookingSummaryCard({
         <Separator />
 
         <div className="space-y-1.5 text-sm">
-          <div className="flex items-center justify-between text-muted-foreground">
+          <div className="flex items-center justify-between gap-2 text-muted-foreground">
             <span>Tiền vé ({selectedSeats.length} ghế)</span>
-            <span>{isPricingReady ? formatCurrency(ticketsTotalVnd) : 'Đang tính...'}</span>
-          </div>
-          <div className="flex items-center justify-between text-muted-foreground">
-            <span>Combo bắp nước</span>
-            <span>{formatCurrency(concessionsTotalVnd)}</span>
-          </div>
-          <div className="flex items-center justify-between pt-2 text-base font-bold text-foreground">
-            <span>Thành tiền:</span>
-            <span className="text-lg text-primary">
-              {isPricingReady ? formatCurrency(totalAmountVnd) : 'Đang tính...'}
+            <span className="text-right tabular-nums">
+              {!isPricingReady
+                ? 'Đang tính...'
+                : isPricingUnavailable
+                  ? 'Tạm tính ở bước thanh toán'
+                  : formatCurrency(ticketsTotalVnd)}
             </span>
           </div>
+          <div className="flex items-center justify-between gap-2 text-muted-foreground">
+            <span>Combo bắp nước</span>
+            <span className="tabular-nums">{formatCurrency(concessionsTotalVnd)}</span>
+          </div>
+          <div className="flex items-center justify-between gap-2 pt-2 text-base font-bold text-foreground">
+            <span>Thành tiền:</span>
+            <span className="text-right text-lg text-primary tabular-nums">
+              {!isPricingReady
+                ? 'Đang tính...'
+                : isPricingUnavailable
+                  ? 'Tạm tính ở bước thanh toán'
+                  : formatCurrency(totalAmountVnd)}
+            </span>
+          </div>
+          {isPricingUnavailable && typeof onRetryPricing === 'function' ? (
+            <div className="flex justify-end">
+              <Button type="button" variant="link" size="sm" className="h-auto p-0 text-xs" onClick={onRetryPricing}>
+                Thử tải lại bảng giá
+              </Button>
+            </div>
+          ) : null}
           <p className="flex items-center gap-1.5 pt-1 text-xs font-medium text-emerald-600 dark:text-emerald-400">
             <ShieldCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span>Ký Webhook HMAC-SHA256 chống giả mạo</span>
+            <span>Thanh toán an toàn, xác thực giao dịch tự động</span>
           </p>
         </div>
 

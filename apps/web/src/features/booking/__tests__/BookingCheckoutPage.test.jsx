@@ -115,9 +115,11 @@ function renderCheckoutPage({ initialBookingState, user = null } = {}) {
 }
 
 describe('checkout-api helpers', () => {
-  it('resolvePaymentCheckoutUrl ghép đúng origin và chặn giao thức nguy hiểm', () => {
+  it('resolvePaymentCheckoutUrl ghép đúng origin và chặn giao thức nguy hiểm / open redirect', () => {
     expect(resolvePaymentCheckoutUrl('/checkout/123?token=abc')).toBe('http://localhost:3001/checkout/123?token=abc');
     expect(resolvePaymentCheckoutUrl('javascript:alert(1)')).toBeNull();
+    expect(resolvePaymentCheckoutUrl('//evil.example/phish')).toBeNull();
+    expect(resolvePaymentCheckoutUrl('https://evil.example/phish')).toBeNull();
     expect(resolvePaymentCheckoutUrl('')).toBeNull();
   });
 
@@ -239,6 +241,7 @@ describe('BookingCheckoutPage (#37)', () => {
     await user.click(screen.getByRole('button', { name: /Đồng ý thanh toán/i }));
 
     expect(await screen.findByTestId('booking-code')).toHaveTextContent('CVN-7K9P2M4X');
+    expect(screen.getByText('Mã đặt chỗ tạm thời')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Mở cổng thanh toán ngay/i })).toHaveAttribute(
       'href',
       'http://localhost:3001/checkout/99999999-9999-4999-8999-999999999901?token=signed-jwt',
@@ -272,7 +275,7 @@ describe('BookingCheckoutPage (#37)', () => {
     await user.click(screen.getByRole('button', { name: /Xác nhận đặt vé/i }));
     expect(await screen.findByText(/Họ tên tối thiểu 2 ký tự/i)).toBeInTheDocument();
 
-    // Nhập đầy đủ thông tin Guest hợp lệ -> xác nhận popup -> gặp 502 từ server -> hiển thị sạch không có "BR-09"
+    // Nhập đầy đủ thông tin Guest hợp lệ -> xác nhận popup -> gặp 502 từ server -> tự xóa hold và chuyển màn hình khôi phục
     await user.type(screen.getByLabelText(/Họ và tên/i), 'Trần Khách Vãng Lai');
     await user.type(screen.getByLabelText(/Email nhận vé/i), 'guest@example.com');
     await user.click(screen.getByRole('button', { name: /Xác nhận đặt vé/i }));
@@ -281,5 +284,26 @@ describe('BookingCheckoutPage (#37)', () => {
     const alerts = await screen.findAllByText(/Không thể kết nối cổng thanh toán lúc này/i);
     expect(alerts.length).toBeGreaterThan(0);
     expect(alerts[0].textContent).not.toContain('BR-09');
+    expect(screen.getByRole('link', { name: /Quay lại sơ đồ ghế/i })).toHaveAttribute(
+      'href',
+      `/showtimes/${SHOWTIME_ID}/seats`,
+    );
+    expect(screen.queryByRole('button', { name: /Xác nhận đặt vé/i })).not.toBeInTheDocument();
+  });
+
+  it('không hiển thị 0 ₫ khi API bảng giá lỗi mà hiển thị tạm tính ở bước thanh toán', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
+      if (String(url).includes('/concessions')) return createJsonResponse({ data: [] });
+      if (String(url).includes('/pricing-rules')) {
+        return createJsonResponse({ error: { code: 'INTERNAL_ERROR', message: 'Lỗi bảng giá' } }, 500);
+      }
+      return createJsonResponse({ data: null });
+    });
+
+    renderCheckoutPage({ initialBookingState: createActiveBookingState() });
+
+    const placeholders = await screen.findAllByText('Tạm tính ở bước thanh toán');
+    expect(placeholders.length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByRole('button', { name: /Thử tải lại bảng giá/i })).toBeInTheDocument();
   });
 });

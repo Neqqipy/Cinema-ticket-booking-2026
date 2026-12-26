@@ -30,6 +30,13 @@ import { formatCurrency } from '@/lib/intl';
 import { buildShowtimeSeatsPath, PATHS } from '@/routes/paths';
 
 const FORM_ID = 'booking-checkout-contact-form';
+const INVALIDATING_HOLD_CODES = new Set([
+  'PAYMENT_SERVICE_UNAVAILABLE',
+  'HOLD_EXPIRED_OR_INVALID',
+  'SEAT_ALREADY_BOOKED',
+  'SEAT_UNAVAILABLE',
+  'SHOWTIME_NOT_AVAILABLE',
+]);
 
 /**
  * Trang hoàn tất đặt vé (`/showtimes/:showtimeId/checkout`):
@@ -123,6 +130,8 @@ export function BookingCheckoutPage({ showtimeId: propShowtimeId }) {
   }, [showtime, selectedSeats, pricingRulesQuery.data]);
 
   const isPricingReady = !pricingRulesQuery.isLoading;
+  const isPricingUnavailable =
+    isPricingReady && selectedSeats.length > 0 && (pricingRulesQuery.isError || estimatedTicketsTotalVnd <= 0);
   const estimatedTotalAmountVnd = estimatedTicketsTotalVnd + concessionsSubtotalVnd;
 
   const contactDefaults = useMemo(
@@ -184,16 +193,17 @@ export function BookingCheckoutPage({ showtimeId: propShowtimeId }) {
         err?.message,
         'Không thể tạo đơn đặt vé lúc này, vui lòng thử lại sau.',
       );
-      const isSeatConflict =
-        err?.status === 409 && (err?.code === 'HOLD_EXPIRED_OR_INVALID' || err?.code === 'SEAT_ALREADY_BOOKED');
-      if (isSeatConflict) {
+      const shouldClearHold =
+        err?.status === 502 ||
+        (err?.status === 409 && INVALIDATING_HOLD_CODES.has(err?.code)) ||
+        INVALIDATING_HOLD_CODES.has(err?.code);
+      if (shouldClearHold) {
         clearHold();
       }
       setSubmitError({
         status: err?.status ?? 500,
         code: err?.code ?? 'BOOKING_ERROR',
         message,
-        needsSeatReselection: isSeatConflict,
       });
       toast.error('Đặt vé chưa thành công', message);
     }
@@ -242,7 +252,7 @@ export function BookingCheckoutPage({ showtimeId: propShowtimeId }) {
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <p className="text-xs font-semibold tracking-wider text-amber-600 uppercase dark:text-amber-400">
-              SECURE CHECKOUT
+              THANH TOÁN AN TOÀN
             </p>
             <h1 className="text-xl font-bold tracking-tight text-foreground sm:text-2xl">Hoàn tất thanh toán vé</h1>
           </div>
@@ -298,7 +308,7 @@ export function BookingCheckoutPage({ showtimeId: propShowtimeId }) {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <p className="text-xs font-semibold tracking-wider text-amber-600 uppercase dark:text-amber-400">
-            SECURE CHECKOUT
+            THANH TOÁN AN TOÀN
           </p>
           <h1 className="text-xl font-bold tracking-tight text-foreground sm:text-2xl">Xác nhận đặt vé</h1>
         </div>
@@ -330,11 +340,6 @@ export function BookingCheckoutPage({ showtimeId: propShowtimeId }) {
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
             <p>{submitError.message}</p>
           </div>
-          {submitError.needsSeatReselection ? (
-            <Button asChild size="sm" variant="outline">
-              <Link to={seatsPath}>Quay lại chọn ghế</Link>
-            </Button>
-          ) : null}
         </div>
       ) : null}
 
@@ -372,6 +377,8 @@ export function BookingCheckoutPage({ showtimeId: propShowtimeId }) {
             concessionsTotalVnd={concessionsSubtotalVnd}
             totalAmountVnd={estimatedTotalAmountVnd}
             isPricingReady={isPricingReady}
+            isPricingUnavailable={isPricingUnavailable}
+            onRetryPricing={() => pricingRulesQuery.refetch()}
             remainingSeconds={remainingSeconds}
             isHoldExpired={isHoldExpired}
             isSubmitting={createBookingMutation.isPending}
@@ -396,12 +403,22 @@ export function BookingCheckoutPage({ showtimeId: propShowtimeId }) {
             <DialogTitle>Xác nhận thanh toán?</DialogTitle>
             <DialogDescription>
               Hệ thống sẽ tạo giao dịch{' '}
-              <strong className="text-foreground">
-                {isPricingReady ? formatCurrency(estimatedTotalAmountVnd) : 'theo bảng giá'}
+              <strong className="text-foreground tabular-nums">
+                {isPricingReady && !isPricingUnavailable
+                  ? formatCurrency(estimatedTotalAmountVnd)
+                  : 'theo bảng giá rạp'}
               </strong>{' '}
               và gửi vé QR tới <strong className="text-foreground">{pendingCustomer?.email}</strong>.
             </DialogDescription>
           </DialogHeader>
+          {isHoldExpired ? (
+            <p
+              role="alert"
+              className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-900 dark:text-amber-200"
+            >
+              Hết thời gian giữ ghế. Vui lòng đóng hộp thoại này và quay lại sơ đồ ghế để giữ ghế mới.
+            </p>
+          ) : null}
           <DialogFooter className="grid grid-cols-2 gap-3 pt-2 sm:justify-stretch">
             <Button
               type="button"
@@ -411,7 +428,11 @@ export function BookingCheckoutPage({ showtimeId: propShowtimeId }) {
             >
               Hủy
             </Button>
-            <Button type="button" disabled={createBookingMutation.isPending} onClick={handleConfirmPayment}>
+            <Button
+              type="button"
+              disabled={createBookingMutation.isPending || isHoldExpired}
+              onClick={handleConfirmPayment}
+            >
               {createBookingMutation.isPending ? 'Đang xử lý...' : 'Đồng ý thanh toán'}
             </Button>
           </DialogFooter>
