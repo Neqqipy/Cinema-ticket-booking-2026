@@ -1,11 +1,13 @@
 import { useState } from 'react';
 import { CalendarDays, ChevronRight, Film, MapPin } from 'lucide-react';
+import { Link } from 'react-router';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardDescription, CardTitle } from '@/components/ui/card';
 import { getVnMonthDay } from '@/features/catalog/movie-filters';
 import { formatCurrency, formatTime } from '@/lib/intl';
 import { cn } from '@/lib/utils';
+import { buildShowtimeSeatsPath } from '@/routes/paths';
 
 const INITIAL_VISIBLE_COUNT = 12;
 
@@ -130,9 +132,9 @@ export function ShowtimeScheduleList({
           const movieTitle = matchedMovie?.title ?? 'Suất chiếu mở bán';
 
           return (
-            <a
+            <Link
               key={st.id}
-              href={`#movie-${st.movieId}`}
+              to={buildShowtimeSeatsPath(st.id)}
               className="flex flex-col gap-3 rounded-2xl border border-border bg-card p-4 shadow-xs transition hover:border-primary/45 hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:flex-row sm:items-center sm:justify-between"
             >
               <div className="flex min-w-0 items-center gap-3.5">
@@ -175,7 +177,7 @@ export function ShowtimeScheduleList({
                 </div>
                 <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
               </div>
-            </a>
+            </Link>
           );
         })}
       </div>
