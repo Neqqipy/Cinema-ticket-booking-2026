@@ -53,7 +53,10 @@ test.describe('Luồng 3 - Khách hàng đăng nhập đặt vé trọn quy trì
       await holdButton.click();
       expect((await holdPromise).status()).toBe(201);
 
-      await expect(page.getByRole('status')).toContainText('Đã giữ thành công A1, A2');
+      const statusBanner = page.getByRole('status');
+      await expect(statusBanner).toContainText('Đã giữ thành công');
+      await expect(statusBanner).toContainText('A1');
+      await expect(statusBanner).toContainText('A2');
       await expect(page.getByText(/Giữ ghế còn \d{2}:\d{2}/)).toBeVisible();
 
       // 5. Phiên trình duyệt thứ 2 độc lập phải thấy A1, A2 ở trạng thái "held"

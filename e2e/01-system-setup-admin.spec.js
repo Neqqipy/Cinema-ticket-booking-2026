@@ -50,7 +50,7 @@ test.describe('Luồng 1 - Thiết lập hệ thống (Admin: Cụm rạp, Phòn
 
       await page.getByRole('searchbox').fill(uid);
       await expect(page).toHaveURL(new RegExp(`q=${encodeURIComponent(uid)}`));
-      await expect(page.getByRole('cell', { name: new RegExp(cinemaName) })).toBeVisible();
+      await expect(page.getByRole('cell', { name: new RegExp(cinemaName) }).first()).toBeVisible();
 
       // 2. Tạo phòng chiếu IMAX kèm hàng ghế VIP và ghế đôi
       await page.getByRole('button', { name: 'Thêm phòng chiếu' }).click();

@@ -69,7 +69,7 @@ test.describe('Luồng 2 - Đăng ký SPA, Xác thực Email qua Mailpit, Đăng
     await expect(page.getByRole('heading', { name: 'Link không còn dùng được' })).toBeVisible();
 
     // 5. Đăng nhập thành công trên /login, mở /account/profile và kiểm chứng F5 khôi phục phiên qua refresh cookie
-    await page.getByRole('link', { name: 'Đăng nhập' }).first().click();
+    await page.locator('main').getByRole('link', { name: 'Đăng nhập' }).click();
     await expect(page).toHaveURL(/\/login$/);
 
     await page.locator('#auth-email').fill(email);

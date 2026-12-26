@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
-import { navigateSpa } from './support/auth.js';
+import { navigateSpa, signInToWebApp } from './support/auth.js';
+import { IS_OFFLINE_SMOKE } from './support/env.js';
 
 const RESPONSIVE_VIEWPORTS = [
   { width: 1280, height: 800 },
@@ -35,10 +36,15 @@ test.describe('Nền tảng UI, Data Router Guards và Responsive 6 mốc', () =
 
     const customerDevButton = page.getByRole('button', { name: 'Khách hàng', exact: true });
     const hasDevLogin = await customerDevButton.isVisible().catch(() => false);
-    test.skip(!hasDevLogin, 'Bản build hiện tại tắt đăng nhập thử theo vai trò (chờ luồng UI Auth đầy đủ).');
 
-    await customerDevButton.click();
-    await expect(page).not.toHaveURL(/\/login(?:\?|$)/);
+    if (hasDevLogin) {
+      await customerDevButton.click();
+      await expect(page).not.toHaveURL(/\/login(?:\?|$)/);
+    } else if (!IS_OFFLINE_SMOKE) {
+      await signInToWebApp(page, 'customer2');
+    } else {
+      test.skip(true, 'Chế độ offline smoke tắt đăng nhập thử theo vai trò.');
+    }
 
     await navigateSpa(page, '/admin/cinemas');
     await expect(page.getByText('403 · Forbidden')).toBeVisible();
