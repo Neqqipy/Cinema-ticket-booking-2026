@@ -2,8 +2,10 @@
 
 ## 1. Chức năng chính
 
-- Gửi email xác thực tài khoản qua Nodemailer (SMTP). Khi chạy local/Docker, thư được gửi vào hộp thư giả lập **Mailpit** (`http://localhost:8025`). Vé điện tử QR bổ sung ở issue #27.
-- Email HTML tiếng Việt có dấu kèm bản text thuần; mọi dữ liệu người dùng (`fullName`, `verifyUrl`) đi qua `escapeHtml` / tagged template `markup` (`src/templates/html.js`) để chống XSS. `verifyUrl` chỉ nhận `http(s)`, chặn `javascript:`/`data:`.
+- Gửi email xác thực tài khoản qua Nodemailer (SMTP). Khi chạy local/Docker, thư được gửi vào hộp thư giả lập **Mailpit** (`http://localhost:8025`).
+- Gửi email vé điện tử kèm mã QR, email xác nhận hủy vé và email hoàn tiền do thanh toán muộn. Ảnh QR (PNG, thư viện `qrcode`) đính kèm inline `cid:ticket-qr` nên hiện được trên cả Mailpit và Gmail.
+- Dịch vụ **không giữ khóa ký QR**: Core API ký bằng `signQrTicket` rồi gửi `qrPayload`. Payload thiếu chữ ký, khác mã đặt chỗ hoặc chứa trường khác (email, SĐT, họ tên) bị từ chối 422.
+- Email HTML tiếng Việt có dấu kèm bản text thuần; mọi dữ liệu người dùng (họ tên, tên phim, rạp, combo, `verifyUrl`) đi qua `escapeHtml` / tagged template `markup` (`src/templates/html.js`) để chống XSS. `verifyUrl` chỉ nhận `http(s)`, chặn `javascript:`/`data:`.
 - Body được kiểm chứng bằng schema Zod dùng chung `@cinema/shared-schemas/notification` (Core API gửi, dịch vụ này nhận), sai thì trả 422.
 - Đặc tả **OpenAPI 3.1** tại `GET /openapi.json` (`src/openapi.js`); schema body sinh trực tiếp từ schema Zod bằng `z.toJSONSchema` nên không lệch mã nguồn.
 - Khi khởi động, kiểm chứng biến môi trường bằng Zod (`src/config/env.js`); thiếu/sai biến sẽ in danh sách lỗi và thoát với mã 1.
@@ -11,11 +13,14 @@
 
 ## 2. Danh sách Endpoint chính
 
-| Phương thức | Đường dẫn                                  | Quyền truy cập          | Mô tả                                |
-| ----------- | ------------------------------------------ | ----------------------- | ------------------------------------ |
-| `GET`       | `/health`                                  | Công khai               | Kiểm tra dịch vụ đang chạy           |
-| `GET`       | `/openapi.json`                            | Công khai               | Đặc tả OpenAPI 3.1 của dịch vụ       |
-| `POST`      | `/api/v1/notifications/email-verification` | Nội bộ (Core API gọi)\* | Gửi email xác thực đăng ký tài khoản |
+| Phương thức | Đường dẫn                                    | Quyền truy cập          | Mô tả                                  |
+| ----------- | -------------------------------------------- | ----------------------- | -------------------------------------- |
+| `GET`       | `/health`                                    | Công khai               | Kiểm tra dịch vụ đang chạy             |
+| `GET`       | `/openapi.json`                              | Công khai               | Đặc tả OpenAPI 3.1 của dịch vụ         |
+| `POST`      | `/api/v1/notifications/email-verification`   | Nội bộ (Core API gọi)\* | Gửi email xác thực đăng ký tài khoản   |
+| `POST`      | `/api/v1/notifications/booking-confirmation` | Nội bộ (Core API gọi)\* | Gửi email vé điện tử kèm mã QR         |
+| `POST`      | `/api/v1/notifications/booking-cancelled`    | Nội bộ (Core API gọi)\* | Gửi email xác nhận khách hủy vé        |
+| `POST`      | `/api/v1/notifications/booking-refunded`     | Nội bộ (Core API gọi)\* | Gửi email hoàn tiền do thanh toán muộn |
 
 \* Cần đồng thời header `x-api-key` và Service Token Ed25519 (`Authorization: Bearer`, hạn 60 giây, `aud=cinema-notification`, `scope=notification:send`); thiếu hoặc sai trả `401`.
 
@@ -29,6 +34,8 @@
 }
 ```
 
+Mã phản hồi, dùng chung cho mọi endpoint gửi email:
+
 | Mã    | Khi nào                                                             | Body                                                 |
 | ----- | ------------------------------------------------------------------- | ---------------------------------------------------- |
 | `202` | Máy chủ SMTP/Gmail đã nhận thư                                      | `{ "data": { "messageId": "<...@cinemavn.demo>" } }` |
@@ -37,6 +44,18 @@
 | `413` | Body vượt 16 KB (`PAYLOAD_TOO_LARGE`)                               | như trên                                             |
 | `422` | Sai dữ liệu (`VALIDATION_ERROR`)                                    | như trên, kèm `details: [{ field, message }]`        |
 | `502` | SMTP/Gmail từ chối hoặc không kết nối được (`MAIL_DELIVERY_FAILED`) | như trên; lỗi gốc chỉ ghi log                        |
+
+### Email đơn đặt vé
+
+Cả ba endpoint đều cần `to`, `customerName`, `bookingCode`, và thêm:
+
+| Endpoint               | Trường riêng                                                                                      |
+| ---------------------- | ------------------------------------------------------------------------------------------------- |
+| `booking-confirmation` | `totalAmountVnd`, `qrPayload` (chuỗi `signQrTicket` trả về), `ticket` tùy chọn                    |
+| `booking-cancelled`    | `refundAmountVnd` (`0` nếu không hoàn), `refunded` (`false` khi còn chờ xử lý), `ticket` tùy chọn |
+| `booking-refunded`     | `amountVnd`, `reason` (ví dụ `LATE_PAYMENT_BOOKING_EXPIRED`), `refunded`                          |
+
+`ticket` gồm `movieTitle`, `cinemaName`, `cinemaAddress`, `auditoriumName`, `startsAt`, `seats`, `concessions`. Core API lấy bằng `loadBookingTicketDetails(db, bookingId)` (`services/api/src/modules/bookings/booking-ticket-details.js`). Thiếu `ticket` thì email vẫn gửi nhưng không có phim, rạp, giờ chiếu và ghế.
 
 ## 3. Biến môi trường & CSDL
 

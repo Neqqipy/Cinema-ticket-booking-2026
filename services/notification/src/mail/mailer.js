@@ -31,11 +31,11 @@ export function createMailer({ host, port, from, secure, user, pass, transport }
     /**
      * Gửi một email; ném lỗi khi máy chủ SMTP từ chối hoặc không kết nối được.
      *
-     * @param {{ to: string, subject: string, html: string, text: string }} message
+     * @param {{ to: string, subject: string, html: string, text: string, attachments?: object[] }} message
      * @returns {Promise<{ messageId: string }>}
      */
-    async send({ to, subject, html, text }) {
-      const info = await transporter.sendMail({ from, to, subject, html, text });
+    async send({ to, subject, html, text, attachments }) {
+      const info = await transporter.sendMail({ from, to, subject, html, text, attachments });
       return { messageId: info.messageId };
     },
 

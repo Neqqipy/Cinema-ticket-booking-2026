@@ -78,41 +78,57 @@ export function createAdminUsersService({ db }) {
       return toUserDto(row);
     },
 
+    /**
+     * Cập nhật hồ sơ, vai trò, cụm rạp. Khi `role` hoặc `cinemaId` thật sự thay đổi thì thu hồi mọi refresh token
+     * còn hiệu lực trong cùng transaction, buộc người dùng đăng nhập lại để nhận quyền mới.
+     */
     async update(id, payload, { actorId } = {}) {
-      const existing = await db('users').select(USER_SAFE_COLUMNS).where({ id }).first();
-      if (!existing) {
-        throw new HttpError(404, 'USER_NOT_FOUND', 'Không tìm thấy người dùng');
-      }
-
-      if (actorId && actorId === id && payload.role !== undefined && payload.role !== 'admin') {
-        throw new HttpError(400, 'SELF_ROLE_CHANGE_FORBIDDEN', 'Quản trị viên không thể tự hạ quyền của chính mình');
-      }
-
-      if (payload.cinemaId) {
-        const cinema = await db('cinemas').select('id').where({ id: payload.cinemaId }).first();
-        if (!cinema) {
-          throw new HttpError(404, 'CINEMA_NOT_FOUND', 'Cụm rạp được gán không tồn tại');
+      return db.transaction(async (trx) => {
+        // Khóa dòng người dùng trước rồi mới tới token, cùng thứ tự với `refresh()`: phiên đang làm mới phải
+        // chờ hoặc đã commit xong, nên không token mới nào lọt qua lệnh thu hồi bên dưới.
+        const existing = await trx('users').select(USER_SAFE_COLUMNS).where({ id }).forUpdate().first();
+        if (!existing) {
+          throw new HttpError(404, 'USER_NOT_FOUND', 'Không tìm thấy người dùng');
         }
-      }
 
-      const updates = { updated_at: db.fn.now() };
-      if (payload.fullName !== undefined) updates.full_name = payload.fullName;
-      if (payload.phone !== undefined) updates.phone = payload.phone;
-      if (payload.role !== undefined) updates.role = payload.role;
-      if (payload.cinemaId !== undefined) updates.cinema_id = payload.cinemaId;
+        if (actorId && actorId === id && payload.role !== undefined && payload.role !== 'admin') {
+          throw new HttpError(400, 'SELF_ROLE_CHANGE_FORBIDDEN', 'Quản trị viên không thể tự hạ quyền của chính mình');
+        }
 
-      try {
-        const [updated] = await db('users').where({ id }).update(updates).returning(USER_SAFE_COLUMNS);
+        if (payload.cinemaId) {
+          const cinema = await trx('cinemas').select('id').where({ id: payload.cinemaId }).first();
+          if (!cinema) {
+            throw new HttpError(404, 'CINEMA_NOT_FOUND', 'Cụm rạp được gán không tồn tại');
+          }
+        }
+
+        const updates = { updated_at: trx.fn.now() };
+        if (payload.fullName !== undefined) updates.full_name = payload.fullName;
+        if (payload.phone !== undefined) updates.phone = payload.phone;
+        if (payload.role !== undefined) updates.role = payload.role;
+        if (payload.cinemaId !== undefined) updates.cinema_id = payload.cinemaId;
+
+        let updated;
+        try {
+          [updated] = await trx('users').where({ id }).update(updates).returning(USER_SAFE_COLUMNS);
+        } catch (err) {
+          if (isPgError(err, PG_ERROR_CODES.FOREIGN_KEY_VIOLATION)) {
+            throw new HttpError(404, 'CINEMA_NOT_FOUND', 'Cụm rạp được gán không tồn tại');
+          }
+          throw err;
+        }
         if (!updated) {
           throw new HttpError(404, 'USER_NOT_FOUND', 'Không tìm thấy người dùng');
         }
-        return toUserDto(updated);
-      } catch (err) {
-        if (isPgError(err, PG_ERROR_CODES.FOREIGN_KEY_VIOLATION)) {
-          throw new HttpError(404, 'CINEMA_NOT_FOUND', 'Cụm rạp được gán không tồn tại');
+
+        if (updated.role !== existing.role || updated.cinema_id !== existing.cinema_id) {
+          await trx('refresh_tokens')
+            .where({ user_id: id })
+            .whereNull('revoked_at')
+            .update({ revoked_at: trx.fn.now() });
         }
-        throw err;
-      }
+        return toUserDto(updated);
+      });
     },
   };
 }

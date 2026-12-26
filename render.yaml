@@ -52,8 +52,9 @@ services:
       # Bật cho lần deploy đầu để nạp dữ liệu mẫu (seed idempotent), sau đó chuyển false
       - key: DB_SEED_ON_START
         value: 'true'
+      # Domain production và các Vercel Preview của team; preview cũng gọi API kèm Origin của chính nó
       - key: CORS_ORIGIN
-        value: https://cinema-ticket-booking-frontend.vercel.app
+        value: https://cinema-ticket-booking-frontend.vercel.app,https://cinema-ticket-booking-frontend-*-neqqipy.vercel.app
       - key: WEB_APP_URL
         value: https://cinema-ticket-booking-frontend.vercel.app
       - key: NOTIFICATION_SERVICE_URL

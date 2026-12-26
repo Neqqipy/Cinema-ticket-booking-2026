@@ -12,7 +12,17 @@ export {
   registerBodySchema,
   verifyEmailBodySchema,
 } from './auth.js';
-export { URL_MAX_LENGTH, emailVerificationBodySchema, httpUrlSchema } from './notification.js';
+export {
+  TICKET_EMAIL_MAX_CONCESSIONS,
+  TICKET_EMAIL_MAX_SEATS,
+  URL_MAX_LENGTH,
+  bookingCancelledBodySchema,
+  bookingConfirmationBodySchema,
+  bookingRefundedBodySchema,
+  emailVerificationBodySchema,
+  httpUrlSchema,
+  ticketDetailsSchema,
+} from './notification.js';
 export {
   BOOKING_CODE_REGEX,
   PAYMENT_MAX_AMOUNT_VND,
@@ -221,12 +231,19 @@ export {
 export {
   BOOKING_CREATE_RATE_LIMIT_MAX,
   BOOKING_CREATE_RATE_LIMIT_WINDOW_MS,
+  BOOKING_LOOKUP_RATE_LIMIT_MAX,
+  BOOKING_LOOKUP_RATE_LIMIT_WINDOW_MS,
   BOOKING_MAX_CONCESSION_LINES,
   BOOKING_MAX_CONCESSION_QUANTITY,
   BookingConcessionInputSchema,
   BookingConcessionLineSchema,
   BookingCustomerInputSchema,
   BookingDtoSchema,
+  BookingLookupBodySchema,
+  BookingLookupCustomerSchema,
+  BookingLookupDtoSchema,
+  BookingLookupResponseSchema,
+  BookingLookupShowtimeSchema,
   BookingPaymentInfoSchema,
   BookingTicketItemSchema,
   CreateBookingBodySchema,
