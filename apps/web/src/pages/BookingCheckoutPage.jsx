@@ -1,9 +1,17 @@
 import { useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { calculateOrderTotal } from '@cinema/shared-schemas/pricing';
-import { AlertCircle, ArrowLeft, Clock } from 'lucide-react';
+import { AlertCircle, ArrowLeft, CheckCircle2, Clock } from 'lucide-react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { useToast } from '@/components/ui/toast-context';
 import { AuthStoreContext } from '@/features/auth/auth-context';
 import { authStore as defaultAuthStore } from '@/features/auth/auth-store';
@@ -18,6 +26,7 @@ import {
 } from '@/features/booking/checkout-api';
 import { CheckoutContactForm } from '@/features/booking/CheckoutContactForm';
 import { ConcessionSelector } from '@/features/booking/ConcessionSelector';
+import { formatCurrency } from '@/lib/intl';
 import { buildShowtimeSeatsPath, PATHS } from '@/routes/paths';
 
 const FORM_ID = 'booking-checkout-contact-form';
@@ -55,6 +64,7 @@ export function BookingCheckoutPage({ showtimeId: propShowtimeId }) {
 
   const [completedBooking, setCompletedBooking] = useState(null);
   const [submitError, setSubmitError] = useState(null);
+  const [pendingCustomer, setPendingCustomer] = useState(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   const showtime = bookingState.showtime?.id === showtimeId ? bookingState.showtime : null;
@@ -131,17 +141,29 @@ export function BookingCheckoutPage({ showtimeId: propShowtimeId }) {
     [setContact],
   );
 
-  async function handleCheckoutSubmit(formValues) {
+  function handleCheckoutSubmit(formValues) {
     if (!hasValidHoldSession || isHoldExpired) {
       return;
     }
 
     setSubmitError(null);
+    const trimmedPhone = typeof formValues.phone === 'string' ? formValues.phone.trim() : '';
     const customerPayload = {
       name: formValues.name.trim(),
       email: formValues.email.trim(),
-      ...(formValues.phone ? { phone: formValues.phone.trim() } : {}),
+      ...(trimmedPhone ? { phone: trimmedPhone } : {}),
     };
+    setPendingCustomer(customerPayload);
+  }
+
+  async function handleConfirmPayment() {
+    if (!pendingCustomer || !hasValidHoldSession || isHoldExpired) {
+      setPendingCustomer(null);
+      return;
+    }
+
+    setSubmitError(null);
+    const customerPayload = pendingCustomer;
 
     try {
       const booking = await createBookingMutation.mutateAsync({
@@ -151,11 +173,13 @@ export function BookingCheckoutPage({ showtimeId: propShowtimeId }) {
         concessions: bookingState.concessions,
         customer: customerPayload,
       });
+      setPendingCustomer(null);
       setCompletedBooking(booking);
       setPayment(booking.payment);
       clearHold();
       toast.success('Đã tạo đơn đặt vé', `Mã đặt chỗ ${booking.bookingCode}`);
     } catch (err) {
+      setPendingCustomer(null);
       const message = sanitizeBookingErrorMessage(
         err?.message,
         'Không thể tạo đơn đặt vé lúc này, vui lòng thử lại sau.',
@@ -177,14 +201,52 @@ export function BookingCheckoutPage({ showtimeId: propShowtimeId }) {
 
   const seatsPath = buildShowtimeSeatsPath(showtimeId);
 
+  const renderStepper = (activeStep) => (
+    <nav aria-label="Tiến trình đặt vé" className="flex flex-wrap items-center gap-2 text-xs font-semibold">
+      {activeStep === 2 ? (
+        <Link
+          to={seatsPath}
+          className="rounded-full border border-border bg-card px-3 py-1.5 text-muted-foreground transition-colors hover:border-primary/50 hover:text-foreground"
+        >
+          1. Chọn ghế
+        </Link>
+      ) : (
+        <span className="rounded-full border border-border bg-card px-3 py-1.5 text-muted-foreground">1. Chọn ghế</span>
+      )}
+      <span
+        aria-current={activeStep === 2 ? 'step' : undefined}
+        className={
+          activeStep === 2
+            ? 'rounded-full bg-primary px-3 py-1.5 text-primary-foreground shadow-xs'
+            : 'rounded-full border border-border bg-card px-3 py-1.5 text-muted-foreground'
+        }
+      >
+        2. Thông tin &amp; Thanh toán
+      </span>
+      <span
+        aria-current={activeStep === 3 ? 'step' : undefined}
+        className={
+          activeStep === 3
+            ? 'rounded-full bg-primary px-3 py-1.5 text-primary-foreground shadow-xs'
+            : 'rounded-full border border-border bg-card px-3 py-1.5 text-muted-foreground'
+        }
+      >
+        3. Vé QR
+      </span>
+    </nav>
+  );
+
   if (completedBooking) {
     return (
       <div className="mx-auto w-full max-w-6xl space-y-6 px-3 py-6 sm:px-6">
-        <div>
-          <p className="text-xs font-medium tracking-wider text-muted-foreground uppercase">
-            Bước 5 · Thanh toán &amp; Vé điện tử
-          </p>
-          <h1 className="text-xl font-bold tracking-tight text-foreground sm:text-2xl">Hoàn tất thanh toán vé</h1>
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <p className="text-xs font-semibold tracking-wider text-amber-600 uppercase dark:text-amber-400">
+              SECURE CHECKOUT
+            </p>
+            <h1 className="text-xl font-bold tracking-tight text-foreground sm:text-2xl">Hoàn tất thanh toán vé</h1>
+          </div>
+          {renderStepper(3)}
         </div>
 
         <BookingResultCard
@@ -233,20 +295,15 @@ export function BookingCheckoutPage({ showtimeId: propShowtimeId }) {
 
   return (
     <div className="mx-auto w-full max-w-6xl space-y-6 px-3 py-6 sm:px-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <p className="text-xs font-medium tracking-wider text-muted-foreground uppercase">
-            Bước 3 - 4 · Bắp nước &amp; Thông tin người đặt
+          <p className="text-xs font-semibold tracking-wider text-amber-600 uppercase dark:text-amber-400">
+            SECURE CHECKOUT
           </p>
-          <h1 className="text-xl font-bold tracking-tight text-foreground sm:text-2xl">Xác nhận đơn đặt vé</h1>
+          <h1 className="text-xl font-bold tracking-tight text-foreground sm:text-2xl">Xác nhận đặt vé</h1>
         </div>
 
-        <Button asChild variant="outline" size="sm">
-          <Link to={seatsPath}>
-            <ArrowLeft className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
-            Đổi ghế
-          </Link>
-        </Button>
+        {renderStepper(2)}
       </div>
 
       {isHoldExpired ? (
@@ -322,6 +379,44 @@ export function BookingCheckoutPage({ showtimeId: propShowtimeId }) {
           />
         </div>
       </div>
+
+      <Dialog
+        open={Boolean(pendingCustomer)}
+        onOpenChange={(open) => {
+          if (!open && !createBookingMutation.isPending) {
+            setPendingCustomer(null);
+          }
+        }}
+      >
+        <DialogContent className="max-w-md text-center" closeLabel="Đóng hộp thoại xác nhận thanh toán">
+          <DialogHeader className="items-center pr-0 text-center">
+            <span className="mb-2 inline-flex h-12 w-12 items-center justify-center rounded-full bg-primary/15 text-primary">
+              <CheckCircle2 className="h-6 w-6" aria-hidden="true" />
+            </span>
+            <DialogTitle>Xác nhận thanh toán?</DialogTitle>
+            <DialogDescription>
+              Hệ thống sẽ tạo giao dịch{' '}
+              <strong className="text-foreground">
+                {isPricingReady ? formatCurrency(estimatedTotalAmountVnd) : 'theo bảng giá'}
+              </strong>{' '}
+              và gửi vé QR tới <strong className="text-foreground">{pendingCustomer?.email}</strong>.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="grid grid-cols-2 gap-3 pt-2 sm:justify-stretch">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={createBookingMutation.isPending}
+              onClick={() => setPendingCustomer(null)}
+            >
+              Hủy
+            </Button>
+            <Button type="button" disabled={createBookingMutation.isPending} onClick={handleConfirmPayment}>
+              {createBookingMutation.isPending ? 'Đang xử lý...' : 'Đồng ý thanh toán'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

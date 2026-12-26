@@ -155,7 +155,7 @@ describe('BookingCheckoutPage (#37)', () => {
     });
 
     expect(screen.getByRole('alert')).toHaveTextContent(/Hết thời gian giữ ghế/i);
-    expect(screen.getByRole('button', { name: /Tiếp tục thanh toán/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /Xác nhận đặt vé/i })).toBeDisabled();
   });
 
   it('Customer tự điền thông tin, chọn combo bắp nước cập nhật tổng tiền và nhận màn hình vé QR sau khi đặt', async () => {
@@ -234,13 +234,18 @@ describe('BookingCheckoutPage (#37)', () => {
       expect(screen.getByText(/279\.000/)).toBeInTheDocument();
     });
 
-    await user.click(screen.getByRole('button', { name: /Tiếp tục thanh toán/i }));
+    await user.click(screen.getByRole('button', { name: /Xác nhận đặt vé/i }));
+    expect(await screen.findByText(/Xác nhận thanh toán\?/i)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Đồng ý thanh toán/i }));
 
     expect(await screen.findByTestId('booking-code')).toHaveTextContent('CVN-7K9P2M4X');
     expect(screen.getByRole('link', { name: /Mở cổng thanh toán ngay/i })).toHaveAttribute(
       'href',
       'http://localhost:3001/checkout/99999999-9999-4999-8999-999999999901?token=signed-jwt',
     );
+
+    await user.click(screen.getByRole('button', { name: /Phóng to QR/i }));
+    expect(await screen.findByRole('button', { name: /Đóng mã QR/i })).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalled();
   });
 
@@ -264,13 +269,14 @@ describe('BookingCheckoutPage (#37)', () => {
     renderCheckoutPage({ initialBookingState: createActiveBookingState() });
 
     // Submit rỗng -> hiển thị lỗi kiểm chứng Zod inline
-    await user.click(screen.getByRole('button', { name: /Tiếp tục thanh toán/i }));
+    await user.click(screen.getByRole('button', { name: /Xác nhận đặt vé/i }));
     expect(await screen.findByText(/Họ tên tối thiểu 2 ký tự/i)).toBeInTheDocument();
 
-    // Nhập đầy đủ thông tin Guest hợp lệ -> gặp 502 từ server -> hiển thị sạch không có "BR-09"
+    // Nhập đầy đủ thông tin Guest hợp lệ -> xác nhận popup -> gặp 502 từ server -> hiển thị sạch không có "BR-09"
     await user.type(screen.getByLabelText(/Họ và tên/i), 'Trần Khách Vãng Lai');
     await user.type(screen.getByLabelText(/Email nhận vé/i), 'guest@example.com');
-    await user.click(screen.getByRole('button', { name: /Tiếp tục thanh toán/i }));
+    await user.click(screen.getByRole('button', { name: /Xác nhận đặt vé/i }));
+    await user.click(await screen.findByRole('button', { name: /Đồng ý thanh toán/i }));
 
     const alerts = await screen.findAllByText(/Không thể kết nối cổng thanh toán lúc này/i);
     expect(alerts.length).toBeGreaterThan(0);

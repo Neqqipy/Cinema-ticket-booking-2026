@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { BookingCustomerInputSchema } from '@cinema/shared-schemas/bookings';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { UserCheck, UserRound } from 'lucide-react';
+import { CreditCard, UserCheck, UserRound } from 'lucide-react';
 import { useForm, useWatch } from 'react-hook-form';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -69,10 +69,15 @@ export function CheckoutContactForm({
             ) : (
               <UserRound className="h-4 w-4 text-primary" aria-hidden="true" />
             )}
-            <span>Thông tin người nhận vé</span>
+            <span>2. Thông tin người đặt vé (Customer / Guest)</span>
           </CardTitle>
-          <Badge variant={isCustomer ? 'secondary' : 'outline'}>
-            {isCustomer ? 'Khách hàng đăng nhập' : 'Đặt vé không cần tài khoản (Guest)'}
+          <Badge
+            variant="secondary"
+            className={
+              isCustomer ? '' : 'border-emerald-500/30 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+            }
+          >
+            {isCustomer ? 'Khách hàng đăng nhập' : 'Guest Checkout'}
           </Badge>
         </div>
         <CardDescription>
@@ -81,20 +86,14 @@ export function CheckoutContactForm({
             : 'Vui lòng nhập họ tên và email chính xác để nhận mã đặt chỗ, vé QR và tra cứu đơn khi cần.'}
         </CardDescription>
       </CardHeader>
-      <CardContent>
+      <CardContent className="space-y-5">
         <form
           id={formId}
           onSubmit={handleSubmit(onSubmit)}
           noValidate
           className="grid grid-cols-1 gap-4 sm:grid-cols-2"
         >
-          <FormField
-            id="checkout-customer-name"
-            label="Họ và tên"
-            required
-            error={errors.name?.message}
-            className="sm:col-span-2"
-          >
+          <FormField id="checkout-customer-name" label="Họ và tên" required error={errors.name?.message}>
             <Input
               id="checkout-customer-name"
               type="text"
@@ -104,25 +103,6 @@ export function CheckoutContactForm({
               aria-invalid={errors.name ? 'true' : undefined}
               aria-describedby={errors.name ? 'checkout-customer-name-error' : undefined}
               {...register('name')}
-            />
-          </FormField>
-
-          <FormField
-            id="checkout-customer-email"
-            label="Email nhận vé"
-            required
-            error={errors.email?.message}
-            hint="Dùng để nhận vé điện tử QR và tra cứu đơn đặt vé"
-          >
-            <Input
-              id="checkout-customer-email"
-              type="email"
-              autoComplete="email"
-              placeholder="ban@example.com"
-              disabled={disabled}
-              aria-invalid={errors.email ? 'true' : undefined}
-              aria-describedby={errors.email ? 'checkout-customer-email-error' : 'checkout-customer-email-hint'}
-              {...register('email')}
             />
           </FormField>
 
@@ -143,7 +123,42 @@ export function CheckoutContactForm({
               {...register('phone')}
             />
           </FormField>
+
+          <FormField
+            id="checkout-customer-email"
+            label="Email nhận vé QR"
+            required
+            error={errors.email?.message}
+            hint="Dùng để nhận vé điện tử QR và tra cứu đơn đặt vé"
+            className="sm:col-span-2"
+          >
+            <Input
+              id="checkout-customer-email"
+              type="email"
+              autoComplete="email"
+              placeholder="ban@example.com"
+              disabled={disabled}
+              aria-invalid={errors.email ? 'true' : undefined}
+              aria-describedby={errors.email ? 'checkout-customer-email-error' : 'checkout-customer-email-hint'}
+              {...register('email')}
+            />
+          </FormField>
         </form>
+
+        <div className="space-y-2.5 pt-1">
+          <p className="text-xs font-semibold tracking-wider text-amber-600 uppercase dark:text-amber-400">
+            Phương thức thanh toán (services/payment)
+          </p>
+          <div className="flex items-start gap-3 rounded-xl border border-primary/60 bg-primary/10 px-4 py-3">
+            <CreditCard className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+            <div className="min-w-0">
+              <p className="text-sm font-semibold text-foreground">Cổng thanh toán giả lập (HMAC-SHA256)</p>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                Xác nhận giao dịch qua chữ ký Webhook HMAC-SHA256 và gửi vé QR qua Mailpit sau khi thanh toán.
+              </p>
+            </div>
+          </div>
+        </div>
       </CardContent>
     </Card>
   );

@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { Check, CheckCircle2, Copy, ExternalLink, QrCode, Search } from 'lucide-react';
+import { Check, CheckCircle2, Copy, ExternalLink, Maximize2, QrCode, Search } from 'lucide-react';
 import { Link } from 'react-router';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Separator } from '@/components/ui/separator';
 import { resolvePaymentCheckoutUrl } from '@/features/booking/checkout-api';
 import { formatCurrency, formatDateTime } from '@/lib/intl';
@@ -17,6 +18,7 @@ import { PATHS } from '@/routes/paths';
 export function BookingResultCard({ booking, showtime, onStartNewBooking }) {
   const [qrDataUrl, setQrDataUrl] = useState('');
   const [copied, setCopied] = useState(false);
+  const [qrModalOpen, setQrModalOpen] = useState(false);
   const copyTimerRef = useRef(null);
 
   useEffect(() => {
@@ -87,7 +89,14 @@ export function BookingResultCard({ booking, showtime, onStartNewBooking }) {
 
       <CardContent className="space-y-6">
         <div className="grid grid-cols-1 gap-5 sm:grid-cols-12">
-          <div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-border bg-secondary/30 p-4 sm:col-span-5">
+          <div className="flex flex-col items-center justify-center gap-3 rounded-xl border border-border bg-secondary/30 p-4 sm:col-span-5">
+            <div className="flex w-full items-center justify-between gap-2">
+              <span className="text-xs font-medium text-muted-foreground">Vé tham dự</span>
+              <Button type="button" variant="outline" size="sm" onClick={() => setQrModalOpen(true)}>
+                <Maximize2 className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
+                Phóng to QR
+              </Button>
+            </div>
             {qrDataUrl ? (
               <img
                 src={qrDataUrl}
@@ -105,7 +114,7 @@ export function BookingResultCard({ booking, showtime, onStartNewBooking }) {
                 <span className="font-mono text-xs">{bookingCode}</span>
               </div>
             )}
-            <p className="text-center text-xs text-muted-foreground">Mã QR tham chiếu mã đặt chỗ</p>
+            <p className="text-center text-xs text-muted-foreground">Xuất trình mã QR tại cổng soát vé</p>
           </div>
 
           <div className="space-y-3 sm:col-span-7">
@@ -193,6 +202,55 @@ export function BookingResultCard({ booking, showtime, onStartNewBooking }) {
           ) : null}
         </div>
       </CardContent>
+
+      <Dialog open={qrModalOpen} onOpenChange={setQrModalOpen}>
+        <DialogContent className="max-w-sm text-center" closeLabel="Đóng hộp thoại mã QR">
+          <DialogHeader className="items-center pr-0 text-center">
+            <Badge
+              variant="secondary"
+              className="mb-1 border-emerald-500/30 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+            >
+              {booking.status === 'confirmed' ? 'Vé hợp lệ' : 'Chờ hoàn tất thanh toán'}
+            </Badge>
+            <DialogTitle>{showtime?.movieTitle || 'Vé điện tử CineVN'}</DialogTitle>
+            {showtime?.startsAt ? (
+              <DialogDescription>
+                {formatDateTime(showtime.startsAt)} · {showtime.format}
+              </DialogDescription>
+            ) : null}
+          </DialogHeader>
+
+          <div className="flex flex-col items-center gap-3 py-2">
+            <div className="rounded-2xl border-2 border-dashed border-primary/40 bg-white p-4 shadow-xs">
+              {qrDataUrl ? (
+                <img
+                  src={qrDataUrl}
+                  alt={`Mã QR phóng to ${bookingCode}`}
+                  width="224"
+                  height="224"
+                  className="h-56 w-56"
+                />
+              ) : (
+                <div className="flex h-56 w-56 flex-col items-center justify-center gap-2 text-slate-700">
+                  <QrCode className="h-16 w-16" aria-hidden="true" />
+                  <span className="font-mono text-sm">{bookingCode}</span>
+                </div>
+              )}
+            </div>
+            <p className="font-mono text-xl font-extrabold tracking-widest text-primary">{bookingCode}</p>
+            <p className="text-xs text-muted-foreground">
+              Ghế: {(booking.tickets ?? []).map((t) => t.seatCode).join(', ')}
+              {(booking.concessions ?? []).length > 0
+                ? ` · ${booking.concessions.map((c) => `${c.quantity}x ${c.name}`).join(', ')}`
+                : ''}
+            </p>
+          </div>
+
+          <Button type="button" className="w-full" onClick={() => setQrModalOpen(false)}>
+            Đóng mã QR
+          </Button>
+        </DialogContent>
+      </Dialog>
     </Card>
   );
 }

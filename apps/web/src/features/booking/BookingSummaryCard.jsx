@@ -1,4 +1,4 @@
-import { Clock, CreditCard, Loader2, ReceiptText } from 'lucide-react';
+import { ArrowRight, Clock, Loader2, ReceiptText, ShieldCheck } from 'lucide-react';
 import { Link } from 'react-router';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -88,11 +88,14 @@ export function BookingSummaryCard({
             <span>{formatCurrency(concessionsTotalVnd)}</span>
           </div>
           <div className="flex items-center justify-between pt-2 text-base font-bold text-foreground">
-            <span>Tổng cộng</span>
-            <span className="text-primary">{isPricingReady ? formatCurrency(totalAmountVnd) : 'Đang tính...'}</span>
+            <span>Thành tiền:</span>
+            <span className="text-lg text-primary">
+              {isPricingReady ? formatCurrency(totalAmountVnd) : 'Đang tính...'}
+            </span>
           </div>
-          <p className="text-xs text-muted-foreground">
-            Tổng tiền chính thức sẽ được hệ thống tính lại từ bảng giá khi xác nhận tạo đơn.
+          <p className="flex items-center gap-1.5 pt-1 text-xs font-medium text-emerald-600 dark:text-emerald-400">
+            <ShieldCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>Ký Webhook HMAC-SHA256 chống giả mạo</span>
           </p>
         </div>
 
@@ -110,8 +113,8 @@ export function BookingSummaryCard({
               </>
             ) : (
               <>
-                <CreditCard className="mr-2 h-4 w-4" aria-hidden="true" />
-                <span>Tiếp tục thanh toán</span>
+                <span>Xác nhận đặt vé</span>
+                <ArrowRight className="ml-2 h-4 w-4" aria-hidden="true" />
               </>
             )}
           </Button>
