@@ -7,7 +7,8 @@ import { buildLoginPath, PATHS } from '@/routes/paths';
  * `loader`, nên chặn ở đây đảm bảo dữ liệu của khu vực cần quyền không bị tải khi chưa đủ quyền.
  */
 export function requireRoles(authStore, allowedRoles) {
-  return function roleGuard({ request }) {
+  return async function roleGuard({ request }) {
+    await authStore.whenReady();
     const user = authStore.getUser();
 
     if (!user) {

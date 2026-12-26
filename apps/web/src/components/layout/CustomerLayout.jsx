@@ -7,14 +7,19 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Separator } from '@/components/ui/separator';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
+import { Skeleton } from '@/components/ui/skeleton';
 import { VIETNAM_TIMEZONE } from '@/lib/intl';
 import { cn } from '@/lib/utils';
 
 const focusRing =
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card';
 
-function AccountActions({ user, accountPath, loginPath, onSignOut, onNavigate, layout = 'inline' }) {
+function AccountActions({ user, isRestoring, accountPath, loginPath, onSignOut, onNavigate, layout = 'inline' }) {
   const stacked = layout === 'stacked';
+
+  if (!user && isRestoring) {
+    return <Skeleton className={stacked ? 'h-9 w-full' : 'h-10 w-28'} aria-label="Đang khôi phục phiên đăng nhập" />;
+  }
 
   if (!user) {
     return (
@@ -68,6 +73,7 @@ export function CustomerLayout({
   searchQuery = '',
   onSearchChange,
   user = null,
+  isRestoring = false,
   accountPath,
   opsPath,
   loginPath = '/login',
@@ -147,7 +153,13 @@ export function CustomerLayout({
             ) : null}
 
             <div className="hidden sm:block">
-              <AccountActions user={user} accountPath={accountPath} loginPath={loginPath} onSignOut={onSignOut} />
+              <AccountActions
+                user={user}
+                isRestoring={isRestoring}
+                accountPath={accountPath}
+                loginPath={loginPath}
+                onSignOut={onSignOut}
+              />
             </div>
 
             <Sheet open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
@@ -215,6 +227,7 @@ export function CustomerLayout({
                   ) : null}
                   <AccountActions
                     user={user}
+                    isRestoring={isRestoring}
                     accountPath={accountPath}
                     loginPath={loginPath}
                     onSignOut={onSignOut}

@@ -3,28 +3,31 @@ import { createDevSession, isDevLoginEnabled } from '@/features/auth/dev-session
 import { isKnownRole } from '@/features/auth/roles';
 import { canRoleAccessPath, getHomePathForRole, sanitizeRedirectPath } from '@/routes/paths';
 
-function resolvePostLoginPath(request, role) {
-  const requested = sanitizeRedirectPath(new URL(request.url).searchParams.get('redirectTo'));
+/** Trang đích sau đăng nhập: `redirectTo` nếu vai trò được phép mở, ngược lại là trang chính của vai trò. */
+export function resolvePostLoginPath(redirectTo, role) {
+  const requested = sanitizeRedirectPath(redirectTo);
   if (requested && canRoleAccessPath(role, requested)) {
     return requested;
   }
   return getHomePathForRole(role);
 }
 
+const redirectParam = (request) => new URL(request.url).searchParams.get('redirectTo');
+
 /** Người đã đăng nhập mở lại `/login` được chuyển thẳng về đích, tránh tạo phiên chồng phiên. */
 export function createLoginLoader(authStore) {
   return function loginLoader({ request }) {
     const user = authStore.getUser();
     if (user) {
-      throw redirect(resolvePostLoginPath(request, user.role));
+      throw redirect(resolvePostLoginPath(redirectParam(request), user.role));
     }
     return null;
   };
 }
 
 /**
- * Action của trang Đăng nhập. Biểu mẫu email/mật khẩu sẽ gọi API xác thực khi module Auth hoàn tất;
- * hiện action chỉ nhận đăng nhập thử theo vai trò ở môi trường phát triển.
+ * Action chỉ phục vụ đăng nhập thử theo vai trò ở môi trường phát triển và bản Preview.
+ * Biểu mẫu email/mật khẩu gọi thẳng API qua `auth-session.js`.
  */
 export function createLoginAction(authStore) {
   return async function loginAction({ request }) {
@@ -39,6 +42,6 @@ export function createLoginAction(authStore) {
     }
 
     authStore.setSession(createDevSession(role));
-    return redirect(resolvePostLoginPath(request, role));
+    return redirect(resolvePostLoginPath(redirectParam(request), role));
   };
 }

@@ -6,7 +6,12 @@ import { defineConfig } from 'vite';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
+// Đăng nhập thử theo vai trò không bao giờ được bật trên bản Production của Vercel, kể cả khi lỡ đặt biến môi trường.
+const productionDefines =
+  process.env.VERCEL_ENV === 'production' ? { 'import.meta.env.VITE_ENABLE_DEV_LOGIN': JSON.stringify('false') } : {};
+
 export default defineConfig({
+  define: productionDefines,
   plugins: [react(), tailwindcss()],
   resolve: {
     alias: {

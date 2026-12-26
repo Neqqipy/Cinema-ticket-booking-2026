@@ -10,13 +10,15 @@ export function useAuth() {
 
   const session = useSyncExternalStore(store.subscribe, store.getSession, store.getSession);
 
+  const isRestoring = useSyncExternalStore(store.subscribe, store.isRestoring, store.isRestoring);
+
   return useMemo(
     () => ({
       user: session?.user ?? null,
       isAuthenticated: session !== null,
-      signIn: store.setSession,
-      signOut: store.clearSession,
+      isRestoring,
+      updateUser: (user) => store.setSession({ ...store.getSession(), user }),
     }),
-    [session, store],
+    [session, isRestoring, store],
   );
 }
