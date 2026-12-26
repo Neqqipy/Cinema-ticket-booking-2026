@@ -14,7 +14,7 @@ import { validateBody, validateParams, validateQuery } from '../../http/validate
 
 /**
  * Router đọc trạng thái ghế của suất chiếu (`GET /api/v1/showtimes/:id/seats`).
- * Hỗ trợ nhận `X-Hold-Token` (ưu tiên) hoặc query `holdToken` để đánh dấu `heldByMe`.
+ * Chỉ nhận `X-Hold-Token` qua HTTP header (không nhận qua query string để tránh lộ token trong URL/log).
  *
  * @param {object} deps
  * @param {ReturnType<import('./seat-holds.service.js').createSeatHoldsService>} deps.seatHoldsService
@@ -28,7 +28,7 @@ export function createShowtimeSeatsRouter({ seatHoldsService }) {
     validateQuery(showtimeSeatsQuerySchema),
     async (req, res) => {
       const headerTokenRaw = req.get('x-hold-token');
-      let holdToken = req.validatedQuery.holdToken;
+      let holdToken;
       if (headerTokenRaw !== undefined) {
         const parsed = holdTokenSchema.safeParse(headerTokenRaw);
         if (!parsed.success) {

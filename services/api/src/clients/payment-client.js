@@ -35,6 +35,9 @@ export function createPaymentClient({ baseUrl, credentials, fetch = fetchWithReq
     });
     const payload = await res.json().catch(() => null);
     if (!res.ok) throw new PaymentServiceError(res.status, payload?.error?.code);
+    if (!payload || typeof payload !== 'object' || !('data' in payload)) {
+      throw new PaymentServiceError(res.status, 'INVALID_PAYMENT_RESPONSE');
+    }
     return payload.data;
   }
 

@@ -44,7 +44,7 @@ export function registerSeatHoldsOpenApi(registry) {
     security: [],
     summary: 'Lấy trạng thái sơ đồ ghế trực tiếp của một suất chiếu',
     description:
-      'Trả danh sách ghế kèm trạng thái (`available`, `held`, `booked`, `unavailable`), tự động loại trừ các `seat_holds` đã quá hạn `expires_at`. Có thể truyền `X-Hold-Token` hoặc query `holdToken` để nhận diện `heldByMe`.',
+      'Trả danh sách ghế kèm trạng thái (`available`, `held`, `booked`, `unavailable`), tự động loại trừ các `seat_holds` đã quá hạn `expires_at`. Truyền header `X-Hold-Token` để nhận diện `heldByMe` (không hỗ trợ qua query string để tránh lộ token trong URL/log).',
     request: {
       params: showtimeIdParamsSchema,
       query: showtimeSeatsQuerySchema,

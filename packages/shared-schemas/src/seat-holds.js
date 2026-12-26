@@ -16,11 +16,8 @@ export const holdTokenSchema = z
     description: 'Token định danh phiên giữ ghế tạm thời (tự sinh phía server ở lần giữ đầu tiên)',
   });
 
-export const showtimeSeatsQuerySchema = z
-  .object({
-    holdToken: holdTokenSchema.optional(),
-  })
-  .openapi('ShowtimeSeatsQuery');
+/** Query rỗng cho `GET /api/v1/showtimes/:id/seats`; `holdToken` chỉ nhận qua header `X-Hold-Token`. */
+export const showtimeSeatsQuerySchema = z.object({}).openapi('ShowtimeSeatsQuery');
 
 export const ShowtimeSeatItemSchema = z
   .object({
