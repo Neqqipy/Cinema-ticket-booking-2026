@@ -128,6 +128,26 @@ describe('Payment routes (tầng HTTP)', () => {
     expect(JSON.stringify(internalErr.body)).not.toMatch(/relation|payment_transactions|at\s/);
   });
 
+  it('trang checkout chỉ chạy script/style đúng nonce, mỗi lần tải một nonce khác; API chặn mọi tài nguyên', async () => {
+    const { app } = await buildApp();
+    const url = `/checkout/${SAMPLE_ID}?token=${await checkoutTokens.sign(samplePayment())}`;
+    const nonces = [];
+    for (let i = 0; i < 2; i += 1) {
+      const res = await request(app).get(url);
+      const csp = res.headers['content-security-policy'];
+      const nonce = /script-src 'nonce-([^']+)'/.exec(csp)[1];
+      expect(res.text).toContain(`<script nonce="${nonce}">`);
+      expect(res.text).toContain(`<style nonce="${nonce}">`);
+      expect(csp).toContain("frame-ancestors 'none'");
+      expect(res.headers['referrer-policy']).toBe('no-referrer');
+      nonces.push(nonce);
+    }
+    expect(nonces[0]).not.toBe(nonces[1]);
+    const health = await request(app).get('/health');
+    expect(health.headers['content-security-policy']).toContain("default-src 'none'");
+    expect(health.headers['x-content-type-options']).toBe('nosniff');
+  });
+
   it('tắt enableMockCheckout thì ẩn /checkout/:id nhưng vẫn giữ API thanh toán', async () => {
     const { paymentService } = await buildApp();
     const app = createApp({ paymentService, serviceAuth, checkoutTokens, enableMockCheckout: false });

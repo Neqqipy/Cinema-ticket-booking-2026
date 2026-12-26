@@ -7,7 +7,7 @@ import {
 import { holdTokenSchema } from '@cinema/shared-schemas/seat-holds';
 import { optionalAuthenticate } from '../../http/authenticate.js';
 import { HttpError } from '../../http/errors.js';
-import { createRateLimiter } from '../../http/rate-limit.js';
+import { clientIpKey, createRateLimiter } from '../../http/rate-limit.js';
 import { validateBody } from '../../http/validate.js';
 
 /**
@@ -32,10 +32,7 @@ export function createBookingsRouter({
   const bookingRateLimiter = createRateLimiter({
     max: rateLimitMax,
     windowMs: rateLimitWindowMs,
-    keyGenerator: (req) =>
-      req.auth?.userId
-        ? `booking:user:${req.auth.userId}`
-        : `booking:ip:${req.ip || req.socket?.remoteAddress || 'unknown'}`,
+    keyGenerator: (req) => (req.auth?.userId ? `booking:user:${req.auth.userId}` : `booking:ip:${clientIpKey(req)}`),
     code: 'BOOKING_RATE_LIMITED',
     message: 'Bạn gửi yêu cầu đặt vé quá nhanh, vui lòng thử lại sau ít phút',
   });

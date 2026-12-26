@@ -161,6 +161,12 @@ const server = createApp({
   shareService,
   webAppUrl: env.WEB_APP_URL,
   trustProxy: env.TRUST_PROXY,
+  corsOrigins: env.CORS_ORIGIN,
+  rateLimitMax: env.RATE_LIMIT_MAX,
+  authRateLimits: {
+    login: { max: env.LOGIN_RATE_LIMIT_MAX },
+    register: { max: env.REGISTER_RATE_LIMIT_MAX },
+  },
   paymentWebhookService,
 }).listen(env.API_PORT, (err) => {
   if (err) throw err;

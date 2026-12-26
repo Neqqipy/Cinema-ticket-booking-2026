@@ -95,7 +95,11 @@ Ghi chú cấu hình:
   (`::1`). Log Render cho thấy gọi thẳng `*.onrender.com` có `X-Forwarded-For: <khách>, <Cloudflare>, <10.x>`; đặt nhỏ hơn thì
   rate limit tính theo IP chung của Cloudflare/Vercel. Sau khi bật rewrite trên Vercel, kiểm tra lại số hop bằng log request.
   Hạn chế: gọi thẳng `*.onrender.com` qua ít proxy hơn 1 lớp nên người gọi có thể giả mạo `X-Forwarded-For` để né rate limit.
-  Tạm chấp nhận cho demo Mốc 1 (khách đi qua Vercel), sẽ siết sau.
+  Vì vậy đăng nhập còn bị giới hạn theo email (20 lần/5 phút, Issue #39), không phụ thuộc IP. Các giới hạn khác vẫn né được
+  theo cách này, tạm chấp nhận cho demo. Production không nhận `TRUST_PROXY=true`.
+- `CORS_ORIGIN`: whitelist origin, cách nhau bằng dấu phẩy. Mẫu `https://cinema-ticket-booking-frontend-*-neqqipy.vercel.app`
+  nhận các Vercel Preview; thiếu mẫu này thì `/auth/refresh` gọi từ Preview bị `403 ORIGIN_NOT_ALLOWED`. Mở một Preview thật
+  để đối chiếu tên miền sau khi deploy.
 - `buildFilter`: merge PR chỉ rebuild dịch vụ có thư mục thay đổi (thư mục dịch vụ, `packages/*`,
   `docker/service-entrypoint.sh`, `package-lock.json`).
 

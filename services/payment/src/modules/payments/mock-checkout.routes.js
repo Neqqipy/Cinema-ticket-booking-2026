@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { Router } from 'express';
 import { confirmPaymentBodySchema, paymentIdParamSchema } from '@cinema/shared-schemas/payment';
 import { validateBody, validateParams } from '../../http/validate.js';
@@ -34,7 +35,7 @@ function formatVnd(amount) {
 }
 
 /** Dựng trang HTML thanh toán giả lập cho một phiên giao dịch (dùng cho demo/kiểm thử trực quan). */
-export function renderMockCheckoutHtml(payment) {
+export function renderMockCheckoutHtml(payment, { nonce = '' } = {}) {
   const safeId = escapeHtml(payment.id);
   const safeBookingCode = escapeHtml(payment.bookingCode);
   const safeAmount = escapeHtml(formatVnd(payment.amountVnd));
@@ -55,7 +56,7 @@ export function renderMockCheckoutHtml(payment) {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Cổng thanh toán giả lập CinemaVN - ${safeBookingCode}</title>
-<style>
+<style nonce="${nonce}">
   body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: #0f172a; color: #f8fafc; min-height: 100vh; display: grid; place-items: center; padding: 16px; }
   .card { width: 100%; max-width: 440px; background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 24px; }
   h1 { margin: 0 0 8px; font-size: 20px; }
@@ -86,7 +87,7 @@ export function renderMockCheckoutHtml(payment) {
     ${actionsHtml}
     <p id="result" role="status" aria-live="polite"></p>
   </main>
-  <script>
+  <script nonce="${nonce}">
     const buttons = document.querySelectorAll('[data-outcome]');
     const resultEl = document.getElementById('result');
     const statusEl = document.getElementById('status-text');
@@ -146,7 +147,13 @@ export function createMockCheckoutRouter({ paymentService, checkoutTokens }) {
   });
 
   router.get('/:id', validateParams(paymentIdParamSchema), requireCheckoutToken, (_req, res) => {
-    res.type('text/html; charset=utf-8').status(200).send(renderMockCheckoutHtml(res.locals.payment));
+    // Chỉ script và style của chính trang này (đúng nonce) được chạy; trang không được nhúng vào iframe.
+    const nonce = randomBytes(16).toString('base64');
+    res.set(
+      'Content-Security-Policy',
+      `default-src 'none';script-src 'nonce-${nonce}';style-src 'nonce-${nonce}';connect-src 'self';base-uri 'none';form-action 'none';frame-ancestors 'none'`,
+    );
+    res.type('text/html; charset=utf-8').status(200).send(renderMockCheckoutHtml(res.locals.payment, { nonce }));
   });
 
   router.post(

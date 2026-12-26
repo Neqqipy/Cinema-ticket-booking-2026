@@ -394,11 +394,13 @@ describe('Issue #12 — API CRUD Cụm rạp và Quản lý người dùng (Supe
     const dbMock = vi.fn(() => ({
       select: vi.fn().mockReturnThis(),
       where: vi.fn().mockReturnThis(),
+      forUpdate: vi.fn().mockReturnThis(),
       first: vi.fn().mockResolvedValue(firstRow),
       update: vi.fn().mockReturnThis(),
       returning: vi.fn().mockResolvedValue([]),
     }));
     dbMock.fn = { now: vi.fn(() => 'NOW()') };
+    dbMock.transaction = (work) => work(dbMock);
 
     const adminUsersService = createAdminUsersService({ db: dbMock });
     await expect(adminUsersService.update(USER_ID, { fullName: 'Tên Mới' })).rejects.toMatchObject({

@@ -4,6 +4,9 @@ import swaggerUi from 'swagger-ui-express';
 import { createLogger, requestLogger } from '@cinema/observability';
 import { SERVICE_NAME } from './config/env.js';
 import { errorHandler, notFoundHandler } from './http/errors.js';
+import { createOriginMatcher } from './http/origins.js';
+import { createRateLimiter } from './http/rate-limit.js';
+import { corsForSpa, requireTrustedOrigin, securityHeaders, sharePageCsp, swaggerCsp } from './http/security.js';
 import { createAdminUsersRouter } from './modules/admin-users/admin-users.routes.js';
 import { createAnalyticsRouter } from './modules/analytics/analytics.routes.js';
 import { createAuditoriumsRouter } from './modules/auditoriums/auditoriums.routes.js';
@@ -55,6 +58,9 @@ import { generateOpenApiDocument } from './openapi/document.js';
  * @param {ReturnType<import('./modules/share/share.service.js').createShareService>} [options.shareService]
  * @param {string} [options.webAppUrl]
  * @param {boolean | number} [options.trustProxy=false]
+ * @param {string[]} [options.corsOrigins] Whitelist origin của SPA (từ `parseOriginList`); mặc định không cho origin nào
+ * @param {number} [options.rateLimitMax=600] Số request tối đa mỗi phút của một IP trên toàn API
+ * @param {Parameters<typeof createAuthRouter>[0]['rateLimits']} [options.authRateLimits]
  */
 export function createApp({
   logger = createLogger({ service: SERVICE_NAME }),
@@ -87,14 +93,33 @@ export function createApp({
   shareService,
   webAppUrl = '',
   trustProxy = false,
+  corsOrigins = [],
+  rateLimitMax = 600,
+  authRateLimits,
   paymentWebhookService,
 } = {}) {
   const app = express();
   const openApiDocument = generateOpenApiDocument();
+  const isAllowedOrigin = createOriginMatcher(corsOrigins);
 
   app.disable('x-powered-by');
   app.set('trust proxy', trustProxy);
   app.use(requestLogger({ logger }));
+  app.use(securityHeaders());
+  app.use(corsForSpa(isAllowedOrigin));
+
+  // Đặt trước rate limit để health check của Render/Docker không bao giờ bị 429.
+  app.get('/health', (_req, res) => {
+    res.json({ status: 'ok', service: SERVICE_NAME });
+  });
+
+  app.use(
+    createRateLimiter({
+      max: rateLimitMax,
+      // Webhook đã xác thực bằng HMAC và đến từ một IP duy nhất (payment): chặn nhầm sẽ làm trễ xác nhận thanh toán.
+      skip: (req) => req.path.startsWith('/api/v1/webhooks/'),
+    }),
+  );
   app.use(compression({ threshold: 1024 }));
   app.use(
     express.json({
@@ -107,12 +132,9 @@ export function createApp({
     }),
   );
 
-  app.get('/health', (_req, res) => {
-    res.json({ status: 'ok', service: SERVICE_NAME });
-  });
-
   app.use(
     '/api-docs',
+    swaggerCsp(),
     swaggerUi.serve,
     swaggerUi.setup(openApiDocument, {
       customSiteTitle: 'Cinema Core API — Swagger UI',
@@ -120,7 +142,15 @@ export function createApp({
   );
 
   if (authService) {
-    app.use('/api/v1/auth', createAuthRouter({ authService, refreshCookieSecure }));
+    app.use(
+      '/api/v1/auth',
+      createAuthRouter({
+        authService,
+        refreshCookieSecure,
+        trustedOrigin: requireTrustedOrigin(isAllowedOrigin),
+        rateLimits: authRateLimits,
+      }),
+    );
   }
   if (auditoriumsService) {
     app.use('/api/v1/auditoriums', createAuditoriumsRouter({ auditoriumsService, requireAdmin }));
@@ -188,7 +218,7 @@ export function createApp({
     app.use('/api/v1/webhooks', createPaymentWebhookRouter({ paymentWebhookService }));
   }
   if (shareService) {
-    app.use('/share', createShareRouter({ shareService, webAppUrl }));
+    app.use('/share', sharePageCsp(), createShareRouter({ shareService, webAppUrl }));
   }
 
   app.use(notFoundHandler);
