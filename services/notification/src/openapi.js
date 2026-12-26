@@ -1,21 +1,33 @@
 import { z } from 'zod';
-import { emailVerificationBodySchema } from '@cinema/shared-schemas/notification';
+import {
+  bookingCancelledBodySchema,
+  bookingConfirmationBodySchema,
+  bookingRefundedBodySchema,
+  emailVerificationBodySchema,
+} from '@cinema/shared-schemas/notification';
 
 /**
- * Chuyển schema body (z.object phẳng) sang JSON Schema 2020-12, đúng dialect của OpenAPI 3.1.
- * Dùng chính schema mà route kiểm chứng nên đặc tả không lệch khỏi mã nguồn.
- *
  * Trường dạng `string().trim().max().pipe(z.email())` cho ra hai nửa: chế độ `input` giữ `maxLength`,
- * chế độ `output` giữ `format`. Gộp hai nửa theo từng thuộc tính; `additionalProperties` của `output`
- * bị bỏ vì route chỉ lược trường lạ chứ không từ chối.
+ * chế độ `output` giữ `format`. Gộp hai nửa theo từng thuộc tính, kể cả object và mảng lồng nhau;
+ * `additionalProperties` của `output` bị bỏ vì route chỉ lược trường lạ chứ không từ chối.
+ */
+function mergeSchemas(input, output) {
+  if (input.type === 'object') {
+    const properties = Object.fromEntries(
+      Object.entries(input.properties).map(([key, value]) => [key, mergeSchemas(value, output.properties[key])]),
+    );
+    return { type: 'object', properties, required: input.required };
+  }
+  if (input.type === 'array') return { ...output, ...input, items: mergeSchemas(input.items, output.items) };
+  return { ...output, ...input };
+}
+
+/**
+ * Chuyển schema body sang JSON Schema 2020-12, đúng dialect của OpenAPI 3.1.
+ * Dùng chính schema mà route kiểm chứng nên đặc tả không lệch khỏi mã nguồn.
  */
 function toRequestSchema(schema) {
-  const input = z.toJSONSchema(schema, { io: 'input' });
-  const output = z.toJSONSchema(schema, { io: 'output' });
-  const properties = Object.fromEntries(
-    Object.entries(input.properties).map(([key, value]) => [key, { ...output.properties[key], ...value }]),
-  );
-  return { type: 'object', properties, required: input.required };
+  return mergeSchemas(z.toJSONSchema(schema, { io: 'input' }), z.toJSONSchema(schema, { io: 'output' }));
 }
 
 const errorResponse = (description) => ({
@@ -26,6 +38,52 @@ const errorResponse = (description) => ({
 /** Endpoint nội bộ cần đồng thời API key và Service Token. */
 const internalSecurity = [{ apiKey: [], serviceToken: [] }];
 const unauthorized = errorResponse('Thiếu hoặc sai API key, Service Token, `aud`, `scope`, hoặc token hết hạn');
+
+/** Mô tả chung cho mọi endpoint gửi email (cùng xác thực, cùng tập mã phản hồi). */
+const emailPath = ({ operationId, summary, description, schemaName, example }) => ({
+  post: {
+    tags: ['Notifications'],
+    security: internalSecurity,
+    operationId,
+    summary,
+    description,
+    parameters: [
+      {
+        name: 'x-request-id',
+        in: 'header',
+        required: false,
+        description: 'Mã truy vết truyền từ Core API; thiếu thì dịch vụ tự sinh',
+        schema: { type: 'string' },
+      },
+    ],
+    requestBody: {
+      required: true,
+      content: { 'application/json': { schema: { $ref: `#/components/schemas/${schemaName}` }, example } },
+    },
+    responses: {
+      202: {
+        description: 'Máy chủ SMTP đã nhận email',
+        content: { 'application/json': { schema: { $ref: '#/components/schemas/MessageAcceptedResponse' } } },
+      },
+      401: unauthorized,
+      400: errorResponse('Body không phải JSON hợp lệ (`INVALID_JSON`)'),
+      413: errorResponse('Body quá lớn (`PAYLOAD_TOO_LARGE`)'),
+      422: errorResponse('Dữ liệu không hợp lệ (`VALIDATION_ERROR`, kèm `details` từng trường)'),
+      502: errorResponse('Máy chủ SMTP từ chối hoặc không kết nối được (`MAIL_DELIVERY_FAILED`)'),
+    },
+  },
+});
+
+const bookingExample = { to: 'khach@example.com', customerName: 'Nguyễn Văn An', bookingCode: 'CVN-ABCD2345' };
+const ticketExample = {
+  movieTitle: 'Mai',
+  cinemaName: 'CinemaVN Nguyễn Văn Cừ',
+  cinemaAddress: '227 Nguyễn Văn Cừ, Quận 5',
+  auditoriumName: 'Phòng 1',
+  startsAt: '2026-12-26T12:30:00.000Z',
+  seats: ['A1', 'A2'],
+  concessions: [{ name: 'Combo Solo', quantity: 1 }],
+};
 
 /** Đặc tả OpenAPI 3.1 của Notification Service, phục vụ tại `GET /openapi.json`. */
 export const openApiDocument = {
@@ -56,50 +114,47 @@ export const openApiDocument = {
         },
       },
     },
-    '/api/v1/notifications/email-verification': {
-      post: {
-        tags: ['Notifications'],
-        security: internalSecurity,
-        operationId: 'sendEmailVerification',
-        summary: 'Gửi email xác thực tài khoản',
-        description:
-          'Dựng email HTML tiếng Việt (họ tên và liên kết đều được escape chống XSS) rồi gửi qua SMTP. ' +
-          'Trả 202 khi máy chủ SMTP đã nhận thư.',
-        parameters: [
-          {
-            name: 'x-request-id',
-            in: 'header',
-            required: false,
-            description: 'Mã truy vết truyền từ Core API; thiếu thì dịch vụ tự sinh',
-            schema: { type: 'string' },
-          },
-        ],
-        requestBody: {
-          required: true,
-          content: {
-            'application/json': {
-              schema: { $ref: '#/components/schemas/EmailVerificationRequest' },
-              example: {
-                to: 'khach.moi@example.com',
-                fullName: 'Nguyễn Khách Mới',
-                verifyUrl: 'http://localhost:5173/verify-email?token=abc123',
-              },
-            },
-          },
-        },
-        responses: {
-          202: {
-            description: 'Máy chủ SMTP đã nhận email',
-            content: { 'application/json': { schema: { $ref: '#/components/schemas/MessageAcceptedResponse' } } },
-          },
-          401: unauthorized,
-          400: errorResponse('Body không phải JSON hợp lệ (`INVALID_JSON`)'),
-          413: errorResponse('Body quá lớn (`PAYLOAD_TOO_LARGE`)'),
-          422: errorResponse('Dữ liệu không hợp lệ (`VALIDATION_ERROR`, kèm `details` từng trường)'),
-          502: errorResponse('Máy chủ SMTP từ chối hoặc không kết nối được (`MAIL_DELIVERY_FAILED`)'),
-        },
+    '/api/v1/notifications/email-verification': emailPath({
+      operationId: 'sendEmailVerification',
+      summary: 'Gửi email xác thực tài khoản',
+      description:
+        'Dựng email HTML tiếng Việt (họ tên và liên kết đều được escape chống XSS) rồi gửi qua SMTP. ' +
+        'Trả 202 khi máy chủ SMTP đã nhận thư.',
+      schemaName: 'EmailVerificationRequest',
+      example: {
+        to: 'khach.moi@example.com',
+        fullName: 'Nguyễn Khách Mới',
+        verifyUrl: 'http://localhost:5173/verify-email?token=abc123',
       },
-    },
+    }),
+    '/api/v1/notifications/booking-confirmation': emailPath({
+      operationId: 'sendBookingConfirmation',
+      summary: 'Gửi email vé điện tử kèm mã QR',
+      description:
+        'Sinh ảnh QR từ `qrPayload` đã ký HMAC (Core API ký) và đính kèm inline `cid:ticket-qr`. ' +
+        'Từ chối payload thiếu chữ ký, khác mã đặt chỗ hoặc chứa trường ngoài định dạng ký.',
+      schemaName: 'BookingConfirmationRequest',
+      example: {
+        ...bookingExample,
+        totalAmountVnd: 279000,
+        qrPayload: `CVN-ABCD2345.${'a'.repeat(64)}`,
+        ticket: ticketExample,
+      },
+    }),
+    '/api/v1/notifications/booking-cancelled': emailPath({
+      operationId: 'sendBookingCancelled',
+      summary: 'Gửi email xác nhận hủy vé',
+      description: 'Gửi sau khi khách hủy vé theo chính sách. `refunded=false` khi việc hoàn tiền còn chờ xử lý.',
+      schemaName: 'BookingCancelledRequest',
+      example: { ...bookingExample, refundAmountVnd: 279000, refunded: true, ticket: ticketExample },
+    }),
+    '/api/v1/notifications/booking-refunded': emailPath({
+      operationId: 'sendBookingRefunded',
+      summary: 'Gửi email hoàn tiền do thanh toán muộn',
+      description: 'Gửi khi thanh toán thành công nhưng đơn đã hết hạn hoặc đã hủy (Late Payment).',
+      schemaName: 'BookingRefundedRequest',
+      example: { ...bookingExample, amountVnd: 279000, reason: 'LATE_PAYMENT_BOOKING_EXPIRED', refunded: true },
+    }),
   },
   components: {
     securitySchemes: {
@@ -113,6 +168,9 @@ export const openApiDocument = {
     },
     schemas: {
       EmailVerificationRequest: toRequestSchema(emailVerificationBodySchema),
+      BookingConfirmationRequest: toRequestSchema(bookingConfirmationBodySchema),
+      BookingCancelledRequest: toRequestSchema(bookingCancelledBodySchema),
+      BookingRefundedRequest: toRequestSchema(bookingRefundedBodySchema),
       HealthResponse: {
         type: 'object',
         required: ['status', 'service'],
