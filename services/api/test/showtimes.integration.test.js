@@ -91,7 +91,11 @@ describe.skipIf(!DB_URL)('Showtimes API & kiểm tra trùng giờ phòng chiếu
 
     fixtures = { nvcCinema, otherCinema, aud2d, aud3d, otherAud2d, movie, movieLong, endedMovie };
     app = createApp({
-      showtimeService: createShowtimeService({ db, cleaningMinutes: 15 }),
+      showtimeService: createShowtimeService({
+        db,
+        cleaningMinutes: 15,
+        now: () => new Date('2026-12-20T00:00:00.000Z'),
+      }),
       showtimeWriteGuard: allowWriteGuard,
     });
   });
@@ -253,15 +257,24 @@ describe.skipIf(!DB_URL)('Showtimes API & kiểm tra trùng giờ phòng chiếu
     expect(cinemaRes.body.error.code).toBe('CINEMA_AUDITORIUM_MISMATCH');
   });
 
-  it('GET /api/v1/showtimes lọc chính xác theo cinemaId, phân trang và sắp xếp', async () => {
-    await request(app)
+  it('GET /api/v1/showtimes ẩn suất draft công khai và lọc chính xác suất on_sale theo cinemaId', async () => {
+    const first = await request(app)
       .post('/api/v1/showtimes')
       .send({ movieId: fixtures.movie.id, auditoriumId: fixtures.aud2d.id, startsAt: '2026-12-25T10:00:00Z' })
       .expect(201);
-    await request(app)
+    const second = await request(app)
       .post('/api/v1/showtimes')
       .send({ movieId: fixtures.movie.id, auditoriumId: fixtures.otherAud2d.id, startsAt: '2026-12-25T10:00:00Z' })
       .expect(201);
+
+    // Khi vẫn ở trạng thái draft, API công khai phải ẩn hoàn toàn cả list lẫn getById
+    const hiddenList = await request(app).get('/api/v1/showtimes').query({ cinemaId: fixtures.nvcCinema.id });
+    expect(hiddenList.status).toBe(200);
+    expect(hiddenList.body.meta.total).toBe(0);
+    await request(app).get(`/api/v1/showtimes/${first.body.data.id}`).expect(404);
+
+    // Mở bán cả 2 suất chiếu -> API công khai trả về và lọc chính xác theo cinemaId
+    await db('showtimes').whereIn('id', [first.body.data.id, second.body.data.id]).update({ status: 'on_sale' });
 
     const filtered = await request(app)
       .get('/api/v1/showtimes')
@@ -271,6 +284,16 @@ describe.skipIf(!DB_URL)('Showtimes API & kiểm tra trùng giờ phòng chiếu
     const parsed = ShowtimeListResponseSchema.parse(filtered.body);
     expect(parsed.meta.total).toBe(1);
     expect(parsed.data[0].cinemaId).toBe(fixtures.nvcCinema.id);
+  });
+
+  it('422: chặn tạo hoặc sửa suất chiếu có startsAt <= now()', async () => {
+    const pastRes = await request(app).post('/api/v1/showtimes').send({
+      movieId: fixtures.movie.id,
+      auditoriumId: fixtures.aud2d.id,
+      startsAt: '2026-12-19T12:00:00.000Z',
+    });
+    expect(pastRes.status).toBe(422);
+    expect(pastRes.body.error.code).toBe('SHOWTIME_START_IN_PAST');
   });
 
   it('PATCH và DELETE chỉ cho phép khi suất ở trạng thái draft và vẫn kiểm tra trùng giờ khi sửa', async () => {

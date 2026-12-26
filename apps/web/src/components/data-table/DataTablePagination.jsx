@@ -23,6 +23,9 @@ export function DataTablePagination({ pagination, disabled = false, className })
     pageSizeOptions = DEFAULT_PAGE_SIZE_OPTIONS,
     onPageChange,
     onPageSizeChange,
+    showSummary = true,
+    showPageSize = true,
+    hideWhenSinglePage = false,
   } = pagination;
 
   const safePageSizeOptions = normalizePageSizeOptions(pageSizeOptions);
@@ -30,55 +33,67 @@ export function DataTablePagination({ pagination, disabled = false, className })
   const meta = getPaginationMeta({ page, pageSize, totalItems });
 
   const canChangePage = typeof onPageChange === 'function';
-  const canChangePageSize = typeof onPageSizeChange === 'function' && safePageSizeOptions.length > 0;
+  const canChangePageSize = showPageSize && typeof onPageSizeChange === 'function' && safePageSizeOptions.length > 0;
+  const hasLeftContent = showSummary || canChangePageSize;
+  const shouldShowNav = canChangePage && (!hideWhenSinglePage || meta.totalPages > 1);
+
+  if (!hasLeftContent && !shouldShowNav) {
+    return null;
+  }
 
   return (
     <div
       data-slot="data-table-pagination"
       className={cn(
-        'flex flex-col gap-3 border-t border-border bg-card/60 px-4 py-3 text-sm sm:flex-row sm:items-center sm:justify-between',
+        'flex flex-col gap-3 border-t border-border bg-card/60 px-4 py-3 text-sm sm:flex-row sm:items-center',
+        hasLeftContent ? 'sm:justify-between' : 'sm:justify-end',
         className,
       )}
     >
-      <div className="flex flex-wrap items-center justify-between gap-3 sm:justify-start">
-        <p className="text-xs text-muted-foreground" aria-live="polite">
-          {meta.totalItems > 0 ? (
-            <>
-              Hiển thị{' '}
-              <span className="font-mono font-semibold text-foreground">
-                {formatNumber(meta.startItem)} - {formatNumber(meta.endItem)}
-              </span>{' '}
-              trên <span className="font-mono font-semibold text-foreground">{formatNumber(meta.totalItems)}</span> mục
-            </>
-          ) : (
-            'Không có mục nào'
-          )}
-        </p>
+      {hasLeftContent ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 sm:justify-start">
+          {showSummary ? (
+            <p className="text-xs text-muted-foreground" aria-live="polite">
+              {meta.totalItems > 0 ? (
+                <>
+                  Hiển thị{' '}
+                  <span className="font-mono font-semibold text-foreground">
+                    {formatNumber(meta.startItem)} - {formatNumber(meta.endItem)}
+                  </span>{' '}
+                  trên <span className="font-mono font-semibold text-foreground">{formatNumber(meta.totalItems)}</span>{' '}
+                  mục
+                </>
+              ) : (
+                'Không có mục nào'
+              )}
+            </p>
+          ) : null}
 
-        {canChangePageSize ? (
-          <div className="flex items-center gap-2">
-            <label htmlFor={pageSizeSelectId} className="text-xs text-muted-foreground whitespace-nowrap">
-              Số dòng
-            </label>
-            <select
-              id={pageSizeSelectId}
-              aria-label="Số dòng mỗi trang"
-              value={String(meta.pageSize)}
-              disabled={disabled}
-              onChange={(event) => onPageSizeChange(Number(event.target.value))}
-              className="h-8 rounded-md border border-input bg-card px-2 text-xs font-medium text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {safePageSizeOptions.map((option) => (
-                <option key={option} value={String(option)}>
-                  {option} / trang
-                </option>
-              ))}
-            </select>
-          </div>
-        ) : null}
-      </div>
+          {canChangePageSize ? (
+            <div className="flex items-center gap-2">
+              <label htmlFor={pageSizeSelectId} className="text-xs text-muted-foreground whitespace-nowrap">
+                Số dòng
+              </label>
+              <select
+                id={pageSizeSelectId}
+                aria-label="Số dòng mỗi trang"
+                value={String(meta.pageSize)}
+                disabled={disabled}
+                onChange={(event) => onPageSizeChange(Number(event.target.value))}
+                className="h-8 rounded-md border border-input bg-card px-2 text-xs font-medium text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {safePageSizeOptions.map((option) => (
+                  <option key={option} value={String(option)}>
+                    {option} / trang
+                  </option>
+                ))}
+              </select>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
 
-      {canChangePage ? (
+      {shouldShowNav ? (
         <nav aria-label="Phân trang bảng dữ liệu" className="flex items-center justify-between gap-1.5 sm:justify-end">
           <Button
             type="button"
