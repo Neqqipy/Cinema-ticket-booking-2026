@@ -4,7 +4,7 @@ import { movieFiltersLoader } from '@/features/catalog/movie-filters';
 import { RouteErrorBoundary } from '@/pages/RouteErrorBoundary';
 import { RouteSkeleton } from '@/pages/RouteSkeleton';
 import { redirectTo, requireRoles } from '@/routes/guards';
-import { OpsShell } from '@/routes/layouts/OpsShell';
+import { LazyOpsShell } from '@/routes/layouts/LazyOpsShell';
 import { PublicShell } from '@/routes/layouts/PublicShell';
 import { RootLayout } from '@/routes/layouts/RootLayout';
 import { PATHS } from '@/routes/paths';
@@ -111,7 +111,7 @@ export function createAppRoutes(authStore) {
           middleware: [requireRoles(authStore, AREA_ROLES.ops)],
           element: (
             <ProtectedRoute allowedRoles={AREA_ROLES.ops}>
-              <OpsShell />
+              <LazyOpsShell />
             </ProtectedRoute>
           ),
           children: [
