@@ -36,14 +36,16 @@ test.describe('Luồng 1 - Thiết lập hệ thống (Admin: Cụm rạp, Phòn
       await expect(page.getByRole('heading', { name: 'Cụm rạp & Phòng chiếu' })).toBeVisible();
 
       await page.getByRole('button', { name: 'Thêm cụm rạp' }).click();
-      await page.getByLabel(/Tên cụm rạp/i).fill(cinemaName);
-      await page.getByLabel(/Tỉnh \/ Thành phố/i).fill('TP. Hồ Chí Minh');
-      await page.getByLabel(/Địa chỉ chi tiết/i).fill(`268 Lý Thường Kiệt, Quận 10 (${uid})`);
+      const cinemaDialog = page.getByRole('dialog');
+      await expect(cinemaDialog).toBeVisible();
+      await cinemaDialog.getByLabel(/Tên cụm rạp/i).fill(cinemaName);
+      await cinemaDialog.getByLabel(/Tỉnh \/ Thành phố/i).fill('TP. Hồ Chí Minh');
+      await cinemaDialog.getByLabel(/Địa chỉ chi tiết/i).fill(`268 Lý Thường Kiệt, Quận 10 (${uid})`);
 
       const createCinemaPromise = page.waitForResponse(
         (res) => res.url().includes('/api/v1/cinemas') && res.request().method() === 'POST',
       );
-      await page.getByRole('button', { name: 'Tạo cụm rạp' }).click();
+      await cinemaDialog.getByRole('button', { name: 'Tạo cụm rạp' }).click();
       const createCinemaRes = await createCinemaPromise;
       expect(createCinemaRes.status()).toBe(201);
       createdCinemaId = (await createCinemaRes.json())?.data?.id ?? null;
@@ -54,17 +56,19 @@ test.describe('Luồng 1 - Thiết lập hệ thống (Admin: Cụm rạp, Phòn
 
       // 2. Tạo phòng chiếu IMAX kèm hàng ghế VIP và ghế đôi
       await page.getByRole('button', { name: 'Thêm phòng chiếu' }).click();
-      await page.getByLabel(/Tên phòng chiếu/i).fill(auditoriumName);
-      await page.getByLabel(/Định dạng chiếu/i).selectOption('IMAX');
-      await page.getByLabel(/Số hàng/i).fill('5');
-      await page.getByLabel(/Số cột mỗi hàng/i).fill('6');
-      await page.getByLabel(/Hàng ghế VIP/i).fill('C');
-      await page.getByLabel(/Hàng ghế đôi/i).fill('E');
+      const auditoriumDialog = page.getByRole('dialog');
+      await expect(auditoriumDialog).toBeVisible();
+      await auditoriumDialog.getByLabel(/Tên phòng chiếu/i).fill(auditoriumName);
+      await auditoriumDialog.getByLabel(/Định dạng chiếu/i).selectOption('IMAX');
+      await auditoriumDialog.getByLabel(/Số hàng/i).fill('5');
+      await auditoriumDialog.getByLabel(/Số cột mỗi hàng/i).fill('6');
+      await auditoriumDialog.getByLabel(/Hàng ghế VIP/i).fill('C');
+      await auditoriumDialog.getByLabel(/Hàng ghế đôi/i).fill('E');
 
       const createAuditoriumPromise = page.waitForResponse(
         (res) => res.url().includes('/api/v1/auditoriums') && res.request().method() === 'POST',
       );
-      await page.getByRole('button', { name: 'Tạo phòng chiếu' }).click();
+      await auditoriumDialog.getByRole('button', { name: 'Tạo phòng chiếu' }).click();
       const createAuditoriumRes = await createAuditoriumPromise;
       expect(createAuditoriumRes.status()).toBe(201);
       createdAuditoriumId = (await createAuditoriumRes.json())?.data?.id ?? null;
@@ -76,15 +80,17 @@ test.describe('Luồng 1 - Thiết lập hệ thống (Admin: Cụm rạp, Phòn
       await expect(page.getByRole('heading', { name: 'Quản lý Phim & Thể loại' })).toBeVisible();
 
       await page.getByRole('button', { name: 'Thêm phim mới' }).click();
-      await page.getByLabel(/Tên phim/i).fill(movieTitle);
-      await page.getByLabel(/Thời lượng/i).fill('118');
-      await page.getByLabel(/Nhãn độ tuổi/i).selectOption('T13');
-      await page.getByLabel(/Ngôn ngữ/i).fill('Tiếng Việt');
+      const movieDialog = page.getByRole('dialog');
+      await expect(movieDialog).toBeVisible();
+      await movieDialog.getByLabel(/Tên phim/i).fill(movieTitle);
+      await movieDialog.getByLabel(/Thời lượng/i).fill('118');
+      await movieDialog.getByLabel(/Nhãn độ tuổi/i).selectOption('T13');
+      await movieDialog.getByLabel(/Ngôn ngữ/i).fill('Tiếng Việt');
 
       const createMoviePromise = page.waitForResponse(
         (res) => res.url().includes('/api/v1/movies') && res.request().method() === 'POST',
       );
-      await page.getByRole('button', { name: 'Tạo phim mới' }).click();
+      await movieDialog.getByRole('button', { name: 'Tạo phim mới' }).click();
       const createMovieRes = await createMoviePromise;
       expect(createMovieRes.status()).toBe(201);
       createdMovieId = (await createMovieRes.json())?.data?.id ?? null;
@@ -100,14 +106,16 @@ test.describe('Luồng 1 - Thiết lập hệ thống (Admin: Cụm rạp, Phòn
       await expect(page).toHaveURL(/tab=concessions/);
 
       await page.getByRole('button', { name: 'Thêm combo mới' }).click();
-      await page.getByLabel(/Mã combo/i).fill(comboCode);
-      await page.getByLabel(/Giá bán/i).fill('95000');
-      await page.getByLabel(/Tên combo/i).fill(comboName);
+      const comboDialog = page.getByRole('dialog');
+      await expect(comboDialog).toBeVisible();
+      await comboDialog.getByLabel(/Mã combo/i).fill(comboCode);
+      await comboDialog.getByLabel(/Giá bán/i).fill('95000');
+      await comboDialog.getByLabel(/Tên combo/i).fill(comboName);
 
       const createComboPromise = page.waitForResponse(
         (res) => res.url().includes('/api/v1/concessions') && res.request().method() === 'POST',
       );
-      await page.getByRole('button', { name: 'Tạo combo' }).click();
+      await comboDialog.getByRole('button', { name: 'Tạo combo' }).click();
       const createComboRes = await createComboPromise;
       expect(createComboRes.status()).toBe(201);
       createdComboId = (await createComboRes.json())?.data?.id ?? null;
