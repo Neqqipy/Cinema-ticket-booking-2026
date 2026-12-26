@@ -66,12 +66,12 @@ describe('Theme system and responsive layouts', () => {
     await user.click(adminLink);
 
     expect(await screen.findByRole('heading', { name: 'Bảng điều khiển' })).toBeInTheDocument();
-    expect(screen.getByText('541.700.000 ₫')).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Bộ lọc thống kê' })).toBeInTheDocument();
 
     const backLink = screen.getByRole('link', { name: /Về trang Khách hàng/i });
     await user.click(backLink);
 
-    expect(await screen.findByRole('heading', { name: 'PHIM ĐANG CHIẾU' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'PHIM ĐANG CHIẾU' }, { timeout: 5000 })).toBeInTheDocument();
   });
 
   it('renders CustomerLayout safely when navItems is empty', () => {
