@@ -12,6 +12,8 @@ const SENSITIVE_KEYS = [
   'accessToken',
   'refreshToken',
   'x-api-key',
+  'x-hold-token',
+  'holdToken',
 ];
 
 /** Header viết hoa kiểu `Authorization`, `X-Api-Key` khi ai đó tự log object header chưa chuẩn hóa. */
@@ -46,9 +48,16 @@ function decodeKey(rawKey) {
   }
 }
 
-/** Che giá trị các tham số query nhạy cảm, ví dụ `/verify?token=abc` → `/verify?token=[REDACTED]`. */
-export function sanitizeUrl(url) {
-  if (typeof url !== 'string') return url;
+/** Mã phiên giữ ghế nằm ngay trong đường dẫn `DELETE /api/v1/holds/:holdToken`. */
+const HOLD_TOKEN_PATH = /(\/holds\/)[^/?#]+/i;
+
+/**
+ * Che giá trị các tham số query nhạy cảm, ví dụ `/verify?token=abc` → `/verify?token=[REDACTED]`,
+ * và mã phiên giữ ghế trong đường dẫn `/holds/<token>`.
+ */
+export function sanitizeUrl(rawUrl) {
+  if (typeof rawUrl !== 'string') return rawUrl;
+  const url = rawUrl.replace(HOLD_TOKEN_PATH, `$1${REDACTED}`);
   const queryStart = url.indexOf('?');
   if (queryStart === -1) return url;
 

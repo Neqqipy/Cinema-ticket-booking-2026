@@ -64,6 +64,9 @@ describe('sanitizeUrl', () => {
     ['/cb?a=1&Access_Token=xyz&b=2', `/cb?a=1&Access_Token=${REDACTED}&b=2`],
     ['/x?pass%77ord=s3cret', `/x?pass%77ord=${REDACTED}`],
     ['/x?api_key', `/x?api_key=${REDACTED}`],
+    ['/bookings?holdToken=abc123', `/bookings?holdToken=${REDACTED}`],
+    ['/api/v1/holds/abc123?showtimeId=1', `/api/v1/holds/${REDACTED}?showtimeId=1`],
+    ['/api/v1/holds', '/api/v1/holds'],
   ])('%s → %s', (input, expected) => {
     expect(sanitizeUrl(input)).toBe(expected);
   });

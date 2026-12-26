@@ -51,8 +51,8 @@ Dòng log mẫu (định dạng nhiều dòng cho dễ đọc; thực tế mỗi
 
 ## 4. Che dữ liệu nhạy cảm (redact)
 
-- Các trường `authorization`, `cookie`, `set-cookie`, `password`, `token`, `accessToken`, `refreshToken`, `x-api-key` (kể cả dạng viết hoa như `Authorization`, `X-Api-Key`) được thay bằng `[REDACTED]` ở gốc object log và ở 1–3 cấp lồng nhau, ví dụ `req.headers.authorization`, `body.password`, `err.config.headers.authorization`.
-- Tham số query nhạy cảm trong `url` cũng bị che, ví dụ `/verify?token=abc` thành `/verify?token=[REDACTED]`.
+- Các trường `authorization`, `cookie`, `set-cookie`, `password`, `token`, `accessToken`, `refreshToken`, `x-api-key`, `x-hold-token`, `holdToken` (kể cả dạng viết hoa như `Authorization`, `X-Api-Key`) được thay bằng `[REDACTED]` ở gốc object log và ở 1-3 cấp lồng nhau, ví dụ `req.headers.authorization`, `body.password`, `err.config.headers.authorization`.
+- Tham số query nhạy cảm trong `url` cũng bị che, ví dụ `/verify?token=abc` thành `/verify?token=[REDACTED]`; mã phiên giữ ghế trong đường dẫn `/holds/<token>` cũng vậy.
 - Từ cấp lồng thứ 4 trở đi **không** được che. Không log nguyên object lớn (request body, response của dịch vụ khác); hãy chọn trường cần thiết.
 
 ## 5. Mức log
