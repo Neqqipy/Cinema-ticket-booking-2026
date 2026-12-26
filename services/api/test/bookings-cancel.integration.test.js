@@ -184,9 +184,10 @@ describe.skipIf(!DB_URL)('POST /api/v1/bookings/cancel (PostgreSQL 17 - #43)', (
       refund: vi.fn().mockRejectedValue(new Error('ECONNREFUSED')),
     };
     const notificationClient = { sendBookingCancelled: vi.fn().mockResolvedValue(undefined) };
-    const logger = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
+    const logger = { info: vi.fn(), warn: vi.fn(), error: vi.fn(), child: vi.fn() };
+    logger.child.mockReturnValue(logger);
     const bookingsService = createBookingsService({ db, paymentClient, notificationClient, logger });
-    const app = createApp({ bookingsService, accessTokens });
+    const app = createApp({ bookingsService, accessTokens, logger });
 
     const res = await request(app)
       .post('/api/v1/bookings/cancel')
