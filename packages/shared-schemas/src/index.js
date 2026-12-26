@@ -12,7 +12,17 @@ export {
   registerBodySchema,
   verifyEmailBodySchema,
 } from './auth.js';
-export { URL_MAX_LENGTH, emailVerificationBodySchema, httpUrlSchema } from './notification.js';
+export {
+  TICKET_EMAIL_MAX_CONCESSIONS,
+  TICKET_EMAIL_MAX_SEATS,
+  URL_MAX_LENGTH,
+  bookingCancelledBodySchema,
+  bookingConfirmationBodySchema,
+  bookingRefundedBodySchema,
+  emailVerificationBodySchema,
+  httpUrlSchema,
+  ticketDetailsSchema,
+} from './notification.js';
 export {
   BOOKING_CODE_REGEX,
   PAYMENT_MAX_AMOUNT_VND,
