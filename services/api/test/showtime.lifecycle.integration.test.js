@@ -64,7 +64,11 @@ describe.skipIf(!DB_URL)('Showtime lifecycle & Manager bookings API (PostgreSQL 
       .limit(2);
 
     fixtures = { nvcCinema, otherCinema, aud2d, otherAud2d, movie, seats, otherSeats };
-    showtimeService = createShowtimeService({ db, cleaningMinutes: 15 });
+    showtimeService = createShowtimeService({
+      db,
+      cleaningMinutes: 15,
+      now: () => new Date('2026-12-20T00:00:00.000Z'),
+    });
     app = createApp({ showtimeService, showtimeWriteGuard: allowWriteGuard });
   });
 
