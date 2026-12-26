@@ -96,4 +96,25 @@ describe('loadEnv (api)', () => {
     expect(() => loadEnv({ ...exampleEnv, PAYMENT_WEBHOOK_HMAC_SECRET: 'short' })).toThrow(/tối thiểu 32 byte/);
     expect(() => loadEnv({ ...exampleEnv, WEBHOOK_TOLERANCE_SECONDS: '10' })).toThrow(/WEBHOOK_TOLERANCE_SECONDS/);
   });
+
+  it('NOTIFICATION_TIMEOUT_MS mặc định 5000, chỉ nhận số nguyên từ 500 đến 60000', () => {
+    const { NOTIFICATION_TIMEOUT_MS: _omit, ...withoutTimeout } = exampleEnv;
+    expect(loadEnv(withoutTimeout).NOTIFICATION_TIMEOUT_MS).toBe(5000);
+    for (const valid of ['500', '30000', '60000']) {
+      expect(loadEnv({ ...exampleEnv, NOTIFICATION_TIMEOUT_MS: valid }).NOTIFICATION_TIMEOUT_MS).toBe(Number(valid));
+    }
+    for (const invalid of ['499', '60001', '1000.5', 'abc']) {
+      expect(() => loadEnv({ ...exampleEnv, NOTIFICATION_TIMEOUT_MS: invalid })).toThrow(/NOTIFICATION_TIMEOUT_MS/);
+    }
+  });
+
+  it('lắng nghe theo PORT của nền tảng Cloud khi không khai báo API_PORT', () => {
+    const { API_PORT: _omit, ...rest } = exampleEnv;
+    expect(loadEnv({ ...rest, PORT: '10000' }).API_PORT).toBe(10000);
+  });
+
+  it('mặc định DB_SSL=disable, nhận require cho PostgreSQL Cloud', () => {
+    expect(loadEnv(exampleEnv).DB_SSL).toBe('disable');
+    expect(loadEnv({ ...exampleEnv, DB_SSL: 'require' }).DB_SSL).toBe('require');
+  });
 });

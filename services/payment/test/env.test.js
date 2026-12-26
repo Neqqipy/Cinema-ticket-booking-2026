@@ -41,4 +41,14 @@ describe('loadEnv (payment)', () => {
     expect(() => loadEnv({ ...exampleEnv, CHECKOUT_TOKEN_SECRET: 'x'.repeat(31) })).toThrow(/tối thiểu 32 byte/);
     expect(() => loadEnv({ ...exampleEnv, PAYMENT_WEBHOOK_HMAC_SECRET: 'x'.repeat(31) })).toThrow(/tối thiểu 32 byte/);
   });
+
+  it('lắng nghe theo PORT của nền tảng Cloud khi không khai báo PAYMENT_PORT', () => {
+    const { PAYMENT_PORT: _omit, ...rest } = exampleEnv;
+    expect(loadEnv({ ...rest, PORT: '10000' }).PAYMENT_PORT).toBe(10000);
+  });
+
+  it('mặc định DB_SSL=disable, nhận require cho PostgreSQL Cloud', () => {
+    expect(loadEnv(exampleEnv).DB_SSL).toBe('disable');
+    expect(loadEnv({ ...exampleEnv, DB_SSL: 'require' }).DB_SSL).toBe('require');
+  });
 });

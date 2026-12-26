@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { envFields, parseEnv } from '@cinema/shared-schemas/env';
+import { envFields, parseEnv, withPlatformPort } from '@cinema/shared-schemas/env';
 import { s2sEnvFields } from '@cinema/shared-schemas/s2s';
 
 export const SERVICE_NAME = 'api';
@@ -17,6 +17,8 @@ export const envSchema = z
     API_PORT: envFields.port(),
     /** CSDL riêng `cinema_core` */
     CORE_DATABASE_URL: envFields.databaseUrl(),
+    /** SSL tới PostgreSQL: disable (local) | require (Supabase/Render) | verify-full; mặc định disable */
+    DB_SSL: envFields.dbSsl(),
     /** Số kết nối tối thiểu giữ sẵn trong Knex pool (0-10); mặc định 2 */
     DB_POOL_MIN: z.coerce
       .number({ error: 'Phải là số nguyên' })
@@ -42,6 +44,13 @@ export const envSchema = z
     CORS_ORIGIN: envFields.string(),
     /** Địa chỉ nội bộ của Notification Service (gửi email xác thực và vé điện tử) */
     NOTIFICATION_SERVICE_URL: envFields.url(),
+    /** Thời gian chờ tối đa khi gọi Notification Service (ms, 500-60000); mặc định 5000 */
+    NOTIFICATION_TIMEOUT_MS: z.coerce
+      .number({ error: 'Phải là số nguyên' })
+      .int('Phải là số nguyên')
+      .min(500, 'NOTIFICATION_TIMEOUT_MS phải từ 500 đến 60000')
+      .max(60000, 'NOTIFICATION_TIMEOUT_MS phải từ 500 đến 60000')
+      .default(5000),
     /** Địa chỉ nội bộ của Payment Service (tạo phiên thanh toán và hoàn tiền) */
     PAYMENT_SERVICE_URL: envFields.url(),
     /** Thời gian chờ tối đa khi Core API gọi Payment Service (ms, 500-60000); mặc định 5000 */
@@ -166,7 +175,10 @@ export const envSchema = z
     message: 'DB_POOL_MIN không được lớn hơn DB_POOL_MAX',
   });
 
-/** Đọc và kiểm chứng env; ném `EnvValidationError` liệt kê mọi biến thiếu/sai. */
+/**
+ * Đọc và kiểm chứng env; ném `EnvValidationError` liệt kê mọi biến thiếu/sai.
+ * Khi chạy trên Cloud (Render), `API_PORT` lấy theo `PORT` do nền tảng cấp nếu chưa khai báo.
+ */
 export function loadEnv(source = process.env) {
-  return parseEnv(SERVICE_NAME, envSchema, source);
+  return parseEnv(SERVICE_NAME, envSchema, withPlatformPort(source, 'API_PORT'));
 }

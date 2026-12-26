@@ -1,0 +1,163 @@
+# Render Blueprint (Task #47) - triển khai 3 dịch vụ Express lên Render gói Free.
+# Hướng dẫn đầy đủ: docs/deploy-cloud.md
+#
+# - Build bằng Dockerfile sẵn có (context là gốc repo), entrypoint tự chạy migrate/seed khi bật cờ.
+# - buildFilter: chỉ rebuild dịch vụ có thư mục bị thay đổi khi merge vào main.
+# - Biến `sync: false` phải nhập tay trên Render Dashboard (chuỗi kết nối CSDL, khóa Gmail API, cặp khóa Ed25519).
+#   Render chỉ hỏi các biến này khi tạo dịch vụ lần đầu; dịch vụ đã chạy thì thêm tay ở tab Environment trước khi deploy.
+# - Các dịch vụ gọi nhau qua URL HTTPS công khai (gói Free không nhận traffic Private Network).
+#   Nếu Render gán tên miền khác (thêm hậu tố), sửa các URL *.onrender.com bên dưới và apps/web/vercel.json.
+
+envVarGroups:
+  - name: cinema-shared-secrets
+    envVars:
+      # Dùng chung giữa payment (ký) và api (xác thực) webhook thanh toán
+      - key: PAYMENT_WEBHOOK_HMAC_SECRET
+        generateValue: true
+  # Tách nhóm riêng để notification không nhận khóa webhook thanh toán
+  - name: cinema-internal-api-key
+    envVars:
+      # API key xác thực lời gọi nội bộ api -> payment, notification (Issue #26)
+      - key: INTERNAL_API_KEY
+        generateValue: true
+
+services:
+  - type: web
+    name: cinemavn-2026-api
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./services/api/Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    autoDeployTrigger: commit
+    buildFilter:
+      paths:
+        - services/api/**
+        - packages/shared-schemas/**
+        - packages/observability/**
+        - docker/service-entrypoint.sh
+        - package-lock.json
+    envVars:
+      - fromGroup: cinema-shared-secrets
+      - fromGroup: cinema-internal-api-key
+      - key: TZ
+        value: Asia/Ho_Chi_Minh
+      - key: CORE_DATABASE_URL
+        sync: false
+      - key: DB_SSL
+        value: require
+      - key: DB_MIGRATE_ON_START
+        value: 'true'
+      # Bật cho lần deploy đầu để nạp dữ liệu mẫu (seed idempotent), sau đó chuyển false
+      - key: DB_SEED_ON_START
+        value: 'true'
+      - key: CORS_ORIGIN
+        value: https://cinema-ticket-booking-frontend.vercel.app
+      - key: WEB_APP_URL
+        value: https://cinema-ticket-booking-frontend.vercel.app
+      - key: NOTIFICATION_SERVICE_URL
+        value: https://cinemavn-2026-notification.onrender.com
+      # Cold start của notification trên gói Free có thể tới 30-60 giây
+      - key: NOTIFICATION_TIMEOUT_MS
+        value: '30000'
+      - key: PAYMENT_SERVICE_URL
+        value: https://cinemavn-2026-payment.onrender.com
+      # Cold start của payment trên gói Free có thể tới 30-60 giây
+      - key: PAYMENT_TIMEOUT_MS
+        value: '30000'
+      # Khóa riêng Ed25519 (PKCS8 DER, base64) ký Service Token; sinh cặp riêng cho production, không dùng cặp mẫu
+      # trong .env.example. Khóa công khai tương ứng nhập cho payment và notification.
+      - key: SERVICE_TOKEN_ED25519_PRIVATE_KEY_BASE64
+        sync: false
+      - key: JWT_ACCESS_SECRET
+        generateValue: true
+      - key: QR_TICKET_HMAC_SECRET
+        generateValue: true
+      - key: JWT_ISSUER
+        value: cinema-core-api
+      - key: JWT_AUDIENCE
+        value: cinema-web-client
+      - key: REFRESH_COOKIE_SECURE
+        value: 'true'
+      # client -> Vercel -> Cloudflare -> proxy Render -> proxy trong máy -> api: 4 hop tin cậy, để rate limit
+      # theo IP thật của khách thay vì IP chung của Vercel/Cloudflare. Xem ghi chú trong docs/deploy-cloud.md.
+      - key: TRUST_PROXY
+        value: '4'
+
+  # /api/v1/payments/* yêu cầu API key + Service Token (Issue #26); /checkout/:id yêu cầu checkout token ký bằng
+  # CHECKOUT_TOKEN_SECRET. Trang giả lập chỉ dùng cho demo, không xử lý tiền thật.
+  - type: web
+    name: cinemavn-2026-payment
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./services/payment/Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    autoDeployTrigger: commit
+    buildFilter:
+      paths:
+        - services/payment/**
+        - packages/shared-schemas/**
+        - packages/observability/**
+        - docker/service-entrypoint.sh
+        - package-lock.json
+    envVars:
+      - fromGroup: cinema-shared-secrets
+      - fromGroup: cinema-internal-api-key
+      - key: TZ
+        value: Asia/Ho_Chi_Minh
+      - key: PAYMENT_DATABASE_URL
+        sync: false
+      - key: DB_SSL
+        value: require
+      - key: DB_MIGRATE_ON_START
+        value: 'true'
+      - key: CORE_WEBHOOK_URL
+        value: https://cinemavn-2026-api.onrender.com/api/v1/webhooks/payment
+      # Cold start của api trên gói Free có thể tới 30-60 giây
+      - key: WEBHOOK_TIMEOUT_MS
+        value: '30000'
+      # Khóa ký checkout token gắn vào liên kết /checkout/:id gửi cho khách
+      - key: CHECKOUT_TOKEN_SECRET
+        generateValue: true
+      # Khóa công khai Ed25519 (SPKI DER, base64) khớp với khóa riêng của api
+      - key: SERVICE_TOKEN_ED25519_PUBLIC_KEY_BASE64
+        sync: false
+
+  - type: web
+    name: cinemavn-2026-notification
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./services/notification/Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    autoDeployTrigger: commit
+    buildFilter:
+      paths:
+        - services/notification/**
+        - packages/shared-schemas/**
+        - packages/observability/**
+        - docker/service-entrypoint.sh
+        - package-lock.json
+    envVars:
+      - fromGroup: cinema-internal-api-key
+      - key: TZ
+        value: Asia/Ho_Chi_Minh
+      # Khóa công khai Ed25519, cùng giá trị với payment
+      - key: SERVICE_TOKEN_ED25519_PUBLIC_KEY_BASE64
+        sync: false
+      # Render Free chặn cổng SMTP 25/465/587 nên gửi qua Gmail API (HTTPS), xem mục 2 docs/deploy-cloud.md
+      - key: MAIL_TRANSPORT
+        value: gmail-api
+      - key: GMAIL_CLIENT_ID
+        sync: false
+      - key: GMAIL_CLIENT_SECRET
+        sync: false
+      - key: GMAIL_REFRESH_TOKEN
+        sync: false
+      # Đúng tài khoản Gmail đã cấp quyền, nhập không kèm dấu nháy: CinemaVN Ticket <ban@gmail.com>
+      - key: MAIL_FROM
+        sync: false

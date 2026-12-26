@@ -42,6 +42,7 @@ describe('DB performance config (Knex pool, statement_timeout) & HTTP gzip compr
     expect(cfg.connection).toEqual({
       connectionString: 'postgresql://postgres:postgres_test_only@localhost:5432/cinema_core',
       statement_timeout: DEFAULT_DB_STATEMENT_TIMEOUT_MS,
+      ssl: false,
     });
     expect(cfg.acquireConnectionTimeout).toBe(DEFAULT_DB_ACQUIRE_TIMEOUT_MS);
     expect(cfg.pool).toEqual({
