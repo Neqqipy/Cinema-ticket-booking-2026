@@ -156,6 +156,7 @@ export function MovieDetailPage() {
                   width={400}
                   height={600}
                   loading="eager"
+                  fetchPriority="high"
                   decoding="async"
                   onError={() => setFailedPosterUrl(movie.posterUrl)}
                   className="size-full object-cover"
