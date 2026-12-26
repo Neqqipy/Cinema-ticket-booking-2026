@@ -81,21 +81,12 @@ export function createAppRoutes(authStore) {
             },
             {
               path: 'register',
-              lazy: lazyPlaceholder({
-                areaLabel: 'Xác thực tài khoản',
-                title: 'Đăng ký tài khoản khách hàng',
-                description: 'Tạo tài khoản mới và nhận liên kết xác thực email qua hệ thống thông báo.',
-                allowedSummary: 'Khách vãng lai chưa đăng nhập.',
-              }),
+              loader: createLoginLoader(authStore),
+              lazy: lazyComponent(() => import('@/pages/LoginPage'), 'RegisterPage'),
             },
             {
               path: 'verify-email',
-              lazy: lazyPlaceholder({
-                areaLabel: 'Xác thực tài khoản',
-                title: 'Xác thực địa chỉ email',
-                description: 'Hoàn tất kích hoạt tài khoản từ mã xác thực được gửi qua email.',
-                allowedSummary: 'Người dùng có mã xác thực email.',
-              }),
+              lazy: lazyComponent(() => import('@/pages/VerifyEmailPage'), 'VerifyEmailPage'),
             },
             {
               path: 'forbidden',
@@ -109,21 +100,11 @@ export function createAppRoutes(authStore) {
               children: [
                 {
                   path: 'profile',
-                  lazy: lazyPlaceholder({
-                    areaLabel: 'Khách hàng · Customer',
-                    title: 'Hồ sơ cá nhân',
-                    description: 'Cập nhật thông tin liên hệ để tự động điền sẵn khi đặt vé.',
-                    allowedSummary: 'Khách hàng (customer).',
-                  }),
+                  lazy: lazyComponent(() => import('@/pages/ProfilePage'), 'ProfilePage'),
                 },
                 {
                   path: 'bookings',
-                  lazy: lazyPlaceholder({
-                    areaLabel: 'Khách hàng · Customer',
-                    title: 'Lịch sử đặt vé của tôi',
-                    description: 'Xem các đơn đặt vé đã thanh toán, mã QR điện tử và trạng thái hủy vé.',
-                    allowedSummary: 'Khách hàng (customer).',
-                  }),
+                  lazy: lazyComponent(() => import('@/pages/MyBookingsPage'), 'MyBookingsPage'),
                 },
               ],
             }),
