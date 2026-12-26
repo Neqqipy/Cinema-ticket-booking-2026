@@ -4,6 +4,7 @@
  */
 
 export const BOOKING_CODE_PATTERN = /^[A-Z0-9-]{3,32}$/;
+const SIMPLE_EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /**
  * Chuẩn hóa mã đặt chỗ người dùng nhập (xóa khoảng trắng hai đầu, chuyển chữ in hoa).
@@ -17,32 +18,46 @@ export function normalizeBookingCodeInput(raw) {
 }
 
 /**
- * Kiểm tra sơ bộ mã đặt chỗ phía client trước khi gọi API.
+ * Chuẩn hóa email đặt vé người dùng nhập (xóa khoảng trắng hai đầu, chuyển chữ thường).
  *
  * @param {unknown} raw
- * @returns {{ valid: true, bookingCode: string } | { valid: false, message: string }}
+ * @returns {string}
  */
-export function validateBookingCodeInput(raw) {
-  const bookingCode = normalizeBookingCodeInput(raw);
+export function normalizeEmailInput(raw) {
+  if (typeof raw !== 'string') return '';
+  return raw.trim().toLowerCase();
+}
+
+/**
+ * Kiểm tra sơ bộ mã đặt chỗ và email đặt vé phía client trước khi gọi API POST.
+ *
+ * @param {{ bookingCode: unknown, email: unknown }} input
+ * @returns {{ valid: true, bookingCode: string, email: string } | { valid: false, field: 'bookingCode' | 'email', message: string }}
+ */
+export function validateLookupFormInput({ bookingCode: rawCode, email: rawEmail }) {
+  const bookingCode = normalizeBookingCodeInput(rawCode);
   if (!bookingCode) {
-    return { valid: false, message: 'Vui lòng nhập mã đặt chỗ để tra cứu vé' };
+    return { valid: false, field: 'bookingCode', message: 'Vui lòng nhập mã đặt chỗ để tra cứu vé' };
   }
-  if (bookingCode.length < 3 || bookingCode.length > 32) {
-    return { valid: false, message: 'Mã đặt chỗ phải có từ 3 đến 32 ký tự' };
+  if (bookingCode.length > 64) {
+    return { valid: false, field: 'bookingCode', message: 'Mã đặt chỗ không vượt quá 64 ký tự' };
   }
-  if (!BOOKING_CODE_PATTERN.test(bookingCode)) {
-    return {
-      valid: false,
-      message: 'Mã đặt chỗ chỉ gồm chữ in hoa, chữ số và dấu gạch ngang (ví dụ: CVN-ABCD2345)',
-    };
+
+  const email = normalizeEmailInput(rawEmail);
+  if (!email) {
+    return { valid: false, field: 'email', message: 'Vui lòng nhập email đã dùng khi đặt vé' };
   }
-  return { valid: true, bookingCode };
+  if (email.length > 254 || !SIMPLE_EMAIL_PATTERN.test(email)) {
+    return { valid: false, field: 'email', message: 'Địa chỉ email không đúng định dạng' };
+  }
+
+  return { valid: true, bookingCode, email };
 }
 
 const BOOKING_STATUS_META = Object.freeze({
   confirmed: {
     label: 'Đã xác nhận',
-    description: 'Vé hợp lệ và sẵn sàng để xuất trình tại quầy soát vé.',
+    description: 'Vé hợp lệ và sẵn sàng để xuất trình mã QR tại quầy soát vé.',
     badgeClassName:
       'border-emerald-600/30 bg-emerald-600/15 text-emerald-800 dark:border-emerald-400/30 dark:bg-emerald-500/15 dark:text-emerald-300',
   },

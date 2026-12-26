@@ -7,6 +7,8 @@ import {
   Copy,
   Film,
   MapPin,
+  Maximize2,
+  QrCode,
   ShieldCheck,
   Ticket,
   UserRound,
@@ -14,6 +16,7 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Separator } from '@/components/ui/separator';
 import { getBookingStatusMeta } from '@/features/booking-lookup/booking-lookup-utils';
 import { formatCurrency, formatDateTime } from '@/lib/intl';
@@ -21,17 +24,50 @@ import { formatCurrency, formatDateTime } from '@/lib/intl';
 /**
  * Thẻ hiển thị chi tiết vé điện tử tra cứu được (Issue #40).
  * - Che bớt email và số điện thoại (PII masking từ server).
- * - Tạm hiển thị mã đặt chỗ nổi bật kèm nút sao chép.
+ * - Vẽ ảnh mã QR (lazy-load `qrcode`) từ `qrPayload` đã ký HMAC khi đơn ở trạng thái `confirmed`.
  */
 export function BookingTicketCard({ booking }) {
   const [copied, setCopied] = useState(false);
+  const [qrState, setQrState] = useState({ payload: '', dataUrl: '' });
+  const [qrModalOpen, setQrModalOpen] = useState(false);
   const copyTimerRef = useRef(null);
+
+  const canShowQr = booking?.status === 'confirmed' && Boolean(booking?.qrPayload);
+  const qrPayload = canShowQr ? booking.qrPayload : '';
+  const qrDataUrl = qrPayload && qrState.payload === qrPayload ? qrState.dataUrl : '';
 
   useEffect(() => {
     return () => {
       if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
     };
   }, []);
+
+  useEffect(() => {
+    let active = true;
+    if (!qrPayload) {
+      return undefined;
+    }
+
+    import('qrcode')
+      .then((mod) => {
+        const qrApi = mod.default ?? mod;
+        return qrApi.toDataURL(qrPayload, {
+          width: 224,
+          margin: 2,
+          errorCorrectionLevel: 'M',
+        });
+      })
+      .then((url) => {
+        if (active) setQrState({ payload: qrPayload, dataUrl: url });
+      })
+      .catch(() => {
+        if (active) setQrState({ payload: qrPayload, dataUrl: '' });
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [qrPayload]);
 
   if (!booking) return null;
 
@@ -83,7 +119,7 @@ export function BookingTicketCard({ booking }) {
 
       <CardContent className="p-5 sm:p-6">
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-          {/* Cột trái: Phim + Mã đặt chỗ nổi bật + nút sao chép */}
+          {/* Cột trái: Phim + Mã QR (khi confirmed) + Mã đặt chỗ + nút sao chép */}
           <div className="flex flex-col justify-between gap-4 rounded-xl border border-border bg-secondary/30 p-4 sm:p-5 lg:col-span-5">
             <div className="flex items-start gap-3.5">
               {movie?.posterUrl ? (
@@ -125,11 +161,47 @@ export function BookingTicketCard({ booking }) {
             <Separator />
 
             <div className="space-y-3 text-center">
-              <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Mã đặt chỗ</p>
-              <div className="rounded-xl border-2 border-dashed border-primary/40 bg-card px-4 py-4">
+              {canShowQr ? (
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                      Mã QR soát vé
+                    </span>
+                    <Button type="button" variant="outline" size="sm" onClick={() => setQrModalOpen(true)}>
+                      <Maximize2 className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
+                      Phóng to QR
+                    </Button>
+                  </div>
+
+                  <div className="flex justify-center">
+                    {qrDataUrl ? (
+                      <img
+                        data-testid="lookup-qr-image"
+                        src={qrDataUrl}
+                        alt={`Mã QR vé điện tử ${booking.bookingCode}`}
+                        width="192"
+                        height="192"
+                        className="h-44 w-44 rounded-xl border border-border bg-white p-2 shadow-xs"
+                      />
+                    ) : (
+                      <div
+                        aria-label={`Đang tạo mã QR cho đơn ${booking.bookingCode}`}
+                        className="flex h-44 w-44 flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border bg-card text-muted-foreground"
+                      >
+                        <QrCode className="h-10 w-10" aria-hidden="true" />
+                        <span className="font-mono text-xs">{booking.bookingCode}</span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              ) : (
+                <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Mã đặt chỗ</p>
+              )}
+
+              <div className="rounded-xl border-2 border-dashed border-primary/40 bg-card px-3 py-3">
                 <p
                   data-testid="lookup-booking-code"
-                  className="break-all font-mono text-2xl font-extrabold tracking-widest text-primary"
+                  className="break-all font-mono text-lg font-extrabold tracking-wider text-primary sm:text-2xl sm:tracking-widest"
                 >
                   {booking.bookingCode}
                 </p>
@@ -150,8 +222,8 @@ export function BookingTicketCard({ booking }) {
               </Button>
 
               <p className="text-xs text-muted-foreground" aria-live="polite">
-                {booking.status === 'confirmed'
-                  ? 'Đọc mã đặt chỗ này hoặc xuất trình mã QR trong email cho nhân viên khi vào rạp.'
+                {canShowQr
+                  ? 'Xuất trình mã QR này hoặc đọc mã đặt chỗ cho nhân viên soát vé khi vào rạp.'
                   : 'Mã đặt chỗ hiện chưa thể dùng để vào rạp do đơn không ở trạng thái đã xác nhận.'}
               </p>
             </div>
@@ -290,6 +362,54 @@ export function BookingTicketCard({ booking }) {
           </div>
         </div>
       </CardContent>
+
+      {canShowQr ? (
+        <Dialog open={qrModalOpen} onOpenChange={setQrModalOpen}>
+          <DialogContent className="max-w-sm text-center" closeLabel="Đóng hộp thoại mã QR">
+            <DialogHeader className="items-center pr-0 text-center">
+              <Badge variant="outline" className={statusMeta.badgeClassName}>
+                {statusMeta.label}
+              </Badge>
+              <DialogTitle>{movie?.title || 'Vé điện tử CineVN'}</DialogTitle>
+              {showtime?.startsAt ? (
+                <DialogDescription>
+                  {formatDateTime(showtime.startsAt)} · {showtime.format}
+                </DialogDescription>
+              ) : null}
+            </DialogHeader>
+
+            <div className="flex flex-col items-center gap-3 py-2">
+              <div className="rounded-2xl border-2 border-dashed border-primary/40 bg-white p-4 shadow-xs">
+                {qrDataUrl ? (
+                  <img
+                    src={qrDataUrl}
+                    alt={`Mã QR phóng to ${booking.bookingCode}`}
+                    width="224"
+                    height="224"
+                    className="h-56 w-56"
+                  />
+                ) : (
+                  <div className="flex h-56 w-56 flex-col items-center justify-center gap-2 text-slate-700">
+                    <QrCode className="h-16 w-16" aria-hidden="true" />
+                    <span className="font-mono text-sm">{booking.bookingCode}</span>
+                  </div>
+                )}
+              </div>
+              <p className="font-mono text-xl font-extrabold tracking-widest text-primary">{booking.bookingCode}</p>
+              <p className="text-xs text-muted-foreground">
+                Ghế: {tickets.map((seat) => seat.seatCode).join(', ')}
+                {concessions.length > 0
+                  ? ` · ${concessions.map((item) => `${item.quantity}x ${item.name}`).join(', ')}`
+                  : ''}
+              </p>
+            </div>
+
+            <Button type="button" className="w-full" onClick={() => setQrModalOpen(false)}>
+              Đóng mã QR
+            </Button>
+          </DialogContent>
+        </Dialog>
+      ) : null}
     </Card>
   );
 }
