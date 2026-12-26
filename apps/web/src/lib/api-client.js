@@ -1,5 +1,19 @@
 import { authStore } from '@/features/auth/auth-store';
 
+/** Mã lỗi 401 do chính Access Token, khác với sai mật khẩu hay thiếu đăng nhập. */
+const RENEWABLE_ERROR_CODES = new Set(['ACCESS_TOKEN_EXPIRED', 'ACCESS_TOKEN_INVALID']);
+
+let renewAccessToken = null;
+
+/**
+ * Đăng ký hàm cấp Access Token mới khi server từ chối token hiện tại (module Auth đăng ký lúc khởi động).
+ *
+ * @param {((rejectedToken: string) => Promise<string | null>) | null} renewer
+ */
+export function setAccessTokenRenewer(renewer) {
+  renewAccessToken = renewer;
+}
+
 const DEFAULT_CORE_API_URL = 'http://localhost:3000/api/v1';
 
 export class ApiClientError extends Error {
@@ -54,7 +68,7 @@ function getFallbackErrorMessage(status) {
   return 'Đã xảy ra lỗi khi kết nối tới máy chủ. Vui lòng thử lại.';
 }
 
-export async function apiRequest(path, { method = 'GET', query, body, signal, headers: extraHeaders } = {}) {
+async function sendRequest(path, { method = 'GET', query, body, signal, keepalive, headers: extraHeaders } = {}) {
   const normalizedPath = path.startsWith('/') ? path : `/${path}`;
   const url = `${getCoreApiBaseUrl()}${normalizedPath}${buildQueryString(query)}`;
 
@@ -79,6 +93,7 @@ export async function apiRequest(path, { method = 'GET', query, body, signal, he
       headers,
       body: payload,
       signal,
+      keepalive,
       credentials: 'include',
     });
   } catch (err) {
@@ -111,4 +126,20 @@ export async function apiRequest(path, { method = 'GET', query, body, signal, he
   }
 
   return parsed;
+}
+
+/**
+ * Gọi Core API. Nếu Access Token đang dùng bị từ chối thì làm mới phiên rồi gọi lại đúng một lần; an toàn với cả
+ * POST/PATCH vì server từ chối ở bước xác thực, trước khi xử lý nghiệp vụ.
+ */
+export async function apiRequest(path, options = {}) {
+  const usedToken = new Headers(options.headers).has('Authorization') ? null : authStore.getAccessToken();
+  try {
+    return await sendRequest(path, options);
+  } catch (err) {
+    if (!usedToken || !renewAccessToken || !RENEWABLE_ERROR_CODES.has(err?.code)) throw err;
+    const newToken = await renewAccessToken(usedToken);
+    if (!newToken) throw err;
+    return sendRequest(path, options);
+  }
 }

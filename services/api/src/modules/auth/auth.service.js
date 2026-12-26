@@ -106,6 +106,18 @@ export function createAuthService({
       refreshTokenExpiresAt: refresh.expiresAt,
     };
   }
+
+  /** Tạo mã xác thực email mới cho người dùng (chỉ lưu bản băm); trả mã gốc để gửi qua email. */
+  async function insertEmailVerification(trx, userId) {
+    const token = generateToken();
+    await trx('email_verifications').insert({
+      user_id: userId,
+      token_hash: hashToken(token),
+      expires_at: new Date(now().getTime() + EMAIL_VERIFICATION_TTL_MS),
+    });
+    return token;
+  }
+
   async function sendVerificationEmail(user, token) {
     const verifyUrl = new URL('/verify-email', webAppUrl);
     verifyUrl.searchParams.set('token', token);
@@ -116,7 +128,7 @@ export function createAuthService({
         verifyUrl: verifyUrl.href,
       });
     } catch (err) {
-      // Tài khoản đã tạo xong; lỗi gửi mail không được làm hỏng đăng ký (gửi lại mail ở task sau).
+      // Tài khoản đã tạo xong; lỗi gửi mail không được làm hỏng đăng ký, người dùng gửi lại qua `resendVerification`.
       getLogger(logger)?.warn({ err, userId: user.id }, 'Không gửi được email xác thực');
     }
   }
@@ -128,19 +140,15 @@ export function createAuthService({
       if (existing) throw emailTaken();
 
       const passwordHash = await hashPassword(password, bcryptRounds);
-      const token = generateToken();
 
       let user;
+      let token;
       try {
         user = await db.transaction(async (trx) => {
           const [created] = await trx('users')
             .insert({ email, password_hash: passwordHash, full_name: fullName, phone: phone ?? null })
             .returning(USER_COLUMNS);
-          await trx('email_verifications').insert({
-            user_id: created.id,
-            token_hash: hashToken(token),
-            expires_at: new Date(now().getTime() + EMAIL_VERIFICATION_TTL_MS),
-          });
+          token = await insertEmailVerification(trx, created.id);
           return created;
         });
       } catch (err) {
@@ -151,6 +159,18 @@ export function createAuthService({
 
       await sendVerificationEmail(user, token);
       return toUserDto(user);
+    },
+
+    /**
+     * Gửi lại liên kết xác thực cho tài khoản chưa xác thực. Email không tồn tại hoặc đã xác thực thì bỏ qua lặng lẽ.
+     * Không chờ gửi mail xong để thời gian phản hồi không tiết lộ email nào đã đăng ký. Liên kết cũ vẫn dùng được
+     * tới khi hết hạn, phòng khi thư trước chỉ đến chậm; xác thực thành công sẽ vô hiệu hóa mọi mã còn lại.
+     */
+    async resendVerification(email) {
+      const user = await db('users').where({ email }).whereNull('email_verified_at').first(USER_COLUMNS);
+      if (!user) return;
+      const token = await insertEmailVerification(db, user.id);
+      void sendVerificationEmail(user, token);
     },
 
     /** Đánh dấu email đã xác thực; mã chỉ dùng được một lần và trong thời hạn. */
@@ -259,6 +279,16 @@ export function createAuthService({
     /** Hồ sơ của người dùng đang đăng nhập; tài khoản đã bị xóa thì coi như phiên không còn hiệu lực. */
     async getCurrentUser(userId) {
       const user = await db('users').where({ id: userId }).first(USER_COLUMNS);
+      if (!user) throw new HttpError(401, 'ACCESS_TOKEN_INVALID', 'Access token không hợp lệ');
+      return toUserDto(user);
+    },
+
+    /** Cập nhật họ tên, số điện thoại của chính người dùng; trường không gửi lên thì giữ nguyên. */
+    async updateProfile(userId, { fullName, phone }) {
+      const changes = { updated_at: now() };
+      if (fullName !== undefined) changes.full_name = fullName;
+      if (phone !== undefined) changes.phone = phone;
+      const [user] = await db('users').where({ id: userId }).update(changes).returning(USER_COLUMNS);
       if (!user) throw new HttpError(401, 'ACCESS_TOKEN_INVALID', 'Access token không hợp lệ');
       return toUserDto(user);
     },

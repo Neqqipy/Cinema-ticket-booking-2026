@@ -10,7 +10,7 @@ export function isDevLoginEnabled() {
 
 /**
  * Phiên giả lập chỉ dùng khi `isDevLoginEnabled()` là `true` để kiểm tra cây route theo vai trò
- * khi API đăng nhập chưa sẵn sàng.
+ * mà không cần tài khoản thật. Phiên này không có Access Token nên API cần đăng nhập vẫn trả 401.
  */
 export function createDevSession(role) {
   if (!isKnownRole(role)) {

@@ -38,6 +38,92 @@ export function createBookingsService({
   maxSeatsPerSession = DEFAULT_MAX_SEATS_PER_SELECTION,
   qrHmacSecret,
 }) {
+  /** Đơn đặt vé kèm suất chiếu, phim, rạp, phòng; người gọi tự thêm điều kiện lọc. */
+  function bookingDetailsQuery() {
+    return db('bookings as b')
+      .join('showtimes as s', 's.id', 'b.showtime_id')
+      .join('movies as m', 'm.id', 's.movie_id')
+      .join('cinemas as c', 'c.id', 's.cinema_id')
+      .join('auditoriums as a', 'a.id', 's.auditorium_id')
+      .select(
+        'b.id',
+        'b.booking_code',
+        'b.showtime_id',
+        'b.customer_name',
+        'b.customer_email',
+        'b.customer_phone',
+        'b.total_amount_vnd',
+        'b.status',
+        'b.checked_in_at',
+        'b.created_at',
+        's.starts_at as showtime_starts_at',
+        's.ends_at as showtime_ends_at',
+        's.format as showtime_format',
+        's.status as showtime_status',
+        'm.id as movie_id',
+        'm.slug as movie_slug',
+        'm.title as movie_title',
+        'm.poster_url as movie_poster_url',
+        'm.age_rating as movie_age_rating',
+        'm.duration_minutes as movie_duration_minutes',
+        'c.id as cinema_id',
+        'c.name as cinema_name',
+        'c.address as cinema_address',
+        'c.city as cinema_city',
+        'a.id as auditorium_id',
+        'a.name as auditorium_name',
+      );
+  }
+
+  /** Nạp ghế và combo của nhiều đơn bằng 2 truy vấn (không N+1), giữ nguyên thứ tự đơn, trả DTO đã che PII. */
+  async function toDetailedDtos(bookings) {
+    if (bookings.length === 0) return [];
+    const ids = bookings.map((booking) => booking.id);
+    const [tickets, concessions] = await Promise.all([
+      db('booking_seats as bs')
+        .join('seats as st', 'st.id', 'bs.seat_id')
+        .whereIn('bs.booking_id', ids)
+        .orderByRaw('length(st.row_label), st.row_label, st.seat_number')
+        .select(
+          'bs.booking_id as bookingId',
+          'st.id as seatId',
+          'st.row_label as rowLabel',
+          'st.seat_number as seatNumber',
+          'st.seat_type as seatType',
+          'st.couple_group as coupleGroup',
+          'bs.price_vnd as priceVnd',
+        ),
+      db('booking_concessions as bc')
+        .join('concessions as c', 'c.id', 'bc.concession_id')
+        .whereIn('bc.booking_id', ids)
+        .orderBy('c.name', 'asc')
+        .select(
+          'bc.booking_id as bookingId',
+          'c.id as concessionId',
+          'c.code',
+          'c.name',
+          'bc.quantity',
+          'bc.unit_price_vnd as unitPriceVnd',
+        ),
+    ]);
+
+    return bookings.map((booking) =>
+      toBookingLookupDto({
+        booking,
+        tickets: tickets.filter((item) => item.bookingId === booking.id),
+        concessions: concessions.filter((item) => item.bookingId === booking.id),
+        qrPayload:
+          booking.status === 'confirmed' && qrHmacSecret
+            ? signQrTicket({
+                bookingCode: booking.booking_code,
+                showtimeId: booking.showtime_id,
+                secret: qrHmacSecret,
+              }).qrPayload
+            : null,
+      }),
+    );
+  }
+
   async function insertBookingWithCodeRetry(trx, baseRecord) {
     for (let attempt = 1; attempt <= MAX_BOOKING_CODE_RETRIES; attempt += 1) {
       const bookingCode = generateCode();
@@ -145,7 +231,7 @@ export function createBookingsService({
         const details = [];
         if (!customer?.name) details.push({ field: 'customer.name', message: 'Vui lòng nhập họ tên người nhận vé' });
         if (!customer?.email) details.push({ field: 'customer.email', message: 'Vui lòng nhập email nhận vé' });
-        throw new HttpError(422, 'VALIDATION_ERROR', 'Khách vãng lai cần cung cấp họ tên và email nhận vé', details);
+        throw new HttpError(422, 'VALIDATION_ERROR', 'Vui lòng nhập họ tên và email nhận vé', details);
       }
 
       const currentTime = now();
@@ -465,76 +551,45 @@ export function createBookingsService({
         throw notFoundError();
       }
 
-      const booking = await db('bookings as b')
-        .join('showtimes as s', 's.id', 'b.showtime_id')
-        .join('movies as m', 'm.id', 's.movie_id')
-        .join('cinemas as c', 'c.id', 's.cinema_id')
-        .join('auditoriums as a', 'a.id', 's.auditorium_id')
+      const booking = await bookingDetailsQuery()
         .where('b.booking_code', normalizedCode)
         .whereRaw('LOWER(b.customer_email) = ?', [normalizedEmail])
-        .first(
-          'b.id',
-          'b.booking_code',
-          'b.showtime_id',
-          'b.customer_name',
-          'b.customer_email',
-          'b.customer_phone',
-          'b.total_amount_vnd',
-          'b.status',
-          'b.checked_in_at',
-          'b.created_at',
-          's.starts_at as showtime_starts_at',
-          's.ends_at as showtime_ends_at',
-          's.format as showtime_format',
-          's.status as showtime_status',
-          'm.id as movie_id',
-          'm.slug as movie_slug',
-          'm.title as movie_title',
-          'm.poster_url as movie_poster_url',
-          'm.age_rating as movie_age_rating',
-          'm.duration_minutes as movie_duration_minutes',
-          'c.id as cinema_id',
-          'c.name as cinema_name',
-          'c.address as cinema_address',
-          'c.city as cinema_city',
-          'a.id as auditorium_id',
-          'a.name as auditorium_name',
-        );
-
+        .first();
       if (!booking) {
         throw notFoundError();
       }
 
-      const [tickets, concessions] = await Promise.all([
-        db('booking_seats as bs')
-          .join('seats as st', 'st.id', 'bs.seat_id')
-          .where('bs.booking_id', booking.id)
-          .orderByRaw('length(st.row_label), st.row_label, st.seat_number')
-          .select(
-            'st.id as seatId',
-            'st.row_label as rowLabel',
-            'st.seat_number as seatNumber',
-            'st.seat_type as seatType',
-            'st.couple_group as coupleGroup',
-            'bs.price_vnd as priceVnd',
-          ),
-        db('booking_concessions as bc')
-          .join('concessions as c', 'c.id', 'bc.concession_id')
-          .where('bc.booking_id', booking.id)
-          .orderBy('c.name', 'asc')
-          .select('c.id as concessionId', 'c.code', 'c.name', 'bc.quantity', 'bc.unit_price_vnd as unitPriceVnd'),
+      const [dto] = await toDetailedDtos([booking]);
+      return dto;
+    },
+
+    /**
+     * Lịch sử đặt vé của chính người dùng (Issue #31), mới nhất trước. Chỉ lọc theo `user_id` lấy từ Access Token
+     * nên không xem được đơn của người khác.
+     */
+    async listMyBookings({ userId, page, pageSize, status, checkedIn }) {
+      const filter = (query) => {
+        query.where('b.user_id', userId);
+        if (status) query.where('b.status', status);
+        if (checkedIn === 'true') query.whereNotNull('b.checked_in_at');
+        if (checkedIn === 'false') query.whereNull('b.checked_in_at');
+      };
+      const [{ total }, bookings] = await Promise.all([
+        db('bookings as b').where(filter).count({ total: '*' }).first(),
+        bookingDetailsQuery()
+          .where(filter)
+          .orderBy([
+            { column: 'b.created_at', order: 'desc' },
+            { column: 'b.id', order: 'desc' },
+          ])
+          .limit(pageSize)
+          .offset((page - 1) * pageSize),
       ]);
 
-      const qrPayload =
-        booking.status === 'confirmed' && qrHmacSecret
-          ? signQrTicket({
-              bookingCode: booking.booking_code,
-              showtimeId: booking.showtime_id,
-              secret: qrHmacSecret,
-            }).qrPayload
-          : null;
-
-      return toBookingLookupDto({ booking, tickets, concessions, qrPayload });
+      return {
+        data: await toDetailedDtos(bookings),
+        meta: { page, pageSize, total: Number(total), totalPages: Math.ceil(Number(total) / pageSize) },
+      };
     },
   };
 }

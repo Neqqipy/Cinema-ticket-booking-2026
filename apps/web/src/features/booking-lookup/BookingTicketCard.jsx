@@ -19,6 +19,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Separator } from '@/components/ui/separator';
 import { getBookingStatusMeta } from '@/features/booking-lookup/booking-lookup-utils';
+import { useQrDataUrl } from '@/features/booking-lookup/use-qr-data-url';
 import { formatCurrency, formatDateTime } from '@/lib/intl';
 
 /**
@@ -28,46 +29,17 @@ import { formatCurrency, formatDateTime } from '@/lib/intl';
  */
 export function BookingTicketCard({ booking }) {
   const [copied, setCopied] = useState(false);
-  const [qrState, setQrState] = useState({ payload: '', dataUrl: '' });
   const [qrModalOpen, setQrModalOpen] = useState(false);
   const copyTimerRef = useRef(null);
 
   const canShowQr = booking?.status === 'confirmed' && Boolean(booking?.qrPayload);
-  const qrPayload = canShowQr ? booking.qrPayload : '';
-  const qrDataUrl = qrPayload && qrState.payload === qrPayload ? qrState.dataUrl : '';
+  const qrDataUrl = useQrDataUrl(canShowQr ? booking.qrPayload : '');
 
   useEffect(() => {
     return () => {
       if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
     };
   }, []);
-
-  useEffect(() => {
-    let active = true;
-    if (!qrPayload) {
-      return undefined;
-    }
-
-    import('qrcode')
-      .then((mod) => {
-        const qrApi = mod.default ?? mod;
-        return qrApi.toDataURL(qrPayload, {
-          width: 224,
-          margin: 2,
-          errorCorrectionLevel: 'M',
-        });
-      })
-      .then((url) => {
-        if (active) setQrState({ payload: qrPayload, dataUrl: url });
-      })
-      .catch(() => {
-        if (active) setQrState({ payload: qrPayload, dataUrl: '' });
-      });
-
-    return () => {
-      active = false;
-    };
-  }, [qrPayload]);
 
   if (!booking) return null;
 
@@ -330,7 +302,7 @@ export function BookingTicketCard({ booking }) {
                 </h3>
                 <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
                   <ShieldCheck className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
-                  Đã che email và SĐT để bảo vệ PII
+                  Email và SĐT đã được che bớt
                 </span>
               </div>
 

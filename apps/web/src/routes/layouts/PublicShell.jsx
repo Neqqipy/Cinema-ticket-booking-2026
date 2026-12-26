@@ -31,7 +31,7 @@ function useHeaderSearch() {
 }
 
 export function PublicShell() {
-  const { user } = useAuth();
+  const { user, isRestoring } = useAuth();
   const location = useLocation();
   const signOut = useSignOut();
   const { searchQuery, onSearchChange } = useHeaderSearch();
@@ -42,6 +42,7 @@ export function PublicShell() {
       searchQuery={searchQuery}
       onSearchChange={onSearchChange}
       user={user}
+      isRestoring={isRestoring}
       accountPath={hasAnyRole(user, AREA_ROLES.account) ? PATHS.accountProfile : undefined}
       opsPath={hasAnyRole(user, AREA_ROLES.ops) ? getHomePathForRole(user.role) : undefined}
       loginPath={location.pathname === PATHS.login ? `${PATHS.login}${location.search}` : buildLoginPath(location)}

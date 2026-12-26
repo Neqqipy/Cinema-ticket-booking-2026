@@ -3,6 +3,8 @@ import {
   loginBodySchema,
   refreshTokenSchema,
   registerBodySchema,
+  resendVerificationBodySchema,
+  updateProfileBodySchema,
   verifyEmailBodySchema,
 } from '@cinema/shared-schemas/auth';
 import { authenticate } from '../../http/authenticate.js';
@@ -18,21 +20,27 @@ export const REFRESH_COOKIE_PATH = '/api/v1/auth';
 /**
  * Giới hạn tần suất mặc định theo IP. `loginEmail` đếm theo email đăng nhập, không phụ thuộc IP, để đổi IP hoặc
  * giả mạo `X-Forwarded-For` vẫn không dò được mật khẩu của một tài khoản. `register` siết chặt vì `409` cho biết
- * email đã đăng ký.
+ * email đã đăng ký. `resendVerificationEmail` đếm theo email nhận để không ai dùng API làm ngập hộp thư người khác.
  */
 export const AUTH_RATE_LIMITS = Object.freeze({
   login: { max: 10, windowMs: 60_000 },
   loginEmail: { max: 20, windowMs: 5 * 60_000 },
   register: { max: 10, windowMs: 15 * 60_000 },
   verifyEmail: { max: 10, windowMs: 60_000 },
+  resendVerification: { max: 5, windowMs: 15 * 60_000 },
+  resendVerificationEmail: { max: 3, windowMs: 15 * 60_000 },
   refresh: { max: 60, windowMs: 60_000 },
 });
+
+const RESEND_LIMIT_MESSAGE = 'Bạn yêu cầu gửi lại email quá nhiều lần, vui lòng thử lại sau ít phút';
 
 const RATE_LIMIT_ERRORS = {
   login: ['LOGIN_RATE_LIMITED', 'Bạn đăng nhập quá nhiều lần, vui lòng thử lại sau ít phút'],
   loginEmail: ['LOGIN_RATE_LIMITED', 'Bạn đăng nhập quá nhiều lần, vui lòng thử lại sau ít phút'],
   register: ['REGISTER_RATE_LIMITED', 'Bạn đăng ký quá nhiều lần, vui lòng thử lại sau ít phút'],
   verifyEmail: ['VERIFY_EMAIL_RATE_LIMITED', 'Bạn xác thực quá nhiều lần, vui lòng thử lại sau ít phút'],
+  resendVerification: ['RESEND_VERIFICATION_RATE_LIMITED', RESEND_LIMIT_MESSAGE],
+  resendVerificationEmail: ['RESEND_VERIFICATION_RATE_LIMITED', RESEND_LIMIT_MESSAGE],
   refresh: ['REFRESH_RATE_LIMITED', 'Bạn làm mới phiên quá nhiều lần, vui lòng thử lại sau ít phút'],
 };
 
@@ -67,6 +75,8 @@ export function createAuthRouter({ authService, refreshCookieSecure = true, trus
   };
   const cookieOptions = { httpOnly: true, secure: refreshCookieSecure, sameSite: 'strict', path: REFRESH_COOKIE_PATH };
 
+  const requireAuth = authenticate({ verify: (token) => authService.verifyAccessToken(token) });
+
   const clearRefreshCookie = (res) => res.clearCookie(REFRESH_COOKIE_NAME, cookieOptions);
 
   /** Gửi phiên mới: refresh token chỉ nằm trong cookie HttpOnly, body chỉ có Access Token. */
@@ -98,6 +108,20 @@ export function createAuthRouter({ authService, refreshCookieSecure = true, trus
     const user = await authService.verifyEmail(req.body.token);
     res.json({ data: user });
   });
+
+  // Luôn trả cùng một phản hồi để không lộ email nào đã đăng ký hay đã xác thực.
+  router.post(
+    '/resend-verification',
+    limitBy('resendVerification'),
+    validateBody(resendVerificationBodySchema),
+    limitBy('resendVerificationEmail', (req) => req.body.email),
+    async (req, res) => {
+      await authService.resendVerification(req.body.email);
+      res.status(202).json({
+        data: { message: 'Nếu email thuộc một tài khoản chưa xác thực, liên kết mới sẽ được gửi trong ít phút' },
+      });
+    },
+  );
 
   router.post(
     '/login',
@@ -134,9 +158,14 @@ export function createAuthRouter({ authService, refreshCookieSecure = true, trus
     res.status(204).end();
   });
 
-  router.get('/me', authenticate({ verify: (token) => authService.verifyAccessToken(token) }), async (req, res) => {
+  router.get('/me', requireAuth, async (req, res) => {
     res.set('Cache-Control', 'no-store');
     res.json({ data: await authService.getCurrentUser(req.auth.userId) });
+  });
+
+  router.patch('/me', requireAuth, validateBody(updateProfileBodySchema), async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    res.json({ data: await authService.updateProfile(req.auth.userId, req.body) });
   });
 
   return router;

@@ -20,6 +20,7 @@ function normalizeSession(session) {
 
 export function createAuthStore(initialSession = null) {
   let session = normalizeSession(initialSession);
+  let restoring = null;
   const listeners = new Set();
 
   const emit = () => {
@@ -29,6 +30,16 @@ export function createAuthStore(initialSession = null) {
   return {
     getSession: () => session,
     getUser: () => session?.user ?? null,
+    /** `true` trong lúc đang khôi phục phiên sau khi tải trang, khi chưa biết người dùng đã đăng nhập hay chưa. */
+    isRestoring: () => restoring !== null,
+    /** Chờ khôi phục phiên xong; guard của route cần quyền dùng để không đẩy nhầm người dùng về trang Đăng nhập. */
+    whenReady: () => restoring ?? Promise.resolve(),
+    trackRestore(promise) {
+      restoring = promise.finally(() => {
+        restoring = null;
+        emit();
+      });
+    },
     getAccessToken: () => session?.accessToken ?? null,
     setSession(nextSession) {
       session = normalizeSession(nextSession);
