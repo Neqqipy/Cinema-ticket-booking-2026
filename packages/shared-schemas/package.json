@@ -22,6 +22,7 @@
     "./bookings": "./src/bookings.js",
     "./check-in": "./src/check-in.js",
     "./analytics": "./src/analytics.js",
+    "./assistant": "./src/assistant.js",
     "./webhook": "./src/webhook.js",
     "./s2s": "./src/s2s.js"
   },
