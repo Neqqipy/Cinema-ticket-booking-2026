@@ -330,10 +330,10 @@ describe.skipIf(!DB_URL)('Auth API: đăng nhập JWT và xoay vòng refresh tok
     it('chống pre-hijacking: liên kết tài khoản chưa xác thực email sẽ xóa password_hash, vô hiệu hóa mã xác thực cũ và lấy tên từ Google', async () => {
       const victimEmail = 'prehijack@example.com';
 
-      // 1. Kẻ xấu đăng ký trước bằng email của khách với mật khẩu và tên giả (tài khoản chưa xác thực).
+      // 1. Kẻ xấu đăng ký trước bằng email của khách với mật khẩu, số điện thoại và tên giả (tài khoản chưa xác thực).
       await request(app)
         .post('/api/v1/auth/register')
-        .send({ email: victimEmail, password: 'AttackerPassword1', fullName: 'Kẻ Xấu' })
+        .send({ email: victimEmail, password: 'AttackerPassword1', fullName: 'Kẻ Xấu', phone: '0909999999' })
         .expect(201);
       expect(sendEmailVerification).toHaveBeenCalledTimes(1);
       const verifyUrl = sendEmailVerification.mock.calls[0][0].verifyUrl;
@@ -351,12 +351,14 @@ describe.skipIf(!DB_URL)('Auth API: đăng nhập JWT và xoay vòng refresh tok
       expect(googleRes.body.data.user).toMatchObject({
         email: victimEmail,
         fullName: 'Khách Hàng Thật',
+        phone: null,
         role: 'customer',
         emailVerified: true,
       });
 
       const userRow = await db('users').where({ email: victimEmail }).first();
       expect(userRow.password_hash).toBeNull();
+      expect(userRow.phone).toBeNull();
       expect(userRow.google_sub).toBe('google-victim-1');
       expect(userRow.email_verified_at).not.toBeNull();
 

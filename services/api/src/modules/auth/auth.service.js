@@ -275,6 +275,7 @@ export function createAuthService({
                 : {
                     google_sub: sub,
                     password_hash: null,
+                    phone: null,
                     email_verified_at: current,
                     full_name: resolveGoogleFullName(profile.fullName, email),
                     updated_at: current,
