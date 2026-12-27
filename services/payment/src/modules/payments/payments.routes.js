@@ -69,7 +69,11 @@ export function createPaymentsRouter({ paymentService, serviceAuth, checkoutToke
     validateParams(paymentIdParamSchema),
     validateBody(refundPaymentBodySchema),
     async (req, res) => {
-      const data = await paymentService.refund(req.validatedParams.id, req.body);
+      const idempotencyKey = req.get('idempotency-key');
+      const data = await paymentService.refund(req.validatedParams.id, {
+        ...req.body,
+        ...(idempotencyKey ? { idempotencyKey } : {}),
+      });
       res.status(200).json({ data });
     },
   );

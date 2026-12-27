@@ -10,6 +10,9 @@ import {
   BookingLookupShowtimeSchema,
   BookingPaymentInfoSchema,
   BookingTicketItemSchema,
+  CancelBookingBodySchema,
+  CancelBookingResponseSchema,
+  CancelBookingResultSchema,
   CreateBookingBodySchema,
   CreateBookingResponseSchema,
   ErrorResponseSchema,
@@ -47,6 +50,9 @@ export function registerBookingsOpenApi(registry) {
   registry.register('BookingLookupShowtime', BookingLookupShowtimeSchema);
   registry.register('BookingLookup', BookingLookupDtoSchema);
   registry.register('BookingLookupResponse', BookingLookupResponseSchema);
+  registry.register('CancelBookingBody', CancelBookingBodySchema);
+  registry.register('CancelBookingResult', CancelBookingResultSchema);
+  registry.register('CancelBookingResponse', CancelBookingResponseSchema);
 
   registry.registerPath({
     method: 'post',
@@ -142,6 +148,41 @@ export function registerBookingsOpenApi(registry) {
       401: jsonError('Thiếu, sai hoặc hết hạn Access Token'),
       422: jsonError('Tham số phân trang hoặc trạng thái không hợp lệ'),
       429: jsonError('Vượt quá giới hạn tần suất toàn API'),
+      500: jsonError('Lỗi nội bộ hệ thống'),
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: '/api/v1/bookings/cancel',
+    operationId: 'cancelBooking',
+    tags: ['Bookings'],
+    security: [{}, { bearerAuth: [] }],
+    summary: 'Hủy vé theo chính sách trước giờ chiếu và kích hoạt hoàn tiền',
+    description:
+      'Hỗ trợ cả Khách hàng đăng nhập (`Authorization: Bearer` đối chiếu `user_id`) và Khách vãng lai (đối chiếu `bookingCode` + `email`). ' +
+      'Chặn hủy nếu vé đã check-in, chưa thanh toán, đã hủy hoặc sát giờ chiếu (mặc định < 120 phút). ' +
+      'Thực hiện atomic UPDATE sang `cancelled` và giải phóng ghế trước khi gọi Payment Service hoàn tiền kèm `Idempotency-Key`, sau đó gửi email xác nhận hủy qua Notification Service. Header `Cache-Control: no-store`.',
+    request: {
+      body: {
+        required: true,
+        content: {
+          'application/json': {
+            schema: CancelBookingBodySchema,
+          },
+        },
+      },
+    },
+    responses: {
+      200: {
+        description: 'Hủy vé thành công, ghế đã được giải phóng và đã xử lý/ghi nhận hoàn tiền',
+        content: { 'application/json': { schema: CancelBookingResponseSchema } },
+      },
+      401: jsonError('Access token Bearer không hợp lệ hoặc đã hết hạn'),
+      404: jsonError('Không tìm thấy đơn đặt vé phù hợp hoặc không có quyền hủy (chống IDOR)'),
+      409: jsonError('Không thể hủy do vé đã soát, đã hủy trước đó, chưa thanh toán hoặc quá hạn hủy trước giờ chiếu'),
+      422: jsonError('Dữ liệu gửi lên không hợp lệ hoặc khách vãng lai thiếu email xác minh'),
+      429: jsonError('Vượt quá giới hạn tần suất hủy vé'),
       500: jsonError('Lỗi nội bộ hệ thống'),
     },
   });

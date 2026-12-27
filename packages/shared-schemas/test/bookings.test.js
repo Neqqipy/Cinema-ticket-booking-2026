@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { BookingLookupBodySchema, BookingLookupResponseSchema, CreateBookingBodySchema } from '../src/bookings.js';
+import {
+  BookingLookupBodySchema,
+  BookingLookupResponseSchema,
+  CancelBookingBodySchema,
+  CancelBookingResponseSchema,
+  CreateBookingBodySchema,
+} from '../src/bookings.js';
 
 const SHOWTIME_ID = '55555555-5555-4555-8555-555555555501';
 const CONCESSION_ID = '77777777-7777-4777-8777-777777777701';
@@ -154,5 +160,46 @@ describe('BookingLookupBodySchema & BookingLookupResponseSchema (#40)', () => {
       },
     };
     expect(BookingLookupResponseSchema.parse(response)).toEqual(response);
+  });
+});
+
+describe('CancelBookingBodySchema & CancelBookingResponseSchema (#43)', () => {
+  it('chuẩn hóa bookingCode, email tùy chọn và reason cho cả Customer và Guest', () => {
+    expect(CancelBookingBodySchema.parse({ bookingCode: '  cvn-abcd2345 ' })).toEqual({
+      bookingCode: 'CVN-ABCD2345',
+      email: undefined,
+      reason: undefined,
+    });
+    expect(
+      CancelBookingBodySchema.parse({
+        bookingCode: 'cvn-abcd2345',
+        email: '  Khach@Example.COM ',
+        reason: '  Đổi lịch cá nhân  ',
+      }),
+    ).toEqual({
+      bookingCode: 'CVN-ABCD2345',
+      email: 'khach@example.com',
+      reason: 'Đổi lịch cá nhân',
+    });
+  });
+
+  it('từ chối khi thiếu bookingCode hoặc email sai định dạng', () => {
+    expect(CancelBookingBodySchema.safeParse({ bookingCode: '   ' }).success).toBe(false);
+    expect(CancelBookingBodySchema.safeParse({ bookingCode: 'CVN-ABCD2345', email: 'sai-email' }).success).toBe(false);
+  });
+
+  it('chấp nhận payload phản hồi hủy vé hợp lệ', () => {
+    const response = {
+      data: {
+        bookingCode: 'CVN-ABCD2345',
+        status: 'cancelled',
+        refundAmountVnd: 279000,
+        refunded: true,
+        refundStatus: 'refunded',
+        releasedSeatCount: 2,
+        cancelledAt: '2026-12-26T10:00:00.000Z',
+      },
+    };
+    expect(CancelBookingResponseSchema.parse(response)).toEqual(response);
   });
 });
