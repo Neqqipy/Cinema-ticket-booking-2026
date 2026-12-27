@@ -70,8 +70,9 @@ test.describe('Luồng 5 - Manager vận hành vòng đời suất chiếu, Báo
       await page.getByLabel(/Phòng chiếu/i).selectOption(auditorium.id);
       await page.getByLabel(/Phim chiếu/i).selectOption(movie.id);
 
-      const futureStartsAtLocal = isoUtcToVnDateTimeLocal(new Date(Date.now() + 15 * 24 * 60 * 60 * 1000));
-      const futureDate = futureStartsAtLocal.slice(0, 10);
+      // Dùng giờ cố định 08:00 để luôn đứng trước các suất seed (sớm nhất 09:30/10:00) trên trang 1 (5 dòng/trang)
+      const futureDate = isoUtcToVnDateTimeLocal(new Date(Date.now() + 15 * 24 * 60 * 60 * 1000)).slice(0, 10);
+      const futureStartsAtLocal = `${futureDate}T08:00`;
       await page.getByLabel(/Giờ bắt đầu/i).fill(futureStartsAtLocal);
 
       const createShowtimePromise = page.waitForResponse(
