@@ -129,6 +129,20 @@ services:
       # Khóa công khai Ed25519 (SPKI DER, base64) khớp với khóa riêng của api
       - key: SERVICE_TOKEN_ED25519_PUBLIC_KEY_BASE64
         sync: false
+      # Origin công khai của SPA để nút Tra cứu vé / Trang chủ trên trang kết quả thanh toán trỏ đúng domain
+      - key: WEB_APP_URL
+        value: https://cinema-ticket-booking-frontend.vercel.app
+      # Nhà cung cấp thanh toán: mock (mặc định) | sepay (SePay Test Mode VietQR + Webhook)
+      - key: PAYMENT_PROVIDER
+        value: mock
+      - key: SEPAY_BANK_CODE
+        value: VCB
+      - key: SEPAY_ACCOUNT_NUMBER
+        sync: false
+      - key: SEPAY_ACCOUNT_NAME
+        value: CINEMAVN DEMO
+      - key: SEPAY_API_KEY
+        sync: false
 
   - type: web
     name: cinemavn-2026-notification
