@@ -1,8 +1,8 @@
 import express from 'express';
 import helmet from 'helmet';
-import { createLogger, requestLogger } from '@cinema/observability';
+import { createLogger, getLogger, requestLogger } from '@cinema/observability';
 import { SERVICE_NAME } from './config/env.js';
-import { errorHandler, notFoundHandler } from './http/errors.js';
+import { HttpError, errorHandler, notFoundHandler } from './http/errors.js';
 import { createMockCheckoutRouter } from './modules/payments/mock-checkout.routes.js';
 import { createPaymentsRouter } from './modules/payments/payments.routes.js';
 import { createSepayCheckoutRouter } from './modules/payments/sepay-checkout.routes.js';
@@ -19,6 +19,7 @@ import { openApiDocument } from './openapi.js';
  * @param {ReturnType<import('./modules/payments/payment.service.js').createPaymentService>} [options.paymentService]
  * @param {ReturnType<import('@cinema/shared-schemas/s2s').createServiceAuthenticator>} [options.serviceAuth] Bắt buộc khi có `paymentService`
  * @param {ReturnType<import('./modules/payments/checkout-token.js').createCheckoutTokens>} [options.checkoutTokens] Bắt buộc khi có `paymentService`
+ * @param {() => Promise<unknown>} [options.checkDatabase] Truy vấn nhẹ tới CSDL cho `/health/db`; thiếu thì không gắn route
  * @param {boolean} [options.exposeOpenApi=true] Công khai `/openapi.json`; server.js tắt khi NODE_ENV=production
  * @param {boolean} [options.enableMockCheckout=true] Gắn trang thanh toán `/checkout/:id`
  * @param {'mock' | 'sepay'} [options.paymentProvider='mock'] Chế độ cổng thanh toán (`mock` mặc định giữ nguyên CI)
@@ -30,6 +31,7 @@ export function createApp({
   paymentService,
   serviceAuth,
   checkoutTokens,
+  checkDatabase,
   exposeOpenApi = true,
   enableMockCheckout = true,
   paymentProvider = 'mock',
@@ -69,6 +71,20 @@ export function createApp({
   app.get('/health', (_req, res) => {
     res.json({ status: 'ok', service: SERVICE_NAME });
   });
+
+  // Tách khỏi `/health` để Render không khởi động lại dịch vụ khi chỉ CSDL gặp sự cố. Workflow keep-alive gọi route này
+  // để Supabase không tạm dừng CSDL do lâu không có truy vấn.
+  if (checkDatabase) {
+    app.get('/health/db', async (req, res) => {
+      try {
+        await checkDatabase();
+      } catch (err) {
+        getLogger(req.log)?.error({ err }, 'Không truy vấn được CSDL cinema_payment');
+        throw new HttpError(503, 'DATABASE_UNAVAILABLE', 'Không kết nối được cơ sở dữ liệu');
+      }
+      res.json({ status: 'ok', service: SERVICE_NAME });
+    });
+  }
 
   if (exposeOpenApi) {
     app.get('/openapi.json', (_req, res) => {

@@ -35,6 +35,24 @@ describe('createApp (payment)', () => {
     expect(reused.headers['x-request-id']).toBe('trace-web-001');
   });
 
+  it('GET /health/db trả 200 khi CSDL phản hồi, 503 không lộ lỗi gốc khi mất kết nối, 404 khi không cấu hình', async () => {
+    const healthy = await request(createApp({ checkDatabase: async () => {} })).get('/health/db');
+    expect(healthy.status).toBe(200);
+    expect(healthy.body).toEqual({ status: 'ok', service: 'payment' });
+
+    const broken = createApp({
+      checkDatabase: async () => {
+        throw new Error('connect ECONNREFUSED 10.0.0.1:5432');
+      },
+    });
+    const res = await request(broken).get('/health/db');
+    expect(res.status).toBe(503);
+    expect(res.body.error.code).toBe('DATABASE_UNAVAILABLE');
+    expect(JSON.stringify(res.body)).not.toContain('ECONNREFUSED');
+
+    expect((await request(app).get('/health/db')).status).toBe(404);
+  });
+
   it('ẩn /openapi.json khi tắt exposeOpenApi (production)', async () => {
     expect((await request(app).get('/openapi.json')).status).toBe(200);
     expect((await request(createApp({ exposeOpenApi: false })).get('/openapi.json')).status).toBe(404);

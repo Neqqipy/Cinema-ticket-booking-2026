@@ -52,6 +52,7 @@ const server = createApp({
   paymentService,
   serviceAuth,
   checkoutTokens,
+  checkDatabase: () => db.raw('SELECT 1'),
   exposeOpenApi: env.NODE_ENV !== 'production',
   paymentProvider: env.PAYMENT_PROVIDER,
   sepayGateway,
