@@ -308,6 +308,108 @@ describe('BookingCheckoutPage (#37)', () => {
     expect(screen.getByRole('button', { name: /Thử tải lại bảng giá/i })).toBeInTheDocument();
   });
 
+  it('kiểm chứng biểu mẫu Guest (email sai, SĐT sai) và không gọi API đặt vé khi dữ liệu không hợp lệ', async () => {
+    const user = userEvent.setup();
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
+      if (String(url).includes('/concessions')) return createJsonResponse({ data: SAMPLE_CONCESSIONS });
+      if (String(url).includes('/pricing-rules')) return createJsonResponse({ data: SAMPLE_PRICING_RULES });
+      return createJsonResponse({ data: null });
+    });
+
+    renderCheckoutPage({ initialBookingState: createActiveBookingState() });
+
+    await user.type(screen.getByLabelText(/Họ và tên/i), '   ');
+    await user.type(screen.getByLabelText(/Email nhận vé/i), 'khong-phai-email');
+    await user.type(screen.getByLabelText(/Số điện thoại/i), '12345');
+    await user.click(screen.getByRole('button', { name: /Xác nhận đặt vé/i }));
+
+    expect(await screen.findByText(/Họ tên tối thiểu 2 ký tự/i)).toBeInTheDocument();
+    expect(screen.getByText(/Email không hợp lệ/i)).toBeInTheDocument();
+    expect(screen.getByText(/Số điện thoại không hợp lệ/i)).toBeInTheDocument();
+
+    const bookingPostCalls = fetchMock.mock.calls.filter(
+      ([url, options]) => String(url).includes('/bookings') && options?.method === 'POST',
+    );
+    expect(bookingPostCalls).toHaveLength(0);
+  });
+
+  it('hiển thị lỗi từ server 422 VALIDATION_ERROR và hỗ trợ tăng/giảm combo bắp nước về 0', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, options) => {
+      const target = String(url);
+      if (target.includes('/concessions')) return createJsonResponse({ data: SAMPLE_CONCESSIONS });
+      if (target.includes('/pricing-rules')) return createJsonResponse({ data: SAMPLE_PRICING_RULES });
+      if (target.includes('/bookings') && options?.method === 'POST') {
+        return createJsonResponse(
+          {
+            error: {
+              code: 'VALIDATION_ERROR',
+              message: 'Dữ liệu đặt vé không hợp lệ',
+              details: [{ field: 'customer.email', message: 'Email không được chấp nhận bởi máy chủ' }],
+            },
+          },
+          422,
+        );
+      }
+      return createJsonResponse({ data: null });
+    });
+
+    renderCheckoutPage({ initialBookingState: createActiveBookingState() });
+
+    const plusBtn = await screen.findByRole('button', { name: /Tăng số lượng Combo Solo/i });
+    await user.click(plusBtn);
+    await waitFor(() => {
+      expect(screen.getByText(/279\.000/)).toBeInTheDocument();
+    });
+
+    const minusBtn = screen.getByRole('button', { name: /Giảm số lượng Combo Solo/i });
+    await user.click(minusBtn);
+    await waitFor(() => {
+      expect(screen.queryByText(/279\.000/)).not.toBeInTheDocument();
+    });
+
+    await user.type(screen.getByLabelText(/Họ và tên/i), 'Nguyễn Văn Khách');
+    await user.type(screen.getByLabelText(/Email nhận vé/i), 'khach@example.com');
+    await user.click(screen.getByRole('button', { name: /Xác nhận đặt vé/i }));
+    await user.click(await screen.findByRole('button', { name: /Đồng ý thanh toán/i }));
+
+    await waitFor(() => {
+      expect(screen.getAllByText(/Dữ liệu đặt vé không hợp lệ/i).length).toBeGreaterThan(0);
+    });
+  });
+
+  it('hiển thị lỗi 409 HOLD_EXPIRED_OR_INVALID từ server rõ ràng khi phiên giữ ghế hết hạn lúc xác nhận', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, options) => {
+      const target = String(url);
+      if (target.includes('/concessions')) return createJsonResponse({ data: [] });
+      if (target.includes('/pricing-rules')) return createJsonResponse({ data: SAMPLE_PRICING_RULES });
+      if (target.includes('/bookings') && options?.method === 'POST') {
+        return createJsonResponse(
+          {
+            error: {
+              code: 'HOLD_EXPIRED_OR_INVALID',
+              message: 'Phiên giữ ghế đã hết hạn, vui lòng chọn lại ghế',
+            },
+          },
+          409,
+        );
+      }
+      return createJsonResponse({ data: null });
+    });
+
+    renderCheckoutPage({ initialBookingState: createActiveBookingState() });
+
+    await user.type(screen.getByLabelText(/Họ và tên/i), 'Lê Minh Tú');
+    await user.type(screen.getByLabelText(/Email nhận vé/i), 'tu@example.com');
+    await user.click(screen.getByRole('button', { name: /Xác nhận đặt vé/i }));
+    await user.click(await screen.findByRole('button', { name: /Đồng ý thanh toán/i }));
+
+    await waitFor(() => {
+      expect(screen.getAllByText(/Phiên giữ ghế đã hết hạn, vui lòng chọn lại ghế/i).length).toBeGreaterThan(0);
+    });
+  });
+
   it('BookingResultCard ẩn QR thanh toán khi đơn chuyển sang expired và hiển thị Vé tham dự khi confirmed', async () => {
     const user = userEvent.setup();
     const baseBooking = {
