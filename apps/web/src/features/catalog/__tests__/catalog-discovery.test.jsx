@@ -23,6 +23,13 @@ const CINEMA_1 = {
   isActive: true,
 };
 
+const CINEMA_2 = {
+  id: '11111111-1111-4111-8111-111111111102',
+  name: 'CineVN Bà Triệu',
+  city: 'Hà Nội',
+  isActive: true,
+};
+
 const GENRE_1 = {
   id: '44444444-4444-4444-8444-444444444401',
   name: 'Hành động',
@@ -162,7 +169,7 @@ describe('Catalog discovery, autocomplete & CLS-safe posters (#27)', () => {
       }
 
       if (url.pathname.endsWith('/cinemas')) {
-        return jsonResponse({ data: [CINEMA_1], meta: { page: 1, pageSize: 100, total: 1, totalPages: 1 } });
+        return jsonResponse({ data: [CINEMA_1, CINEMA_2], meta: { page: 1, pageSize: 100, total: 2, totalPages: 1 } });
       }
 
       if (url.pathname.endsWith('/genres')) {
@@ -174,8 +181,13 @@ describe('Catalog discovery, autocomplete & CLS-safe posters (#27)', () => {
           return jsonResponse({ error: { code: 'INTERNAL_ERROR', message: 'Lỗi tải suất chiếu' } }, 500);
         }
         const format = url.searchParams.get('format');
+        const cinemaId = url.searchParams.get('cinemaId');
         const all = [SHOWTIME_EVENING_IMAX, SHOWTIME_MORNING_2D];
-        const items = format ? all.filter((s) => s.format === format) : all;
+        const items = all.filter((s) => {
+          if (format && s.format !== format) return false;
+          if (cinemaId && s.cinemaId !== cinemaId) return false;
+          return true;
+        });
         return jsonResponse({ data: items, meta: { page: 1, pageSize: 100, total: items.length, totalPages: 1 } });
       }
 
@@ -398,5 +410,36 @@ describe('Catalog discovery, autocomplete & CLS-safe posters (#27)', () => {
       'https://www.youtube.com/watch?v=example',
     );
     expect((await screen.findAllByText(/CineVN Landmark 81/i)).length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('MovieDetailPage giữ lại thanh bộ lọc và nút Xóa bộ lọc khi tổ hợp lọc trả về rỗng', async () => {
+    const user = userEvent.setup();
+    const router = createMemoryRouter([{ path: '/movies/:slug', element: <MovieDetailPage /> }], {
+      initialEntries: ['/movies/dune-2'],
+    });
+
+    render(
+      <QueryClientProvider client={createTestQueryClient()}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    );
+
+    expect(await screen.findByRole('heading', { name: /Dune: Hành Tinh Cát 2/i })).toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: /19:30/i })).toBeInTheDocument();
+
+    // Chọn rạp không có suất chiếu của phim này -> API trả về rỗng
+    const cinemaSelect = screen.getByLabelText('Lọc theo cụm rạp');
+    await user.selectOptions(cinemaSelect, CINEMA_2.id);
+
+    expect(await screen.findByText('Không có suất chiếu khớp bộ lọc')).toBeInTheDocument();
+    expect(screen.queryByText('Chưa có suất chiếu đang mở bán cho phim này')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Lọc theo cụm rạp')).toBeInTheDocument();
+    expect(screen.getByLabelText('Lọc theo định dạng chiếu')).toBeInTheDocument();
+
+    // Bấm "Xóa bộ lọc" -> suất chiếu hiện lại
+    const clearButtons = screen.getAllByRole('button', { name: 'Xóa bộ lọc' });
+    await user.click(clearButtons[0]);
+
+    expect(await screen.findByRole('link', { name: /19:30/i })).toBeInTheDocument();
   });
 });

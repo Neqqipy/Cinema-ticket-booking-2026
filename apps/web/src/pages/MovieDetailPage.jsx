@@ -63,6 +63,10 @@ export function MovieDetailPage() {
   const movie = movieQuery.data?.data ?? null;
 
   const cinemasQuery = usePublicCinemasQuery();
+  const unfilteredShowtimesQuery = usePublicShowtimesQuery({
+    movieId: movie?.id,
+    pageSize: 100,
+  });
   const showtimesQuery = usePublicShowtimesQuery({
     movieId: movie?.id,
     cinemaId: selectedCinemaId !== 'all' ? selectedCinemaId : undefined,
@@ -122,9 +126,11 @@ export function MovieDetailPage() {
   const remainingShowtimeCount = Math.max(0, filteredShowtimes.length - visibleShowtimes.length);
 
   const uniqueFormats = useMemo(() => {
-    const set = new Set(movieShowtimes.map((st) => st.format).filter(Boolean));
+    const baseList = (unfilteredShowtimesQuery.data?.data ?? []).filter((st) => st.movieId === movie?.id);
+    const source = baseList.length > 0 ? baseList : movieShowtimes;
+    const set = new Set(source.map((st) => st.format).filter(Boolean));
     return set.size > 0 ? Array.from(set) : ['2D'];
-  }, [movieShowtimes]);
+  }, [unfilteredShowtimesQuery.data, movie?.id, movieShowtimes]);
 
   const imgFailed = Boolean(movie?.posterUrl) && failedPosterUrl === movie?.posterUrl;
   const hasValidPoster = Boolean(movie?.posterUrl) && !imgFailed;
@@ -364,13 +370,13 @@ export function MovieDetailPage() {
               </Button>
             </div>
           </Card>
-        ) : showtimesQuery.isLoading ? (
+        ) : showtimesQuery.isLoading && !hasActiveShowtimeFilter ? (
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
             {[0, 1].map((idx) => (
               <Skeleton key={idx} className="h-24 w-full rounded-2xl" />
             ))}
           </div>
-        ) : movieShowtimes.length === 0 ? (
+        ) : movieShowtimes.length === 0 && !hasActiveShowtimeFilter ? (
           <Card className="p-6 text-center">
             <CardHeader>
               <CardTitle className="text-base">Chưa có suất chiếu đang mở bán cho phim này</CardTitle>

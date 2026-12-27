@@ -23,6 +23,7 @@ import { formatCurrency, formatDateTime } from '@/lib/intl';
 import { PATHS } from '@/routes/paths';
 
 const PAYMENT_POLL_INTERVAL_MS = 15000;
+const RATE_LIMIT_COOLDOWN_MS = 60000;
 
 /**
  * Màn hình kết quả sau khi tạo đơn đặt vé thành công (`POST /api/v1/bookings` -> 201):
@@ -33,6 +34,7 @@ export function BookingResultCard({ booking: initialBooking, showtime, onStartNe
   const [polledBooking, setPolledBooking] = useState(null);
   const [isCheckingStatus, setIsCheckingStatus] = useState(false);
   const [pollingPaused, setPollingPaused] = useState(false);
+  const [checkError, setCheckError] = useState('');
   const [qrDataUrl, setQrDataUrl] = useState('');
   const [copied, setCopied] = useState(false);
   const [qrModalOpen, setQrModalOpen] = useState(false);
@@ -63,6 +65,7 @@ export function BookingResultCard({ booking: initialBooking, showtime, onStartNe
       if (!bookingCode || !customerEmail) return;
       if (!silent) {
         setIsCheckingStatus(true);
+        setCheckError('');
         setPollingPaused(false);
       }
       try {
@@ -70,6 +73,7 @@ export function BookingResultCard({ booking: initialBooking, showtime, onStartNe
           method: 'POST',
           body: { bookingCode, email: customerEmail },
         });
+        setCheckError('');
         const updated = res?.data;
         if (updated?.status && updated.status !== 'pending_payment') {
           setPolledBooking({
@@ -84,6 +88,9 @@ export function BookingResultCard({ booking: initialBooking, showtime, onStartNe
         if (err?.status === 429) {
           setPollingPaused(true);
         }
+        if (!silent) {
+          setCheckError('Chưa kiểm tra được trạng thái thanh toán, bạn thử lại sau ít phút nhé.');
+        }
       } finally {
         if (!silent) setIsCheckingStatus(false);
       }
@@ -91,16 +98,30 @@ export function BookingResultCard({ booking: initialBooking, showtime, onStartNe
     [bookingCode, customerEmail, initialBooking],
   );
 
-  // Tự động polling nhẹ mỗi 15 giây khi đơn đang chờ thanh toán; gọi ngay khi quay lại tab và tạm dừng nếu gặp 429
+  // Tự động chạy lại polling sau 60 giây khi bị tạm dừng do 429
   useEffect(() => {
-    if (!isPendingPayment || pollingPaused || !bookingCode || !customerEmail) return undefined;
-    const timer = setInterval(() => {
-      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+    if (!isPendingPayment || !pollingPaused || !bookingCode || !customerEmail) return undefined;
+    const resumeTimer = setTimeout(() => {
+      setPollingPaused(false);
       checkPaymentStatus({ silent: true });
-    }, PAYMENT_POLL_INTERVAL_MS);
+    }, RATE_LIMIT_COOLDOWN_MS);
+    return () => clearTimeout(resumeTimer);
+  }, [isPendingPayment, pollingPaused, bookingCode, customerEmail, checkPaymentStatus]);
+
+  // Tự động polling mỗi 15 giây khi đang chờ thanh toán; gọi lại ngay khi quay lại tab
+  useEffect(() => {
+    if (!isPendingPayment || !bookingCode || !customerEmail) return undefined;
+
+    const timer = pollingPaused
+      ? null
+      : setInterval(() => {
+          if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+          checkPaymentStatus({ silent: true });
+        }, PAYMENT_POLL_INTERVAL_MS);
 
     const handleVisibilityChange = () => {
       if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+        setPollingPaused(false);
         checkPaymentStatus({ silent: true });
       }
     };
@@ -109,7 +130,7 @@ export function BookingResultCard({ booking: initialBooking, showtime, onStartNe
     }
 
     return () => {
-      clearInterval(timer);
+      if (timer) clearInterval(timer);
       if (typeof document !== 'undefined') {
         document.removeEventListener('visibilitychange', handleVisibilityChange);
       }
@@ -344,6 +365,12 @@ export function BookingResultCard({ booking: initialBooking, showtime, onStartNe
             </Button>
           ) : null}
         </div>
+
+        {checkError ? (
+          <p role="alert" className="text-xs font-medium text-destructive">
+            {checkError}
+          </p>
+        ) : null}
       </CardContent>
 
       <Dialog open={qrModalOpen} onOpenChange={setQrModalOpen}>

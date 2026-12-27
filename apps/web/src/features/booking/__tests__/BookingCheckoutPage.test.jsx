@@ -357,4 +357,51 @@ describe('BookingCheckoutPage (#37)', () => {
     expect(screen.getByText('Vé tham dự')).toBeInTheDocument();
     expect(screen.queryByText(/Vui lòng mở cổng thanh toán/i)).not.toBeInTheDocument();
   });
+
+  it('BookingResultCard hiện thông báo khi kiểm tra bị 429, tự chạy lại sau 60 giây và chuyển sang Thanh toán thành công', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    const baseBooking = {
+      bookingCode: 'CVN-RATE4290',
+      status: 'pending_payment',
+      customerName: 'Nguyễn Văn An',
+      customerEmail: 'an@example.com',
+      totalAmountVnd: 190000,
+      tickets: [{ seatCode: 'A1' }],
+      concessions: [],
+      payment: { checkoutUrl: 'http://localhost:3001/checkout/tx-429?token=abc' },
+    };
+
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(createJsonResponse({ error: { code: 'RATE_LIMITED', message: 'Quá nhiều yêu cầu' } }, 429))
+      .mockResolvedValueOnce(
+        createJsonResponse({ data: { ...baseBooking, status: 'confirmed', qrPayload: 'CINEVN:CVN-RATE4290' } }),
+      );
+
+    try {
+      render(
+        <MemoryRouter>
+          <BookingResultCard booking={baseBooking} />
+        </MemoryRouter>,
+      );
+
+      await user.click(screen.getByRole('button', { name: /Kiểm tra thanh toán/i }));
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(/Chưa kiểm tra được trạng thái thanh toán/i);
+      expect(screen.getByText('Chờ hoàn tất thanh toán')).toBeInTheDocument();
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+
+      // Trong thời gian nghỉ 60s không gọi polling 15s
+      await vi.advanceTimersByTimeAsync(45_000);
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+
+      // Đủ 60s tự gọi lại và nhận trạng thái confirmed -> Thanh toán thành công
+      await vi.advanceTimersByTimeAsync(15_500);
+      expect(await screen.findByText('Thanh toán thành công')).toBeInTheDocument();
+      expect(screen.getByText('Đã xác nhận')).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

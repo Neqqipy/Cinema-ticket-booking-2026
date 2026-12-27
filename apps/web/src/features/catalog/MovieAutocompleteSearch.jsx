@@ -225,11 +225,15 @@ export function MovieAutocompleteSearch({
             <div className="px-4 py-3 text-xs text-muted-foreground">
               Không thể tải gợi ý lúc này. Nhấn Enter để tìm kiếm trực tiếp.
             </div>
-          ) : !hasAnyResults ? (
+          ) : null}
+
+          {!autocompleteQuery.isFetching && !autocompleteQuery.isError && !hasAnyResults ? (
             <div className="px-4 py-3 text-xs text-muted-foreground">
               Không có gợi ý khớp với &ldquo;{debouncedQuery}&rdquo;. Nhấn Enter để tìm trong toàn bộ danh mục.
             </div>
-          ) : (
+          ) : null}
+
+          {hasAnyResults ? (
             <ul
               id={listboxId}
               role="listbox"
@@ -328,7 +332,7 @@ export function MovieAutocompleteSearch({
                 );
               })}
             </ul>
-          )}
+          ) : null}
         </div>
       ) : null}
     </div>
