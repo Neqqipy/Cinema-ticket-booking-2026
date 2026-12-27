@@ -28,6 +28,7 @@
 | `GET`       | `/api/v1/auth/me`                  | Bearer token   | Hồ sơ người dùng đang đăng nhập: 200, 401 thiếu/sai/hết hạn token                                   |
 | `PATCH`     | `/api/v1/auth/me`                  | Bearer token   | Cập nhật họ tên, số điện thoại: 200, 401, 422                                                       |
 | `GET`       | `/api/v1/bookings/me`              | Bearer token   | Lịch sử đặt vé của tài khoản, phân trang, lọc `status`, `checkedIn`: 200, 401, 422                  |
+| `POST`      | `/api/v1/assistant/chat`           | Công khai      | Hỏi trợ lý ảo (Gemini) về phim, suất chiếu, giá vé, chính sách: 200, 422, 429, 502, 503, 504        |
 | `GET`       | `/api/v1/showtimes`                | Công khai      | Danh sách suất chiếu có phân trang, sắp xếp whitelist, lọc `cinemaId`                               |
 | `GET`       | `/api/v1/showtimes/:id`            | Công khai      | Chi tiết một suất chiếu theo UUID (`200`, `404`)                                                    |
 | `POST`      | `/api/v1/showtimes`                | Bảo vệ (guard) | Tạo suất chiếu, tự tính `endsAt`, chặn trùng giờ cùng phòng (`409`); fail-closed `401`/`403`        |
@@ -48,6 +49,7 @@
 | `POST /holds`                    | 20 lần/phút, tối đa 5 phiên giữ ghế mới/phút | IP                |
 | `POST /bookings`                 | 10 lần/phút                                  | Tài khoản hoặc IP |
 | `POST /staff/check-in`           | 60 lần/phút                                  | Tài khoản         |
+| `POST /assistant/chat`           | 10 lần/phút (`ASSISTANT_RATE_LIMIT_MAX`)     | IP                |
 
 ### Lưu ý cho SPA (`apps/web`, Task #31)
 
@@ -58,7 +60,7 @@
 
 ## 3. Biến môi trường & CSDL
 
-- Biến bắt buộc: `API_PORT`, `CORE_DATABASE_URL`, `CORS_ORIGIN`, `NOTIFICATION_SERVICE_URL`, `WEB_APP_URL` (xem `.env.example` ở gốc repo), `JWT_ACCESS_SECRET` (tối thiểu 32 byte), `JWT_ISSUER`, `JWT_AUDIENCE`. Tùy chọn: `NODE_ENV` (mặc định `development`), `LOG_LEVEL` (mặc định `info`), `BCRYPT_ROUNDS` (mặc định `12`), `SHOWTIME_CLEANING_MINUTES` (mặc định `15`), `RATE_LIMIT_MAX` (mặc định `600`), `LOGIN_RATE_LIMIT_MAX` và `REGISTER_RATE_LIMIT_MAX` (mặc định `10`), `TRUST_PROXY` (mặc định `false`; production không nhận `true`), `REFRESH_COOKIE_SECURE` (mặc định `true`; `.env.example` đặt `false` để chạy local qua http).
+- Biến bắt buộc: `API_PORT`, `CORE_DATABASE_URL`, `CORS_ORIGIN`, `NOTIFICATION_SERVICE_URL`, `WEB_APP_URL` (xem `.env.example` ở gốc repo), `JWT_ACCESS_SECRET` (tối thiểu 32 byte), `JWT_ISSUER`, `JWT_AUDIENCE`. Tùy chọn: `NODE_ENV` (mặc định `development`), `LOG_LEVEL` (mặc định `info`), `BCRYPT_ROUNDS` (mặc định `12`), `SHOWTIME_CLEANING_MINUTES` (mặc định `15`), `RATE_LIMIT_MAX` (mặc định `600`), `LOGIN_RATE_LIMIT_MAX` và `REGISTER_RATE_LIMIT_MAX` (mặc định `10`), `GEMINI_API_KEY` (trống thì trợ lý ảo trả `503`), `GEMINI_MODEL` (mặc định `gemini-3.5-flash-lite`), `GEMINI_TIMEOUT_MS` (mặc định `20000`), `ASSISTANT_RATE_LIMIT_MAX` (mặc định `10`), `TRUST_PROXY` (mặc định `false`; production không nhận `true`), `REFRESH_COOKIE_SECURE` (mặc định `true`; `.env.example` đặt `false` để chạy local qua http).
 - CSDL sở hữu: `cinema_core`. Migration và seed (Knex 3, ES Module) nằm trong `src/db/migrations` và `src/db/seeds`.
 
 | Bảng                  | Ý nghĩa                                                                                                                                                          |
