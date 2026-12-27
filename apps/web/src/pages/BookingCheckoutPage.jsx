@@ -251,10 +251,12 @@ export function BookingCheckoutPage({ showtimeId: propShowtimeId }) {
       <div className="mx-auto w-full max-w-6xl space-y-6 px-3 py-6 sm:px-6">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <p className="text-xs font-semibold tracking-wider text-amber-600 uppercase dark:text-amber-400">
+            <p className="text-xs font-semibold tracking-wider text-amber-700 uppercase dark:text-amber-400">
               THANH TOÁN AN TOÀN
             </p>
-            <h1 className="text-xl font-bold tracking-tight text-foreground sm:text-2xl">Hoàn tất thanh toán vé</h1>
+            <h1 className="text-xl font-bold tracking-tight text-balance text-foreground sm:text-2xl">
+              Hoàn tất thanh toán vé
+            </h1>
           </div>
           {renderStepper(3)}
         </div>
@@ -276,10 +278,10 @@ export function BookingCheckoutPage({ showtimeId: propShowtimeId }) {
       <div className="mx-auto w-full max-w-2xl px-3 py-10 sm:px-6">
         <Card>
           <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-lg">
-              <Clock className="h-5 w-5 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+            <h1 className="flex items-center gap-2 text-lg leading-snug font-bold tracking-tight text-balance text-card-foreground">
+              <Clock className="h-5 w-5 text-amber-700 dark:text-amber-400" aria-hidden="true" />
               <span>Phiên giữ ghế đã hết hạn hoặc bị làm mới</span>
-            </CardTitle>
+            </h1>
             <CardDescription role={submitError ? 'alert' : undefined}>
               {submitError?.message ||
                 'Vì lý do bảo mật, trạng thái chọn ghế và mã giữ ghế chỉ lưu trong phiên trình duyệt hiện tại. Vui lòng quay lại sơ đồ ghế để chọn và giữ ghế lại.'}
@@ -307,10 +309,10 @@ export function BookingCheckoutPage({ showtimeId: propShowtimeId }) {
     <div className="mx-auto w-full max-w-6xl space-y-6 px-3 py-6 sm:px-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <p className="text-xs font-semibold tracking-wider text-amber-600 uppercase dark:text-amber-400">
+          <p className="text-xs font-semibold tracking-wider text-amber-700 uppercase dark:text-amber-400">
             THANH TOÁN AN TOÀN
           </p>
-          <h1 className="text-xl font-bold tracking-tight text-foreground sm:text-2xl">Xác nhận đặt vé</h1>
+          <h1 className="text-xl font-bold tracking-tight text-balance text-foreground sm:text-2xl">Xác nhận đặt vé</h1>
         </div>
 
         {renderStepper(2)}

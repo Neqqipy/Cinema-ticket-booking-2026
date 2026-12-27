@@ -294,7 +294,9 @@ export function StaffCheckInPage() {
         key: 'totalAmountVnd',
         header: 'Tổng tiền',
         align: 'right',
-        render: (row) => <span className="font-medium whitespace-nowrap">{formatCurrency(row.totalAmountVnd)}</span>,
+        render: (row) => (
+          <span className="font-medium tabular-nums whitespace-nowrap">{formatCurrency(row.totalAmountVnd)}</span>
+        ),
       },
       {
         key: 'checkedInAt',
@@ -362,7 +364,7 @@ export function StaffCheckInPage() {
     <div className="flex flex-col gap-5">
       <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="text-2xl font-black tracking-tight text-foreground sm:text-3xl">
+          <h1 className="text-2xl font-black tracking-tight text-balance text-foreground sm:text-3xl">
             Soát vé QR và danh sách khán giả
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
@@ -524,7 +526,7 @@ export function StaffCheckInPage() {
               ) : (
                 <>
                   <div
-                    role="listbox"
+                    role="group"
                     aria-label="Chọn nhanh suất chiếu trong ngày"
                     className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3"
                   >
@@ -539,8 +541,7 @@ export function StaffCheckInPage() {
                         <button
                           key={st.id}
                           type="button"
-                          role="option"
-                          aria-selected={isSelected}
+                          aria-pressed={isSelected}
                           onClick={() => {
                             setSelectedShowtimeId(st.id);
                             attendeeTableState.setPage(1);

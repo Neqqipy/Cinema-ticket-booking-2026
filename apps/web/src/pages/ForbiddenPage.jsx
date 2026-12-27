@@ -21,7 +21,9 @@ export function ForbiddenPage() {
             <ShieldAlert className="size-6" />
           </span>
           <p className="font-mono text-xs font-bold tracking-wider text-destructive uppercase">403 · Forbidden</p>
-          <CardTitle className="text-2xl">Bạn không có quyền truy cập khu vực này</CardTitle>
+          <h1 className="text-2xl leading-snug font-bold tracking-tight text-balance text-card-foreground">
+            Bạn không có quyền truy cập khu vực này
+          </h1>
           <CardDescription>
             {user
               ? `Tài khoản hiện tại có vai trò ${ROLE_LABELS[user.role] ?? user.role} và không nằm trong nhóm được phép mở trang vừa yêu cầu.`

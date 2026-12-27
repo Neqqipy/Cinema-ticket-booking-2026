@@ -49,7 +49,7 @@ export function RouteErrorBoundary() {
             <AlertTriangle className="size-6" />
           </span>
           <p className="font-mono text-xs font-bold tracking-wider text-muted-foreground uppercase">{code}</p>
-          <CardTitle className="text-xl">{title}</CardTitle>
+          <h1 className="text-xl leading-snug font-bold tracking-tight text-balance text-card-foreground">{title}</h1>
           <CardDescription>{description}</CardDescription>
         </CardHeader>
         <CardContent />

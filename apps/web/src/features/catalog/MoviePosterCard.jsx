@@ -73,7 +73,7 @@ export function MoviePosterCard({
             fetchPriority={priority ? 'high' : undefined}
             decoding="async"
             onError={() => setFailedPosterUrl(movie.posterUrl)}
-            className="size-full object-cover transition-transform duration-300 group-hover:scale-105"
+            className="size-full object-cover transition-transform duration-300 group-hover:scale-105 motion-reduce:transition-none motion-reduce:transform-none"
           />
         ) : (
           <div className="flex size-full items-center justify-center p-4">
@@ -167,20 +167,20 @@ export function MoviePosterCard({
             className="group/btn relative h-10 w-[54%] min-w-[120px] shrink-0 overflow-hidden rounded-lg bg-primary px-4 font-display text-base font-normal tracking-wider text-primary-foreground uppercase shadow-xs transition-colors duration-300"
           >
             {isHashLink ? (
-              <a href={targetUrl}>
+              <a href={targetUrl} aria-label={`${actionLabel} phim ${movie.title}`}>
                 <span
                   aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 -translate-x-full bg-gradient-to-r from-amber-300 via-yellow-400 to-amber-500 transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover/btn:translate-x-0 group-focus-visible/btn:translate-x-0"
+                  className="pointer-events-none absolute inset-0 -translate-x-full bg-gradient-to-r from-amber-300 via-yellow-400 to-amber-500 transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover/btn:translate-x-0 group-focus-visible/btn:translate-x-0 motion-reduce:transition-none"
                 />
                 <span className="relative z-10 inline-flex items-center justify-center transition-colors duration-300 group-hover/btn:text-slate-950 group-focus-visible/btn:text-slate-950">
                   {actionLabel}
                 </span>
               </a>
             ) : (
-              <Link to={targetUrl}>
+              <Link to={targetUrl} aria-label={`${actionLabel} phim ${movie.title}`}>
                 <span
                   aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 -translate-x-full bg-gradient-to-r from-amber-300 via-yellow-400 to-amber-500 transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover/btn:translate-x-0 group-focus-visible/btn:translate-x-0"
+                  className="pointer-events-none absolute inset-0 -translate-x-full bg-gradient-to-r from-amber-300 via-yellow-400 to-amber-500 transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover/btn:translate-x-0 group-focus-visible/btn:translate-x-0 motion-reduce:transition-none"
                 />
                 <span className="relative z-10 inline-flex items-center justify-center transition-colors duration-300 group-hover/btn:text-slate-950 group-focus-visible/btn:text-slate-950">
                   {actionLabel}

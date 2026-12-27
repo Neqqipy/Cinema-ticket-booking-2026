@@ -16,7 +16,9 @@ export function NotFoundPage() {
             <Compass className="size-6" />
           </span>
           <p className="font-mono text-xs font-bold tracking-wider text-muted-foreground uppercase">404 · Not Found</p>
-          <CardTitle className="text-2xl">Không tìm thấy trang</CardTitle>
+          <h1 className="text-2xl leading-snug font-bold tracking-tight text-balance text-card-foreground">
+            Không tìm thấy trang
+          </h1>
           <CardDescription>
             Đường dẫn bạn truy cập không tồn tại hoặc đã được di chuyển sang khu vực khác.
           </CardDescription>
