@@ -30,6 +30,7 @@ describe.skipIf(!DB_URL)('Auth API: đăng nhập JWT và xoay vòng refresh tok
   let app;
   let logLines;
   let googleOAuthVerifier;
+  let sendEmailVerification;
 
   const login = (email = VERIFIED_EMAIL, password = PASSWORD) =>
     request(app).post('/api/v1/auth/login').send({ email, password });
@@ -62,6 +63,7 @@ describe.skipIf(!DB_URL)('Auth API: đăng nhập JWT và xoay vòng refresh tok
     clock = new Date('2026-12-21T08:00:00Z');
     logLines = [];
     googleOAuthVerifier = { verifyAuthorizationCode: vi.fn() };
+    sendEmailVerification = vi.fn();
     const now = () => clock;
     app = createApp({
       logger: createLogger({
@@ -71,7 +73,7 @@ describe.skipIf(!DB_URL)('Auth API: đăng nhập JWT và xoay vòng refresh tok
       }),
       authService: createAuthService({
         db,
-        notificationClient: { sendEmailVerification: vi.fn() },
+        notificationClient: { sendEmailVerification },
         webAppUrl: 'http://localhost:5173',
         accessTokens: createAccessTokenService({
           secret: 'test_only_access_secret_at_least_32_bytes_long',
@@ -323,6 +325,50 @@ describe.skipIf(!DB_URL)('Auth API: đăng nhập JWT và xoay vòng refresh tok
 
       // Mật khẩu cũ vẫn đăng nhập bình thường.
       await login(VERIFIED_EMAIL, PASSWORD).expect(200);
+    });
+
+    it('chống pre-hijacking: liên kết tài khoản chưa xác thực email sẽ xóa password_hash, vô hiệu hóa mã xác thực cũ và lấy tên từ Google', async () => {
+      const victimEmail = 'prehijack@example.com';
+
+      // 1. Kẻ xấu đăng ký trước bằng email của khách với mật khẩu và tên giả (tài khoản chưa xác thực).
+      await request(app)
+        .post('/api/v1/auth/register')
+        .send({ email: victimEmail, password: 'AttackerPassword1', fullName: 'Kẻ Xấu' })
+        .expect(201);
+      expect(sendEmailVerification).toHaveBeenCalledTimes(1);
+      const verifyUrl = sendEmailVerification.mock.calls[0][0].verifyUrl;
+      const oldToken = new URL(verifyUrl).searchParams.get('token');
+      expect(oldToken).toBeTruthy();
+
+      // 2. Khách đăng nhập bằng Google với đúng email đó.
+      googleOAuthVerifier.verifyAuthorizationCode.mockResolvedValue({
+        sub: 'google-victim-1',
+        email: victimEmail,
+        fullName: 'Khách Hàng Thật',
+      });
+      const googleRes = await loginWithGoogle('code-victim');
+      expect(googleRes.status).toBe(200);
+      expect(googleRes.body.data.user).toMatchObject({
+        email: victimEmail,
+        fullName: 'Khách Hàng Thật',
+        role: 'customer',
+        emailVerified: true,
+      });
+
+      const userRow = await db('users').where({ email: victimEmail }).first();
+      expect(userRow.password_hash).toBeNull();
+      expect(userRow.google_sub).toBe('google-victim-1');
+      expect(userRow.email_verified_at).not.toBeNull();
+
+      // 3. Khách bấm lại liên kết xác thực cũ trong hộp thư -> mã cũ đã bị vô hiệu hóa.
+      const verifyRes = await request(app).post('/api/v1/auth/verify-email').send({ token: oldToken });
+      expect(verifyRes.status).toBe(400);
+      expect(verifyRes.body.error.code).toBe('EMAIL_VERIFICATION_INVALID');
+
+      // 4. Kẻ xấu thử đăng nhập bằng mật khẩu ở bước 1 -> bị chặn.
+      const attackerLogin = await login(victimEmail, 'AttackerPassword1');
+      expect(attackerLogin.status).toBe(401);
+      expect(attackerLogin.body.error.code).toBe('INVALID_CREDENTIALS');
     });
 
     it('từ chối 403 GOOGLE_LOGIN_ROLE_FORBIDDEN với tài khoản admin, manager và staff', async () => {

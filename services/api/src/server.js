@@ -72,7 +72,7 @@ const paymentClient = createPaymentClient({
 
 const googleOAuthVerifier =
   env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET
-    ? createGoogleOAuthVerifier({ clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET })
+    ? createGoogleOAuthVerifier({ clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET, logger })
     : undefined;
 
 const authService = createAuthService({

@@ -266,16 +266,28 @@ export function createAuthService({
               if (byEmail.role !== 'customer') throw googleRoleForbidden();
               if (byEmail.google_sub && byEmail.google_sub !== sub) throw googleAccountConflict();
 
-              // Giữ nguyên `password_hash` và `email_verified_at` hiện có: nếu tài khoản chưa xác thực email
-              // mà tự đánh dấu đã xác thực sẽ mở lỗ hổng OAuth pre-hijacking (kẻ tấn công đăng ký trước bằng
-              // mật khẩu giả rồi đợi chính chủ đăng nhập Google). Chính chủ vẫn đăng nhập Google bình thường.
-              const [linked] = await trx('users')
-                .where({ id: byEmail.id })
-                .update({
-                  google_sub: sub,
-                  updated_at: current,
-                })
-                .returning(USER_COLUMNS);
+              // Tài khoản đã xác thực email: chỉ liên kết `google_sub`, giữ nguyên `password_hash` và họ tên.
+              // Tài khoản chưa xác thực email: xóa `password_hash` chưa được chứng minh chủ sở hữu,
+              // vô hiệu hóa mọi mã `email_verifications` cũ, lấy tên từ Google và đánh dấu đã xác thực
+              // (chống pre-hijacking: kẻ xấu đăng ký trước bằng email khách rồi đợi khách bấm link/Google).
+              const updates = byEmail.email_verified_at
+                ? { google_sub: sub, updated_at: current }
+                : {
+                    google_sub: sub,
+                    password_hash: null,
+                    email_verified_at: current,
+                    full_name: resolveGoogleFullName(profile.fullName, email),
+                    updated_at: current,
+                  };
+
+              const [linked] = await trx('users').where({ id: byEmail.id }).update(updates).returning(USER_COLUMNS);
+
+              if (!byEmail.email_verified_at) {
+                await trx('email_verifications')
+                  .where({ user_id: byEmail.id })
+                  .whereNull('used_at')
+                  .update({ used_at: current });
+              }
               user = linked;
             } else {
               const [created] = await trx('users')

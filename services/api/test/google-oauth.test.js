@@ -137,6 +137,43 @@ describe('createGoogleOAuthVerifier', () => {
       status: 503,
       code: 'GOOGLE_AUTH_UNAVAILABLE',
     });
+
+    const idToken = await signGoogleIdToken();
+    const logger = { warn: vi.fn(), error: vi.fn() };
+    const failingJwks = vi.fn(async () => {
+      const err = new Error('JWKS fetch timed out');
+      err.code = 'ERR_JWKS_TIMEOUT';
+      throw err;
+    });
+    const jwksErrVerifier = createGoogleOAuthVerifier({
+      clientId: CLIENT_ID,
+      clientSecret: CLIENT_SECRET,
+      fetchImpl: vi.fn(async () => new Response(JSON.stringify({ id_token: idToken }), { status: 200 })),
+      jwks: failingJwks,
+      logger,
+    });
+    await expect(jwksErrVerifier.verifyAuthorizationCode('code')).rejects.toMatchObject({
+      status: 503,
+      code: 'GOOGLE_AUTH_UNAVAILABLE',
+    });
+    expect(logger.warn).toHaveBeenCalled();
+
+    const invalidClientLogger = { warn: vi.fn(), error: vi.fn() };
+    const invalidClientVerifier = createGoogleOAuthVerifier({
+      clientId: CLIENT_ID,
+      clientSecret: 'wrong-secret',
+      fetchImpl: vi.fn(async () => new Response(JSON.stringify({ error: 'invalid_client' }), { status: 401 })),
+      jwks,
+      logger: invalidClientLogger,
+    });
+    await expect(invalidClientVerifier.verifyAuthorizationCode('code')).rejects.toMatchObject({
+      status: 401,
+      code: 'GOOGLE_AUTH_INVALID',
+    });
+    expect(invalidClientLogger.error).toHaveBeenCalledWith(
+      expect.objectContaining({ googleError: 'invalid_client' }),
+      expect.any(String),
+    );
   });
 });
 
