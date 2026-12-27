@@ -62,6 +62,7 @@ Client Secret và refresh token là khóa bí mật: chỉ nhập trên Render, 
    | --------------------- | ------------------------------------------ | ------------------------------------------------------ |
    | api                   | `CORE_DATABASE_URL`                        | Chuỗi Session pooler của project `cinema-core`         |
    | api                   | `SERVICE_TOKEN_ED25519_PRIVATE_KEY_BASE64` | Khóa riêng sinh ở bước 2                               |
+   | api                   | `GEMINI_API_KEY`                           | API key từ Google AI Studio (trợ lý ảo)                |
    | payment               | `PAYMENT_DATABASE_URL`                     | Chuỗi Session pooler của project `cinema-payment`      |
    | payment, notification | `SERVICE_TOKEN_ED25519_PUBLIC_KEY_BASE64`  | Khóa công khai sinh ở bước 2 (cùng một giá trị)        |
    | notification          | `GMAIL_CLIENT_ID`                          | OAuth Client ID ở mục 2                                |

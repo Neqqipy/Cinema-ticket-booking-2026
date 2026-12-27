@@ -648,7 +648,11 @@ describe('createShowtimeService (unit nghiệp vụ, thứ tự khóa & retry st
       { page: 1, pageSize: 20, sortBy: 'createdAt', sortDir: 'desc', cinemaId: CINEMA_B },
       { scopedCinemaId: CINEMA_A },
     );
-    expect(empty).toEqual({ data: [], meta: { page: 1, pageSize: 20, total: 0, totalPages: 0 } });
+    expect(empty).toEqual({
+      data: [],
+      meta: { page: 1, pageSize: 20, total: 0, totalPages: 0 },
+      summary: { confirmedCount: 0, totalAmountVnd: 0, totalSeats: 0 },
+    });
     expect(db).not.toHaveBeenCalled();
 
     await expect(
@@ -665,6 +669,8 @@ describe('createShowtimeService (unit nghiệp vụ, thứ tự khóa & retry st
       const chain = {
         join: vi.fn(() => chain),
         where: vi.fn(() => chain),
+        andWhere: vi.fn(() => chain),
+        whereIn: vi.fn(() => chain),
         whereRaw: vi.fn(() => chain),
         count: vi.fn(() => chain),
         select: vi.fn(() => chain),
@@ -677,14 +683,21 @@ describe('createShowtimeService (unit nghiệp vụ, thứ tự khóa & retry st
     };
 
     const countChain = createBookingChain({ firstResult: { total: '1' } });
+    const summaryChain = createBookingChain({ firstResult: { confirmed_count: '1', total_amount_vnd: '120000' } });
+    const seatSubqueryChain = createBookingChain();
+    const seatCountChain = createBookingChain({ firstResult: { total_seats: '2' } });
     const rowsChain = createBookingChain({ selectResult: [] });
-    const bookingQueue = [countChain, rowsChain];
+    const bookingQueue = [countChain, summaryChain, seatSubqueryChain, rowsChain];
     const db = vi.fn((tableName) => {
       if (tableName === 'bookings as b') {
         return bookingQueue.shift() ?? createBookingChain();
       }
+      if (tableName === 'booking_seats as bs') {
+        return seatCountChain;
+      }
       throw new Error(`Không được truy vấn bảng thừa: ${tableName}`);
     });
+    db.raw = vi.fn((sql) => sql);
 
     const result = await createShowtimeService({ db }).listBookings({
       page: 2,
@@ -696,9 +709,10 @@ describe('createShowtimeService (unit nghiệp vụ, thứ tự khóa & retry st
     expect(result).toEqual({
       data: [],
       meta: { page: 2, pageSize: 20, total: 1, totalPages: 1 },
+      summary: { confirmedCount: 1, totalAmountVnd: 120000, totalSeats: 2 },
     });
     expect(rowsChain.orderBy).toHaveBeenNthCalledWith(1, 'b.created_at', 'desc');
-    expect(db).toHaveBeenCalledTimes(2);
-    expect(db).not.toHaveBeenCalledWith('booking_seats as bs');
+    expect(seatSubqueryChain.andWhere).toHaveBeenCalledWith('b.status', 'confirmed');
+    expect(db).toHaveBeenCalledTimes(5);
   });
 });

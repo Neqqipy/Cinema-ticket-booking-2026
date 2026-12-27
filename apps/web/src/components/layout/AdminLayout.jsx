@@ -10,14 +10,14 @@ import { cn } from '@/lib/utils';
 
 function SidebarContent({ navItems, backTo, onNavigate, user, roleLabel, onSignOut, showThemeToggle = false }) {
   return (
-    <div className="flex h-full flex-col justify-between gap-6">
-      <div className="space-y-6">
-        <div className="flex items-center justify-between gap-2">
+    <div className="flex h-full min-h-0 flex-col justify-between gap-6">
+      <div className="flex min-h-0 flex-1 flex-col gap-6">
+        <div className="flex shrink-0 items-center justify-between gap-2">
           <BrandLogo variant="ops" subtitle="Staff · Manager · Admin" />
           {showThemeToggle ? <ThemeToggle /> : null}
         </div>
 
-        <nav aria-label="Điều hướng quản trị" className="flex flex-col gap-1">
+        <nav aria-label="Điều hướng quản trị" className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto">
           {navItems.map((item) => {
             const Icon = item.icon;
             return (
@@ -42,7 +42,7 @@ function SidebarContent({ navItems, backTo, onNavigate, user, roleLabel, onSignO
         </nav>
       </div>
 
-      <div className="space-y-3">
+      <div className="shrink-0 space-y-3">
         <Separator />
         {user ? (
           <div className="min-w-0 px-1">
@@ -93,7 +93,7 @@ export function AdminLayout({ children, navItems = [], backTo, user = null, role
       </a>
 
       {/* Desktop Sidebar */}
-      <aside className="hidden w-64 shrink-0 border-r border-border bg-card p-5 dark:bg-[#111015] lg:flex lg:flex-col">
+      <aside className="hidden w-64 shrink-0 border-r border-border bg-card p-5 dark:bg-[#111015] lg:sticky lg:top-0 lg:flex lg:h-screen lg:flex-col lg:overflow-hidden">
         <SidebarContent {...sidebarProps} showThemeToggle />
       </aside>
 

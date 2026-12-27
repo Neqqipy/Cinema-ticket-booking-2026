@@ -1,5 +1,6 @@
 import { Outlet, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { CustomerLayout } from '@/components/layout/CustomerLayout';
+import { AssistantWidget } from '@/features/assistant/AssistantWidget';
 import { useAuth } from '@/features/auth/auth-context';
 import { AREA_ROLES, hasAnyRole } from '@/features/auth/roles';
 import { useSignOut } from '@/features/auth/use-sign-out';
@@ -51,6 +52,7 @@ export function PublicShell() {
       <BookingProvider user={user}>
         <Outlet />
       </BookingProvider>
+      <AssistantWidget />
     </CustomerLayout>
   );
 }

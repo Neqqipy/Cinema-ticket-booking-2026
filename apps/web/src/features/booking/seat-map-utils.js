@@ -189,3 +189,20 @@ export function formatCountdownSeconds(totalSeconds) {
   const seconds = String(safe % 60).padStart(2, '0');
   return `${minutes}:${seconds}`;
 }
+
+/**
+ * Xác định các vị trí lối đi dọc mô phỏng bố cục rạp thực tế theo định dạng phòng chiếu (2D/3D/IMAX).
+ */
+export function getVisualAisleAfterSeats(format, totalSeatsInRow) {
+  const fmt = String(format || '2D').toUpperCase();
+  if (fmt === 'IMAX' && totalSeatsInRow >= 12) {
+    return new Set([2, 10]);
+  }
+  if (fmt === '3D' && totalSeatsInRow >= 9) {
+    return new Set([2, totalSeatsInRow - 2]);
+  }
+  if (totalSeatsInRow >= 10) {
+    return new Set([2, totalSeatsInRow - 2]);
+  }
+  return new Set();
+}

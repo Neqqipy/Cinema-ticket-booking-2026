@@ -6,7 +6,7 @@ const ThemeContext = createContext(null);
 
 function resolveInitialTheme() {
   if (typeof window === 'undefined') {
-    return 'light';
+    return 'dark';
   }
 
   try {
@@ -15,14 +15,10 @@ function resolveInitialTheme() {
       return stored;
     }
   } catch {
-    // Fallback to media preference when storage is unavailable
+    // Fallback to dark theme when storage is unavailable
   }
 
-  if (typeof window.matchMedia === 'function' && window.matchMedia('(prefers-color-scheme: dark)').matches) {
-    return 'dark';
-  }
-
-  return 'light';
+  return 'dark';
 }
 
 function persistTheme(nextTheme) {

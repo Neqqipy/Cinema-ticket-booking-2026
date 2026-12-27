@@ -19,6 +19,10 @@ export default defineConfig({
       '@cinema/shared-schemas/seat-rules': path.resolve(__dirname, '../../packages/shared-schemas/src/seat-rules.js'),
     },
   },
+  // Không pre-bundle @cinema/shared-schemas qua esbuild để tránh tách 2 bản `zod` làm mất `.openapi()`.
+  optimizeDeps: {
+    exclude: ['@cinema/shared-schemas'],
+  },
   server: {
     port: 5173,
     host: true,

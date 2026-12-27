@@ -67,6 +67,7 @@ export function AdminUsersPage() {
   const toast = useToast();
   const currentUser = useCurrentAuthUser();
   const currentUserId = currentUser?.id ?? null;
+  const currentUserEmail = currentUser?.email ?? null;
 
   const tableState = useDataTableUrlState({
     defaultPageSize: 5,
@@ -263,26 +264,38 @@ export function AdminUsersPage() {
         align: 'right',
         headerClassName: 'whitespace-nowrap',
         cellClassName: 'whitespace-nowrap',
-        render: (row) => (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="whitespace-nowrap"
-            aria-label={`Phân quyền người dùng ${row.fullName}`}
-            onClick={() => {
-              setEditingUser(row);
-              setDialogError('');
-              setDialogOpen(true);
-            }}
-          >
-            <ShieldCheck className="size-3.5 shrink-0" aria-hidden="true" />
-            <span>Phân quyền</span>
-          </Button>
-        ),
+        render: (row) => {
+          const isSelf =
+            (Boolean(currentUserId) && row.id === currentUserId) ||
+            (Boolean(currentUserEmail) && row.email === currentUserEmail);
+          if (isSelf || row.role === 'admin') {
+            return (
+              <span className="inline-flex items-center rounded-md border border-border/70 bg-secondary/40 px-2.5 py-1 text-xs font-medium text-muted-foreground whitespace-nowrap">
+                {isSelf ? 'Tài khoản hiện tại' : 'Quản trị viên'}
+              </span>
+            );
+          }
+          return (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="whitespace-nowrap"
+              aria-label={`Phân quyền người dùng ${row.fullName}`}
+              onClick={() => {
+                setEditingUser(row);
+                setDialogError('');
+                setDialogOpen(true);
+              }}
+            >
+              <ShieldCheck className="size-3.5 shrink-0" aria-hidden="true" />
+              <span>Phân quyền</span>
+            </Button>
+          );
+        },
       },
     ],
-    [cinemaById, currentUserId],
+    [cinemaById, currentUserId, currentUserEmail],
   );
 
   return (

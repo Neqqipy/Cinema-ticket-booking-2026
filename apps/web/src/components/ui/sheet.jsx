@@ -24,7 +24,7 @@ const sideClasses = {
   bottom: 'inset-x-0 bottom-0 border-t',
 };
 
-function SheetContent({ className, children, side = 'right', ...props }) {
+function SheetContent({ className, children, side = 'right', closeLabel = 'Đóng ngăn kéo', ...props }) {
   return (
     <SheetPortal>
       <SheetOverlay />
@@ -40,7 +40,7 @@ function SheetContent({ className, children, side = 'right', ...props }) {
         {children}
         <DialogPrimitive.Close
           className="absolute top-4 right-4 inline-flex size-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card cursor-pointer"
-          aria-label="Đóng ngăn kéo"
+          aria-label={closeLabel}
         >
           <X className="size-4" aria-hidden="true" />
         </DialogPrimitive.Close>

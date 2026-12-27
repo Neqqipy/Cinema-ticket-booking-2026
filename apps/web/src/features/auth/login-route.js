@@ -1,12 +1,25 @@
 import { data, redirect } from 'react-router';
 import { createDevSession, isDevLoginEnabled } from '@/features/auth/dev-sessions';
-import { isKnownRole } from '@/features/auth/roles';
-import { canRoleAccessPath, getHomePathForRole, sanitizeRedirectPath } from '@/routes/paths';
+import { isKnownRole, ROLES } from '@/features/auth/roles';
+import { canRoleAccessPath, getHomePathForRole, PATHS, sanitizeRedirectPath } from '@/routes/paths';
+
+const OPS_PREFIXES = [PATHS.staff, PATHS.manager, PATHS.admin];
+
+function isOpsRole(role) {
+  return role === ROLES.STAFF || role === ROLES.MANAGER || role === ROLES.ADMIN;
+}
+
+function isOpsPath(path) {
+  return OPS_PREFIXES.some((prefix) => path === prefix || path.startsWith(`${prefix}/`));
+}
 
 /** Trang đích sau đăng nhập: `redirectTo` nếu vai trò được phép mở, ngược lại là trang chính của vai trò. */
 export function resolvePostLoginPath(redirectTo, role) {
   const requested = sanitizeRedirectPath(redirectTo);
   if (requested && canRoleAccessPath(role, requested)) {
+    if (isOpsRole(role) && !isOpsPath(requested)) {
+      return getHomePathForRole(role);
+    }
     return requested;
   }
   return getHomePathForRole(role);

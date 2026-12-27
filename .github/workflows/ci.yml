@@ -105,9 +105,17 @@ jobs:
   compose:
     name: Docker Compose
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Cài đặt dependencies cho Playwright E2E
+        run: npm ci
+      - name: Cài đặt trình duyệt Chromium cho Playwright
+        run: npx playwright install --with-deps chromium
       - name: Build và khởi chạy (chờ mọi container healthy)
         run: docker compose up --build --detach --wait --wait-timeout 180
       - name: Kiểm tra endpoint và CSDL
@@ -155,6 +163,17 @@ jobs:
           status=$(curl -s -o /dev/null -w '%{http_code}' -X POST http://localhost:3000/api/v1/auth/refresh -H "cookie: refresh_token=$old_cookie")
           echo "Gửi lại refresh token cũ: HTTP $status"
           test "$status" = "401"
+      - name: Chạy Playwright E2E cho 5 luồng nghiệp vụ chính
+        run: npx playwright test
+      - name: Tải lên báo cáo và trace Playwright khi có lỗi
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-e2e-artifacts
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7
       - name: Trạng thái và log container
         if: always()
         run: |

@@ -6,6 +6,7 @@ import { SERVICE_NAME, loadEnv } from './config/env.js';
 import { createDb } from './db/knex.js';
 import { createCheckoutTokens } from './modules/payments/checkout-token.js';
 import { createPaymentService } from './modules/payments/payment.service.js';
+import { createSepayGateway } from './modules/payments/sepay-gateway.js';
 import { createWebhookDispatcher } from './modules/webhooks/webhook-dispatcher.js';
 
 let env;
@@ -35,6 +36,15 @@ const serviceAuth = createServiceAuthenticator({
   audience: S2S_AUDIENCES.PAYMENT,
 });
 const checkoutTokens = createCheckoutTokens({ secret: env.CHECKOUT_TOKEN_SECRET });
+const sepayGateway =
+  env.PAYMENT_PROVIDER === 'sepay'
+    ? createSepayGateway({
+        bankCode: env.SEPAY_BANK_CODE,
+        accountNumber: env.SEPAY_ACCOUNT_NUMBER,
+        accountName: env.SEPAY_ACCOUNT_NAME,
+        apiKey: env.SEPAY_API_KEY,
+      })
+    : undefined;
 
 // Production (Cloud) không công khai /openapi.json của dịch vụ nội bộ.
 const server = createApp({
@@ -43,9 +53,15 @@ const server = createApp({
   serviceAuth,
   checkoutTokens,
   exposeOpenApi: env.NODE_ENV !== 'production',
+  paymentProvider: env.PAYMENT_PROVIDER,
+  sepayGateway,
+  webAppUrl: env.WEB_APP_URL || 'http://localhost:5173',
 }).listen(env.PAYMENT_PORT, (err) => {
   if (err) throw err;
-  logger.info({ port: env.PAYMENT_PORT, nodeEnv: env.NODE_ENV }, `đang chạy tại http://localhost:${env.PAYMENT_PORT}`);
+  logger.info(
+    { port: env.PAYMENT_PORT, nodeEnv: env.NODE_ENV, paymentProvider: env.PAYMENT_PROVIDER },
+    `đang chạy tại http://localhost:${env.PAYMENT_PORT}`,
+  );
 });
 
 /** Dừng nhận request mới rồi đóng pool CSDL khi `docker compose stop` gửi SIGTERM. */

@@ -40,7 +40,7 @@ export function AdminCinemasPage() {
   const toast = useToast();
 
   const tableState = useDataTableUrlState({
-    defaultPageSize: 10,
+    defaultPageSize: 5,
     sortableColumns: CINEMA_SORTABLE_COLUMNS,
     defaultSort: { key: 'createdAt', direction: 'desc' },
     filterDefinitions: CINEMA_FILTER_DEFINITIONS,
@@ -508,16 +508,18 @@ export function AdminCinemasPage() {
                             </div>
                           </div>
 
-                          <div className="grid grid-cols-2 gap-2 rounded-lg border border-border/70 bg-secondary/30 px-3 py-2 text-xs">
-                            <div>
-                              <p className="text-muted-foreground">Kích thước</p>
-                              <p className="font-mono font-bold text-foreground">
+                          <div className="grid grid-cols-2 divide-x divide-border/70 rounded-lg border border-border/70 bg-secondary/30 py-2.5 text-center">
+                            <div className="space-y-0.5 px-3">
+                              <p className="text-[11px] font-medium text-muted-foreground">Kích thước</p>
+                              <p className="font-mono text-sm font-bold text-foreground">
                                 {aud.rowCount} × {aud.colCount}
                               </p>
                             </div>
-                            <div>
-                              <p className="text-muted-foreground">Tổng số ghế</p>
-                              <p className="font-mono font-bold text-foreground">{aud.rowCount * aud.colCount} ghế</p>
+                            <div className="space-y-0.5 px-3">
+                              <p className="text-[11px] font-medium text-muted-foreground">Tổng số ghế</p>
+                              <p className="font-mono text-sm font-bold text-foreground">
+                                {aud.rowCount * aud.colCount} ghế
+                              </p>
                             </div>
                           </div>
                         </div>

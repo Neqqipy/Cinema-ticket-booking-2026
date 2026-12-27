@@ -192,7 +192,7 @@ describe('Analytics Dashboard (AdminDashboardPage & ManagerReportsPage)', () => 
 
     renderDashboard(<AdminDashboardPage />, { role: ROLES.ADMIN });
 
-    expect(await screen.findByRole('heading', { name: 'Bảng điều khiển' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Thống kê doanh thu và tỉ lệ lấp đầy' })).toBeInTheDocument();
     expect(await screen.findByText('15.200.000 ₫')).toBeInTheDocument();
     expect(screen.getByText('63,3%')).toBeInTheDocument();
     expect(screen.getByText('1.520.000 ₫')).toBeInTheDocument();

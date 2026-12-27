@@ -2,6 +2,7 @@ import { createLogger } from '@cinema/observability';
 import { EnvValidationError } from '@cinema/shared-schemas/env';
 import { createServiceCredentials } from '@cinema/shared-schemas/s2s';
 import { createApp } from './app.js';
+import { createGeminiClient } from './clients/gemini-client.js';
 import { createNotificationClient } from './clients/notification-client.js';
 import { createPaymentClient } from './clients/payment-client.js';
 import { SERVICE_NAME, loadEnv } from './config/env.js';
@@ -9,6 +10,8 @@ import { createDb } from './db/knex.js';
 import { createAccessGuards } from './http/rbac.js';
 import { createAdminUsersService } from './modules/admin-users/admin-users.service.js';
 import { createAnalyticsService } from './modules/analytics/analytics.service.js';
+import { createAssistantContextLoader } from './modules/assistant/assistant.context.js';
+import { createAssistantService } from './modules/assistant/assistant.service.js';
 import { createAuditoriumsService } from './modules/auditoriums/auditoriums.service.js';
 import { createAuthService } from './modules/auth/auth.service.js';
 import { createGoogleOAuthVerifier } from './modules/auth/google-oauth.js';
@@ -100,9 +103,11 @@ const seatHoldsService = createSeatHoldsService({
 const bookingsService = createBookingsService({
   db,
   paymentClient,
+  notificationClient,
   logger,
   maxSeatsPerSession: env.SEAT_HOLD_MAX_SEATS,
   qrHmacSecret: env.QR_TICKET_HMAC_SECRET,
+  cancelMinMinutesBeforeShowtime: env.BOOKING_CANCEL_MIN_MINUTES_BEFORE_SHOWTIME,
 });
 const checkInService = createCheckInService({
   db,
@@ -128,6 +133,18 @@ const paymentWebhookService = createPaymentWebhookService({
       refunded: info.refunded,
     });
   },
+});
+const assistantService = createAssistantService({
+  loadContext: createAssistantContextLoader({ db }),
+  llmClient: env.GEMINI_API_KEY
+    ? createGeminiClient({ apiKey: env.GEMINI_API_KEY, model: env.GEMINI_MODEL, timeoutMs: env.GEMINI_TIMEOUT_MS })
+    : null,
+  policy: {
+    seatHoldMinutes: Math.floor(env.SEAT_HOLD_TTL_SECONDS / 60),
+    maxSeats: env.SEAT_HOLD_MAX_SEATS,
+    cancelMinMinutes: env.BOOKING_CANCEL_MIN_MINUTES_BEFORE_SHOWTIME,
+  },
+  logger,
 });
 const shareService = createShareService({ db, moviesService });
 // RBAC (#25): Admin toàn chuỗi; Manager giới hạn theo cụm rạp; Staff/Manager soát vé theo cụm rạp.
@@ -160,6 +177,8 @@ const server = createApp({
   checkInRateLimitWindowMs: env.CHECK_IN_RATE_LIMIT_WINDOW_MS,
   analyticsService,
   analyticsGuard,
+  assistantService,
+  assistantRateLimitMax: env.ASSISTANT_RATE_LIMIT_MAX,
   shareService,
   webAppUrl: env.WEB_APP_URL,
   trustProxy: env.TRUST_PROXY,

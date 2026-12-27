@@ -60,6 +60,7 @@ services:
       NOTIFICATION_TIMEOUT_MS: ${NOTIFICATION_TIMEOUT_MS:-5000}
       PAYMENT_SERVICE_URL: http://payment:3001
       PAYMENT_TIMEOUT_MS: ${PAYMENT_TIMEOUT_MS:-5000}
+      BOOKING_CANCEL_MIN_MINUTES_BEFORE_SHOWTIME: ${BOOKING_CANCEL_MIN_MINUTES_BEFORE_SHOWTIME:-120}
       DB_MIGRATE_ON_START: 'true'
       DB_SEED_ON_START: 'true'
     ports:
@@ -90,6 +91,12 @@ services:
       SERVICE_TOKEN_ED25519_PRIVATE_KEY_BASE64: '' # khóa riêng chỉ dành cho api
       PAYMENT_DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres_dev_only}@postgres:5432/cinema_payment
       CORE_WEBHOOK_URL: http://api:3000/api/v1/webhooks/payment
+      PAYMENT_PROVIDER: ${PAYMENT_PROVIDER:-mock}
+      WEB_APP_URL: ${WEB_APP_URL:-http://localhost:5173}
+      SEPAY_BANK_CODE: ${SEPAY_BANK_CODE:-VCB}
+      SEPAY_ACCOUNT_NUMBER: ${SEPAY_ACCOUNT_NUMBER:-}
+      SEPAY_ACCOUNT_NAME: ${SEPAY_ACCOUNT_NAME:-}
+      SEPAY_API_KEY: ${SEPAY_API_KEY:-}
       DB_MIGRATE_ON_START: 'true'
       DB_SEED_ON_START: 'true'
     ports:

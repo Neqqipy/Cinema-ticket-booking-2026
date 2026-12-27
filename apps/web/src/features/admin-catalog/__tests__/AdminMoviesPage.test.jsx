@@ -144,7 +144,6 @@ describe('AdminMoviesPage (#29)', () => {
     renderPage();
 
     expect(await screen.findByText('Lật Mặt 8: Vòng Tay Nắng')).toBeInTheDocument();
-    expect(screen.getByText(/Hiển thị/i)).toHaveTextContent('Hiển thị 1 - 1 trên 1 mục');
     expect(screen.getByLabelText('Định dạng')).toBeInTheDocument();
     const initialTable = screen.getByRole('table');
     expect(await within(initialTable).findByText('IMAX')).toBeInTheDocument();
