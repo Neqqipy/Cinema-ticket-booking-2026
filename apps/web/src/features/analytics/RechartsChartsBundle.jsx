@@ -263,9 +263,7 @@ export default function RechartsChartsBundle({ byTime = [], byMovie = [], byCine
             <CardTitle className="text-base font-bold">
               {revenueMetric === 'revenueVnd' ? 'Xu hướng doanh thu theo thời gian' : 'Số vé bán ra theo thời gian'}
             </CardTitle>
-            <CardDescription className="text-xs">
-              Chuẩn hóa theo múi giờ Việt Nam (Asia/Ho_Chi_Minh) và đơn vị tiền tệ VND
-            </CardDescription>
+            <CardDescription className="text-xs">Tổng hợp theo giờ Việt Nam và đơn vị tiền tệ VND</CardDescription>
           </div>
           <div className="inline-flex self-start rounded-lg border border-border bg-secondary/40 p-0.5 sm:self-auto">
             <button

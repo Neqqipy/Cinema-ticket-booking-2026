@@ -78,6 +78,8 @@ function UrlSyncedTableHarness() {
           pageSize: state.pageSize,
           totalItems: filtered.length,
           pageSizeOptions: [2, 5],
+          showSummary: true,
+          showPageSize: true,
           onPageChange: setPage,
           onPageSizeChange: setPageSize,
         }}
@@ -241,6 +243,8 @@ describe('DataTable component and URL state integration', () => {
         pageSize: 10,
         totalItems: 1,
         pageSizeOptions: [10, 20, 200],
+        showSummary: true,
+        showPageSize: true,
         onPageChange: vi.fn(),
         onPageSizeChange: vi.fn(),
       },
@@ -347,6 +351,7 @@ describe('DataTable component and URL state integration', () => {
           pageSize: 2,
           totalItems: 4,
           pageSizeOptions: [2, 5],
+          showPageSize: true,
           onPageChange: vi.fn(),
           onPageSizeChange: vi.fn(),
         }}
@@ -475,6 +480,7 @@ describe('DataTable component and URL state integration', () => {
           page: 1,
           pageSize: 10,
           totalItems: 0,
+          showSummary: true,
           onPageChange,
         }}
       />,

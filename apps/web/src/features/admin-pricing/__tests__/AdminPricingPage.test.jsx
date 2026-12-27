@@ -124,7 +124,6 @@ describe('AdminPricingPage (#29)', () => {
     expect(screen.queryByText(/\(17:00-22:00\)/)).not.toBeInTheDocument();
     expect(screen.getByText('17:00 - 22:00')).toBeInTheDocument();
     expect(screen.getByText(/95\.000 ₫/)).toBeInTheDocument();
-    expect(screen.getByText(/Hiển thị/i)).toHaveTextContent('Hiển thị 1 - 1 trên 1 mục');
 
     await user.click(screen.getByRole('button', { name: /Chỉnh sửa quy tắc giá 2D · VIP/i }));
     const dialog = await screen.findByRole('dialog');

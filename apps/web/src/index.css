@@ -86,6 +86,7 @@
   --color-input: var(--input);
   --color-ring: var(--ring);
 
+  --font-display: 'Anton', 'Be Vietnam Pro', system-ui, sans-serif;
   --font-sans: 'Be Vietnam Pro', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
 
@@ -125,17 +126,21 @@
 .cinema-ambient {
   background-color: #f8fafc;
   background-image:
-    radial-gradient(ellipse 65% 50% at 15% 0%, rgba(225, 29, 72, 0.12), transparent 62%),
-    radial-gradient(ellipse 55% 45% at 85% 8%, rgba(245, 158, 11, 0.12), transparent 58%),
-    radial-gradient(ellipse 50% 40% at 50% 100%, rgba(225, 29, 72, 0.06), transparent 60%);
+    radial-gradient(ellipse 65% 42% at 12% 0%, rgba(225, 29, 72, 0.14), transparent 62%),
+    radial-gradient(ellipse 55% 38% at 88% 8%, rgba(245, 158, 11, 0.15), transparent 58%),
+    radial-gradient(ellipse 55% 38% at 85% 42%, rgba(225, 29, 72, 0.08), transparent 62%),
+    radial-gradient(ellipse 50% 35% at 10% 62%, rgba(245, 158, 11, 0.1), transparent 60%),
+    radial-gradient(ellipse 55% 40% at 50% 100%, rgba(225, 29, 72, 0.09), transparent 62%);
 }
 
 .dark .cinema-ambient {
   background-color: #09090b;
   background-image:
-    radial-gradient(ellipse 65% 50% at 15% 0%, rgba(225, 29, 72, 0.24), transparent 62%),
-    radial-gradient(ellipse 55% 45% at 85% 8%, rgba(245, 158, 11, 0.16), transparent 58%),
-    radial-gradient(ellipse 55% 45% at 50% 100%, rgba(190, 18, 60, 0.18), transparent 62%);
+    radial-gradient(ellipse 65% 42% at 12% 0%, rgba(225, 29, 72, 0.26), transparent 62%),
+    radial-gradient(ellipse 55% 38% at 88% 8%, rgba(245, 158, 11, 0.18), transparent 58%),
+    radial-gradient(ellipse 55% 38% at 88% 44%, rgba(225, 29, 72, 0.16), transparent 62%),
+    radial-gradient(ellipse 52% 36% at 10% 64%, rgba(245, 158, 11, 0.12), transparent 60%),
+    radial-gradient(ellipse 58% 40% at 50% 100%, rgba(190, 18, 60, 0.2), transparent 64%);
 }
 
 .screen-glow {
@@ -148,4 +153,17 @@
   box-shadow:
     0 8px 24px -4px rgba(225, 29, 72, 0.45),
     0 4px 14px rgba(245, 158, 11, 0.2);
+}
+
+input[type='date'] {
+  position: relative;
+  padding-right: 2.25rem;
+}
+
+input[type='date']::-webkit-calendar-picker-indicator {
+  position: absolute;
+  right: 0.75rem;
+  top: 50%;
+  transform: translateY(-50%);
+  cursor: pointer;
 }

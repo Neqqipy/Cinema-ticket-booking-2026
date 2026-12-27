@@ -213,7 +213,7 @@ export function BookingCheckoutPage({ showtimeId: propShowtimeId }) {
 
   const renderStepper = (activeStep) => (
     <nav aria-label="Tiến trình đặt vé" className="flex flex-wrap items-center gap-2 text-xs font-semibold">
-      {activeStep === 2 ? (
+      {activeStep >= 2 ? (
         <Link
           to={seatsPath}
           className="rounded-full border border-border bg-card px-3 py-1.5 text-muted-foreground transition-colors hover:border-primary/50 hover:text-foreground"

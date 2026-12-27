@@ -267,7 +267,7 @@ export function AnalyticsDashboardView({ heading, subtitle, allowCinemaFilter = 
                 Chi tiết doanh thu theo phim
               </h2>
               <p className="text-xs text-muted-foreground">
-                Số liệu tổng hợp từ các đơn đặt vé đã xác nhận trong khoảng ngày đã chọn (VND · Asia/Ho_Chi_Minh).
+                Số liệu tổng hợp từ các đơn đặt vé đã xác nhận trong khoảng ngày đã chọn.
               </p>
             </div>
 

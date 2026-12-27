@@ -97,7 +97,7 @@ describe('React Router 8 Data Router and role-based route protection', () => {
   it('allows admin across /admin, /manager, and /staff routes', async () => {
     const { router } = renderAt(PATHS.admin, { session: createDevSession(ROLES.ADMIN) });
 
-    expect(await screen.findByRole('heading', { name: 'Bảng điều khiển' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Thống kê doanh thu và tỉ lệ lấp đầy' })).toBeInTheDocument();
     expect(router.state.location.pathname).toBe(PATHS.adminDashboard);
 
     await act(async () => {
@@ -161,7 +161,7 @@ describe('React Router 8 Data Router and role-based route protection', () => {
     expect(screen.getAllByText('DUNE: HÀNH TINH CÁT 2').length).toBeGreaterThanOrEqual(2);
 
     await user.click(screen.getByRole('button', { name: '2D' }));
-    expect(await screen.findByText('ĐÀO, PHỞ VÀ PIANO')).toBeInTheDocument();
+    expect((await screen.findAllByText('ĐÀO, PHỞ VÀ PIANO')).length).toBeGreaterThanOrEqual(1);
     expect(router.state.location.search).toBe('?format=2d');
   });
 
@@ -170,7 +170,7 @@ describe('React Router 8 Data Router and role-based route protection', () => {
       session: createDevSession(ROLES.ADMIN),
     });
 
-    expect(await screen.findByRole('heading', { name: 'Bảng điều khiển' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Thống kê doanh thu và tỉ lệ lấp đầy' })).toBeInTheDocument();
     queryClient.setQueryData(['admin', 'summary'], { revenue: 100 });
     expect(queryClient.getQueryData(['admin', 'summary'])).toEqual({ revenue: 100 });
 

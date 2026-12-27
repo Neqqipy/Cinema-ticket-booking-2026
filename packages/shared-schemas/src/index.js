@@ -56,6 +56,7 @@ export {
   SHOWTIME_STATUSES,
   ShowtimeBookingDtoSchema,
   ShowtimeBookingListResponseSchema,
+  ShowtimeBookingSummarySchema,
   ShowtimeDetailResponseSchema,
   ShowtimeDtoSchema,
   ShowtimeListResponseSchema,

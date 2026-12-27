@@ -401,6 +401,7 @@ export function SeatSelectionPage({
                 selectedSeatIds={selectedSeatIds}
                 onSelectionChange={handleSelectionChange}
                 maxSeatsPerSelection={DEFAULT_MAX_SEATS_PER_SELECTION}
+                format={showtimeData?.format}
                 disabled={holdMutation.isPending || releaseMutation.isPending}
               />
             )}
