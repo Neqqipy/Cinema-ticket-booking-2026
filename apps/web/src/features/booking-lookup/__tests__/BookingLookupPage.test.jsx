@@ -16,6 +16,14 @@ vi.mock('@/features/booking-lookup/booking-lookup-api', () => ({
   lookupBookingByCode: vi.fn(),
 }));
 
+vi.mock('@/features/booking-lookup/cancel-booking-api', async (importOriginal) => {
+  const actual = await importOriginal();
+  return {
+    ...actual,
+    cancelBookingRequest: vi.fn(),
+  };
+});
+
 vi.mock('qrcode', () => ({
   default: {
     toDataURL: vi.fn().mockResolvedValue('data:image/png;base64,MOCK_QR_IMAGE'),
@@ -23,6 +31,10 @@ vi.mock('qrcode', () => ({
 }));
 
 import { lookupBookingByCode } from '@/features/booking-lookup/booking-lookup-api';
+import { canShowCancelAction, cancelBookingRequest } from '@/features/booking-lookup/cancel-booking-api';
+
+const FUTURE_STARTS_AT = new Date(Date.now() + 6 * 60 * 60 * 1000).toISOString();
+const FUTURE_ENDS_AT = new Date(Date.now() + 8 * 60 * 60 * 1000).toISOString();
 
 const SAMPLE_BOOKING = {
   bookingCode: 'CVN-ABCD2345',
@@ -34,8 +46,8 @@ const SAMPLE_BOOKING = {
   },
   showtime: {
     id: '55555555-5555-4555-8555-555555555501',
-    startsAt: '2026-12-26T12:30:00.000Z',
-    endsAt: '2026-12-26T14:40:00.000Z',
+    startsAt: FUTURE_STARTS_AT,
+    endsAt: FUTURE_ENDS_AT,
     format: '2D',
     status: 'on_sale',
     movie: {
@@ -128,6 +140,31 @@ describe('booking-lookup-utils (#40)', () => {
     expect(getBookingStatusMeta('confirmed').label).toBe('Đã xác nhận');
     expect(getBookingStatusMeta('cancelled').label).toBe('Đã hủy');
   });
+
+  it('canShowCancelAction ẩn nút hủy với suất đã qua hoặc còn dưới 2 giờ, hiện với suất còn >= 2 giờ (#43)', () => {
+    const fixedNow = new Date('2026-12-27T10:00:00.000Z');
+    const makeBooking = (startsAt, overrides = {}) => ({
+      status: 'confirmed',
+      checkedInAt: null,
+      showtime: { startsAt },
+      ...overrides,
+    });
+
+    // Suất chiếu đã qua 10 ngày trước -> ẩn
+    expect(canShowCancelAction(makeBooking('2026-12-17T10:00:00.000Z'), fixedNow)).toBe(false);
+    // Còn 1 giờ trước giờ chiếu -> ẩn
+    expect(canShowCancelAction(makeBooking('2026-12-27T11:00:00.000Z'), fixedNow)).toBe(false);
+    // Còn 3 giờ trước giờ chiếu -> hiện
+    expect(canShowCancelAction(makeBooking('2026-12-27T13:00:00.000Z'), fixedNow)).toBe(true);
+    // Đã soát vé hoặc đã hủy -> ẩn
+    expect(
+      canShowCancelAction(
+        makeBooking('2026-12-27T13:00:00.000Z', { checkedInAt: '2026-12-27T09:30:00.000Z' }),
+        fixedNow,
+      ),
+    ).toBe(false);
+    expect(canShowCancelAction(makeBooking('2026-12-27T13:00:00.000Z', { status: 'cancelled' }), fixedNow)).toBe(false);
+  });
 });
 
 describe('BookingLookupPage (#40)', () => {
@@ -213,5 +250,63 @@ describe('BookingLookupPage (#40)', () => {
     expect(screen.getByLabelText(/Mã đặt chỗ/i)).toHaveValue('CVN-ABCD2345');
     expect(screen.getByLabelText(/Email đặt vé/i)).toHaveValue('');
     expect(lookupBookingByCode).not.toHaveBeenCalled();
+  });
+
+  it('mở hộp thoại xác nhận hủy vé cho Guest và cập nhật trạng thái Đã hủy sau khi xác nhận (#43)', async () => {
+    const user = userEvent.setup();
+    lookupBookingByCode.mockResolvedValueOnce(SAMPLE_BOOKING);
+    cancelBookingRequest.mockResolvedValueOnce({
+      bookingCode: 'CVN-ABCD2345',
+      status: 'cancelled',
+      refundAmountVnd: 279000,
+      refunded: true,
+      refundStatus: 'refunded',
+      releasedSeatCount: 2,
+      cancelledAt: '2026-12-26T10:00:00.000Z',
+    });
+
+    renderPage();
+    await user.type(screen.getByLabelText(/Mã đặt chỗ/i), 'CVN-ABCD2345');
+    await user.type(screen.getByLabelText(/Email đặt vé/i), 'nguyenvanan@example.com');
+    await user.click(screen.getByRole('button', { name: /Tra cứu vé/i }));
+
+    const cancelBtn = await screen.findByRole('button', { name: /Hủy vé & Hoàn tiền/i });
+    await user.click(cancelBtn);
+
+    expect(await screen.findByText(/Xác nhận hủy vé/i)).toBeInTheDocument();
+    await user.type(screen.getByLabelText(/Lý do hủy vé/i), 'Bận việc');
+    await user.click(screen.getByRole('button', { name: 'Xác nhận hủy & Hoàn tiền' }));
+
+    await waitFor(() => {
+      expect(cancelBookingRequest).toHaveBeenCalledWith({
+        bookingCode: 'CVN-ABCD2345',
+        email: 'nguyenvanan@example.com',
+        reason: 'Bận việc',
+      });
+    });
+
+    expect(await screen.findByRole('status')).toHaveTextContent(/Đã hủy vé/i);
+    expect(screen.queryByRole('button', { name: /Hủy vé & Hoàn tiền/i })).not.toBeInTheDocument();
+  });
+
+  it('hiển thị lỗi trong hộp thoại hủy vé khi server từ chối hủy sát giờ chiếu (409)', async () => {
+    const user = userEvent.setup();
+    lookupBookingByCode.mockResolvedValueOnce(SAMPLE_BOOKING);
+    cancelBookingRequest.mockRejectedValueOnce(
+      new ApiClientError('Chỉ được hủy vé trước giờ chiếu tối thiểu 2 giờ', {
+        status: 409,
+        code: 'BOOKING_CANCEL_CUTOFF_PASSED',
+      }),
+    );
+
+    renderPage();
+    await user.type(screen.getByLabelText(/Mã đặt chỗ/i), 'CVN-ABCD2345');
+    await user.type(screen.getByLabelText(/Email đặt vé/i), 'nguyenvanan@example.com');
+    await user.click(screen.getByRole('button', { name: /Tra cứu vé/i }));
+
+    await user.click(await screen.findByRole('button', { name: /Hủy vé & Hoàn tiền/i }));
+    await user.click(await screen.findByRole('button', { name: 'Xác nhận hủy & Hoàn tiền' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Chỉ được hủy vé trước giờ chiếu tối thiểu 2 giờ');
   });
 });
