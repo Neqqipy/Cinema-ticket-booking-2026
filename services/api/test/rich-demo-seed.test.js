@@ -1,7 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createDb } from '../src/db/knex.js';
 import { buildAuditoriumSeats, DEMO_AUDITORIUMS } from '../src/db/seeds/02_cinemas_auditoriums_seats.js';
 import { DEMO_GENRES, DEMO_MOVIES } from '../src/db/seeds/03_genres_movies.js';
 import { buildPricingRules, DEMO_CONCESSIONS } from '../src/db/seeds/04_pricing_and_concessions.js';
@@ -10,6 +11,7 @@ import {
   buildRichShowtimeSpecs,
   RICH_BOOKING_CODE_PREFIX,
   RICH_DEMO_MOVIES,
+  seed as runRichDemoSeed,
   shouldRunRichDemoSeed,
 } from '../src/db/seeds/06_demo_rich_data.js';
 
@@ -207,4 +209,50 @@ describe('06_demo_rich_data seed builders & assets', () => {
     expect(checkedInCount).toBeGreaterThan(80);
     expect(customerOwnedCount).toBeGreaterThan(30);
   });
+});
+
+const TEST_DB_URL = process.env.TEST_CORE_DATABASE_URL;
+
+describe.skipIf(!TEST_DB_URL)('06_demo_rich_data integration trên PostgreSQL thật', () => {
+  let db;
+
+  beforeAll(async () => {
+    db = createDb(TEST_DB_URL, { pool: { max: 2 } });
+    await db.migrate.latest();
+    await db.seed.run();
+  }, 60_000);
+
+  afterAll(async () => {
+    if (db) {
+      await db.destroy();
+    }
+  });
+
+  it('chạy seed(db, { force: true }) hai lần liên tiếp trên PostgreSQL không lỗi và không tạo trùng', async () => {
+    const fixedNow = new Date('2026-12-27T05:00:00.000Z');
+    await runRichDemoSeed(db, { force: true, now: fixedNow });
+
+    const [moviesFirst, showtimesFirst, bookingsFirst] = await Promise.all([
+      db('movies').count({ total: '*' }).first(),
+      db('showtimes').count({ total: '*' }).first(),
+      db('bookings').where('booking_code', 'like', `${RICH_BOOKING_CODE_PREFIX}-%`).count({ total: '*' }).first(),
+    ]);
+
+    expect(Number(moviesFirst.total)).toBeGreaterThanOrEqual(DEMO_MOVIES.length + RICH_DEMO_MOVIES.length);
+    expect(Number(showtimesFirst.total)).toBeGreaterThan(1000);
+    expect(Number(bookingsFirst.total)).toBeGreaterThan(500);
+
+    // Chạy lại lần 2 với cùng mốc thời gian phải giữ nguyên số lượng bản ghi
+    await runRichDemoSeed(db, { force: true, now: fixedNow });
+
+    const [moviesSecond, showtimesSecond, bookingsSecond] = await Promise.all([
+      db('movies').count({ total: '*' }).first(),
+      db('showtimes').count({ total: '*' }).first(),
+      db('bookings').where('booking_code', 'like', `${RICH_BOOKING_CODE_PREFIX}-%`).count({ total: '*' }).first(),
+    ]);
+
+    expect(Number(moviesSecond.total)).toBe(Number(moviesFirst.total));
+    expect(Number(showtimesSecond.total)).toBe(Number(showtimesFirst.total));
+    expect(Number(bookingsSecond.total)).toBe(Number(bookingsFirst.total));
+  }, 60_000);
 });

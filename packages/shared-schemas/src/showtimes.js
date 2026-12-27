@@ -221,9 +221,18 @@ export const ShowtimeBookingDtoSchema = z
   })
   .openapi('ShowtimeBooking');
 
+export const ShowtimeBookingSummarySchema = z
+  .object({
+    confirmedCount: z.number().int().min(0),
+    totalAmountVnd: z.number().int().min(0),
+    totalSeats: z.number().int().min(0),
+  })
+  .openapi('ShowtimeBookingSummary');
+
 export const ShowtimeBookingListResponseSchema = z
   .object({
     data: z.array(ShowtimeBookingDtoSchema),
     meta: PaginationMetaSchema,
+    summary: ShowtimeBookingSummarySchema.optional(),
   })
   .openapi('ShowtimeBookingListResponse');

@@ -576,7 +576,10 @@ export function createShowtimeService({ db, cleaningMinutes = DEFAULT_CLEANING_M
           )
           .first(),
         db('booking_seats as bs')
-          .whereIn('bs.booking_id', createBookingBaseQuery(db, filters, scope.cinemaId).select('b.id'))
+          .whereIn(
+            'bs.booking_id',
+            createBookingBaseQuery(db, filters, scope.cinemaId).andWhere('b.status', 'confirmed').select('b.id'),
+          )
           .count({ total_seats: 'bs.seat_id' })
           .first(),
       ]);
