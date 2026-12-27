@@ -31,7 +31,10 @@ vi.mock('qrcode', () => ({
 }));
 
 import { lookupBookingByCode } from '@/features/booking-lookup/booking-lookup-api';
-import { cancelBookingRequest } from '@/features/booking-lookup/cancel-booking-api';
+import { canShowCancelAction, cancelBookingRequest } from '@/features/booking-lookup/cancel-booking-api';
+
+const FUTURE_STARTS_AT = new Date(Date.now() + 6 * 60 * 60 * 1000).toISOString();
+const FUTURE_ENDS_AT = new Date(Date.now() + 8 * 60 * 60 * 1000).toISOString();
 
 const SAMPLE_BOOKING = {
   bookingCode: 'CVN-ABCD2345',
@@ -43,8 +46,8 @@ const SAMPLE_BOOKING = {
   },
   showtime: {
     id: '55555555-5555-4555-8555-555555555501',
-    startsAt: '2026-12-26T12:30:00.000Z',
-    endsAt: '2026-12-26T14:40:00.000Z',
+    startsAt: FUTURE_STARTS_AT,
+    endsAt: FUTURE_ENDS_AT,
     format: '2D',
     status: 'on_sale',
     movie: {
@@ -136,6 +139,31 @@ describe('booking-lookup-utils (#40)', () => {
     expect(validateLookupFormInput({ bookingCode: 'CVN-ABCD2345', email: 'sai-email' }).valid).toBe(false);
     expect(getBookingStatusMeta('confirmed').label).toBe('Đã xác nhận');
     expect(getBookingStatusMeta('cancelled').label).toBe('Đã hủy');
+  });
+
+  it('canShowCancelAction ẩn nút hủy với suất đã qua hoặc còn dưới 2 giờ, hiện với suất còn >= 2 giờ (#43)', () => {
+    const fixedNow = new Date('2026-12-27T10:00:00.000Z');
+    const makeBooking = (startsAt, overrides = {}) => ({
+      status: 'confirmed',
+      checkedInAt: null,
+      showtime: { startsAt },
+      ...overrides,
+    });
+
+    // Suất chiếu đã qua 10 ngày trước -> ẩn
+    expect(canShowCancelAction(makeBooking('2026-12-17T10:00:00.000Z'), fixedNow)).toBe(false);
+    // Còn 1 giờ trước giờ chiếu -> ẩn
+    expect(canShowCancelAction(makeBooking('2026-12-27T11:00:00.000Z'), fixedNow)).toBe(false);
+    // Còn 3 giờ trước giờ chiếu -> hiện
+    expect(canShowCancelAction(makeBooking('2026-12-27T13:00:00.000Z'), fixedNow)).toBe(true);
+    // Đã soát vé hoặc đã hủy -> ẩn
+    expect(
+      canShowCancelAction(
+        makeBooking('2026-12-27T13:00:00.000Z', { checkedInAt: '2026-12-27T09:30:00.000Z' }),
+        fixedNow,
+      ),
+    ).toBe(false);
+    expect(canShowCancelAction(makeBooking('2026-12-27T13:00:00.000Z', { status: 'cancelled' }), fixedNow)).toBe(false);
   });
 });
 

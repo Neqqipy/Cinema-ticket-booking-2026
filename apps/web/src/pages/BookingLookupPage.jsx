@@ -241,10 +241,10 @@ export function BookingLookupPage() {
                 </p>
                 <p className="text-muted-foreground">
                   {cancelSuccess.refunded
-                    ? `Khoản tiền ${formatCurrency(cancelSuccess.refundAmountVnd)} đã được hoàn lại và email xác nhận hủy đã được gửi.`
+                    ? `Khoản tiền ${formatCurrency(cancelSuccess.refundAmountVnd)} đã được hoàn lại và thông báo xác nhận hủy sẽ được gửi tới email của bạn.`
                     : cancelSuccess.refundStatus === 'pending_reconciliation'
                       ? `Ghế đã được giải phóng. Yêu cầu hoàn ${formatCurrency(cancelSuccess.refundAmountVnd)} đang được hệ thống đối soát xử lý.`
-                      : 'Ghế đã được giải phóng và email xác nhận hủy đã được gửi.'}
+                      : 'Ghế đã được giải phóng và thông báo xác nhận hủy sẽ được gửi tới email của bạn.'}
                 </p>
               </div>
             </CardContent>
