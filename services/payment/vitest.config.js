@@ -5,5 +5,10 @@
 export default {
   test: {
     fileParallelism: false,
+    coverage: {
+      include: ['src/**/*.js'],
+      exclude: ['src/db/migrations/**'],
+      reporter: ['text-summary', 'html', 'json-summary'],
+    },
   },
 };

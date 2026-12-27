@@ -71,6 +71,23 @@ export const openApiDocument = {
         },
       },
     },
+    '/health/db': {
+      get: {
+        tags: ['System'],
+        operationId: 'getPaymentDatabaseHealth',
+        summary: 'Kiểm tra kết nối CSDL cinema_payment',
+        responses: {
+          200: {
+            description: 'CSDL phản hồi bình thường',
+            content: { 'application/json': { schema: { $ref: '#/components/schemas/HealthResponse' } } },
+          },
+          503: {
+            description: 'Không kết nối được CSDL (`DATABASE_UNAVAILABLE`)',
+            content: { 'application/json': { schema: { $ref: '#/components/schemas/ErrorResponse' } } },
+          },
+        },
+      },
+    },
     '/api/v1/payments/sessions': {
       post: {
         tags: ['Payments'],
