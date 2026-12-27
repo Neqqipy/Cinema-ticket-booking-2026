@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
-import { Calendar, Pencil, Plus, RefreshCw, ShieldAlert, Ticket, Trash2 } from 'lucide-react';
+import { Pencil, Plus, RefreshCw, ShieldAlert, Ticket, Trash2 } from 'lucide-react';
 import { DataTable, SORT_DIRECTIONS, useDataTableUrlState } from '@/components/data-table';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -33,6 +33,7 @@ import {
   TRANSITION_ACTION_LABELS,
 } from '@/features/manager-ops/datetime-vn';
 import { ShowtimeFormDialog } from '@/features/manager-ops/ShowtimeFormDialog';
+import { getTodayVnDate } from '@/features/catalog/movie-filters';
 import { formatDate, formatNumber, formatTime } from '@/lib/intl';
 import { PATHS } from '@/routes/paths';
 
@@ -50,14 +51,14 @@ export function ManagerShowtimesPage() {
   const toast = useToast();
   const isAdmin = user?.role === ROLES.ADMIN;
 
-  const [fromDate, setFromDate] = useState('');
+  const [fromDate, setFromDate] = useState(() => getTodayVnDate());
   const [toDate, setToDate] = useState('');
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingShowtime, setEditingShowtime] = useState(null);
   const [confirmAction, setConfirmAction] = useState(null);
 
   const tableState = useDataTableUrlState({
-    defaultPageSize: 10,
+    defaultPageSize: 5,
     pageSizeOptions: SHOWTIME_PAGE_SIZE_OPTIONS,
     sortableColumns: SHOWTIME_SORTABLE_COLUMNS,
     defaultSort: { key: 'startsAt', direction: SORT_DIRECTIONS.ASC },
@@ -88,6 +89,20 @@ export function ManagerShowtimesPage() {
     { enabled: hasCinemaScope && !dateRangeError },
   );
 
+  // 3 truy vấn đếm tổng gọn nhẹ (pageSize: 1) để KPI hiển thị tổng thật trên toàn bộ dữ liệu khớp lọc
+  const commonCountFilter = {
+    page: 1,
+    pageSize: 1,
+    cinemaId: effectiveCinemaId || undefined,
+    format: tableState.state.filters.format || undefined,
+    fromDate: fromDate || undefined,
+    toDate: toDate || undefined,
+  };
+  const countQueryEnabled = { enabled: hasCinemaScope && !dateRangeError };
+  const onSaleCountQuery = useManagerShowtimesQuery({ ...commonCountFilter, status: 'on_sale' }, countQueryEnabled);
+  const draftCountQuery = useManagerShowtimesQuery({ ...commonCountFilter, status: 'draft' }, countQueryEnabled);
+  const startedCountQuery = useManagerShowtimesQuery({ ...commonCountFilter, status: 'started' }, countQueryEnabled);
+
   const createMutation = useCreateShowtimeMutation();
   const updateMutation = useUpdateShowtimeMutation();
   const transitionMutation = useTransitionShowtimeStatusMutation();
@@ -111,15 +126,11 @@ export function ManagerShowtimesPage() {
   const showtimes = useMemo(() => showtimesQuery.data?.data ?? [], [showtimesQuery.data]);
   const meta = showtimesQuery.data?.meta;
 
-  const statusCounts = useMemo(() => {
-    const counts = { draft: 0, on_sale: 0, started: 0 };
-    for (const item of showtimes) {
-      if (item.status in counts) {
-        counts[item.status] += 1;
-      }
-    }
-    return counts;
-  }, [showtimes]);
+  const statusCounts = {
+    on_sale: onSaleCountQuery.data?.meta?.total ?? 0,
+    draft: draftCountQuery.data?.meta?.total ?? 0,
+    started: startedCountQuery.data?.meta?.total ?? 0,
+  };
 
   function openCreateDialog() {
     setEditingShowtime(null);
@@ -201,7 +212,7 @@ export function ManagerShowtimesPage() {
       },
       {
         key: 'startsAt',
-        header: 'Khung giờ (UTC+7)',
+        header: 'Khung giờ',
         sortable: true,
         render: (row) => (
           <div className="space-y-0.5 whitespace-nowrap">
@@ -350,7 +361,7 @@ export function ManagerShowtimesPage() {
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
             {assignedCinemaName
-              ? `Phạm vi: ${assignedCinemaName} · Lập lịch, mở bán và điều phối vòng đời suất chiếu (UTC+7).`
+              ? `Phạm vi: ${assignedCinemaName} · Lập lịch, mở bán và điều phối vòng đời suất chiếu.`
               : 'Lập lịch và điều phối trạng thái mở bán suất chiếu trong phạm vi cụm rạp phụ trách.'}
           </p>
         </div>
@@ -387,29 +398,31 @@ export function ManagerShowtimesPage() {
             <Card>
               <CardHeader className="pb-1.5">
                 <CardDescription className="text-xs font-semibold">Tổng suất khớp lọc</CardDescription>
-                <CardTitle className="font-mono text-2xl font-black">{formatNumber(meta?.total ?? 0)}</CardTitle>
+                <CardTitle className="font-mono text-2xl font-black tabular-nums">
+                  {formatNumber(meta?.total ?? 0)}
+                </CardTitle>
               </CardHeader>
             </Card>
             <Card>
               <CardHeader className="pb-1.5">
-                <CardDescription className="text-xs font-semibold">Đang mở bán (trang này)</CardDescription>
-                <CardTitle className="font-mono text-2xl font-black text-emerald-700 dark:text-emerald-400">
+                <CardDescription className="text-xs font-semibold">Đang mở bán</CardDescription>
+                <CardTitle className="font-mono text-2xl font-black text-emerald-700 tabular-nums dark:text-emerald-400">
                   {formatNumber(statusCounts.on_sale)}
                 </CardTitle>
               </CardHeader>
             </Card>
             <Card>
               <CardHeader className="pb-1.5">
-                <CardDescription className="text-xs font-semibold">Bản nháp (trang này)</CardDescription>
-                <CardTitle className="font-mono text-2xl font-black text-amber-700 dark:text-amber-400">
+                <CardDescription className="text-xs font-semibold">Bản nháp</CardDescription>
+                <CardTitle className="font-mono text-2xl font-black text-amber-700 tabular-nums dark:text-amber-400">
                   {formatNumber(statusCounts.draft)}
                 </CardTitle>
               </CardHeader>
             </Card>
             <Card>
               <CardHeader className="pb-1.5">
-                <CardDescription className="text-xs font-semibold">Đang chiếu (trang này)</CardDescription>
-                <CardTitle className="font-mono text-2xl font-black text-primary">
+                <CardDescription className="text-xs font-semibold">Đang chiếu</CardDescription>
+                <CardTitle className="font-mono text-2xl font-black text-primary tabular-nums">
                   {formatNumber(statusCounts.started)}
                 </CardTitle>
               </CardHeader>
@@ -417,48 +430,36 @@ export function ManagerShowtimesPage() {
           </div>
 
           <div className="space-y-2 rounded-xl border border-border bg-card p-3">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-              <div className="flex flex-1 flex-col gap-1">
+            <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end">
+              <div className="flex w-full flex-col gap-1 sm:w-44">
                 <label htmlFor="showtime-filter-from" className="text-xs font-semibold text-muted-foreground">
                   Từ ngày chiếu
                 </label>
-                <div className="relative flex items-center">
-                  <Calendar
-                    aria-hidden="true"
-                    className="pointer-events-none absolute left-3 size-4 text-muted-foreground"
-                  />
-                  <Input
-                    id="showtime-filter-from"
-                    type="date"
-                    value={fromDate}
-                    onChange={(event) => {
-                      setFromDate(event.target.value);
-                      tableState.setPage(1);
-                    }}
-                    className="h-9 pl-9 text-sm"
-                  />
-                </div>
+                <Input
+                  id="showtime-filter-from"
+                  type="date"
+                  value={fromDate}
+                  onChange={(event) => {
+                    setFromDate(event.target.value);
+                    tableState.setPage(1);
+                  }}
+                  className="h-9 text-sm"
+                />
               </div>
-              <div className="flex flex-1 flex-col gap-1">
+              <div className="flex w-full flex-col gap-1 sm:w-44">
                 <label htmlFor="showtime-filter-to" className="text-xs font-semibold text-muted-foreground">
                   Đến ngày chiếu
                 </label>
-                <div className="relative flex items-center">
-                  <Calendar
-                    aria-hidden="true"
-                    className="pointer-events-none absolute left-3 size-4 text-muted-foreground"
-                  />
-                  <Input
-                    id="showtime-filter-to"
-                    type="date"
-                    value={toDate}
-                    onChange={(event) => {
-                      setToDate(event.target.value);
-                      tableState.setPage(1);
-                    }}
-                    className="h-9 pl-9 text-sm"
-                  />
-                </div>
+                <Input
+                  id="showtime-filter-to"
+                  type="date"
+                  value={toDate}
+                  onChange={(event) => {
+                    setToDate(event.target.value);
+                    tableState.setPage(1);
+                  }}
+                  className="h-9 text-sm"
+                />
               </div>
               {hasDateFilters ? (
                 <Button

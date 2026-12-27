@@ -181,7 +181,7 @@ function ShowtimeFormBody({
 
       <FormField
         id="showtime-starts-at"
-        label="Giờ bắt đầu (Giờ Việt Nam UTC+7)"
+        label="Giờ bắt đầu"
         required
         error={errors.startsAt}
         hint="Suất mới tạo ở trạng thái Nháp; hệ thống tự cộng thời lượng phim và 15 phút dọn phòng."
@@ -240,9 +240,7 @@ export function ShowtimeFormDialog({
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>{isEditing ? 'Chỉnh sửa suất chiếu nháp' : 'Tạo suất chiếu mới'}</DialogTitle>
-          <DialogDescription>
-            Thời gian nhập theo giờ Việt Nam (UTC+7) và tự động chuẩn hóa sang ISO UTC trước khi lưu.
-          </DialogDescription>
+          <DialogDescription>Nhập thời gian theo giờ Việt Nam để lập lịch suất chiếu mới.</DialogDescription>
         </DialogHeader>
 
         {open ? (

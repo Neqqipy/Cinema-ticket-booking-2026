@@ -3,13 +3,12 @@ import {
   Building2,
   CalendarClock,
   Clapperboard,
-  LayoutDashboard,
   QrCode,
   Tags,
   Ticket,
   Users,
 } from 'lucide-react';
-import { AREA_ROLES, hasAnyRole } from '@/features/auth/roles';
+import { AREA_ROLES, hasAnyRole, ROLES } from '@/features/auth/roles';
 import { PATHS } from '@/routes/paths';
 
 export const CUSTOMER_NAV_ITEMS = Object.freeze([
@@ -19,13 +18,6 @@ export const CUSTOMER_NAV_ITEMS = Object.freeze([
 ]);
 
 export const OPS_NAV_ITEMS = Object.freeze([
-  {
-    id: 'admin-dashboard',
-    label: 'Bảng điều khiển',
-    to: PATHS.adminDashboard,
-    icon: LayoutDashboard,
-    roles: AREA_ROLES.admin,
-  },
   { id: 'staff-checkin', label: 'Soát vé QR', to: PATHS.staffCheckIn, icon: QrCode, roles: AREA_ROLES.staff },
   {
     id: 'manager-showtimes',
@@ -42,11 +34,18 @@ export const OPS_NAV_ITEMS = Object.freeze([
     roles: AREA_ROLES.manager,
   },
   {
+    id: 'admin-dashboard',
+    label: 'Báo cáo & Thống kê',
+    to: PATHS.adminDashboard,
+    icon: BarChart3,
+    roles: AREA_ROLES.admin,
+  },
+  {
     id: 'manager-reports',
     label: 'Báo cáo cụm rạp',
     to: PATHS.managerReports,
     icon: BarChart3,
-    roles: AREA_ROLES.manager,
+    roles: [ROLES.MANAGER],
   },
   {
     id: 'admin-cinemas',
