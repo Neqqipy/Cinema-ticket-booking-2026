@@ -96,9 +96,11 @@ const seatHoldsService = createSeatHoldsService({
 const bookingsService = createBookingsService({
   db,
   paymentClient,
+  notificationClient,
   logger,
   maxSeatsPerSession: env.SEAT_HOLD_MAX_SEATS,
   qrHmacSecret: env.QR_TICKET_HMAC_SECRET,
+  cancelMinMinutesBeforeShowtime: env.BOOKING_CANCEL_MIN_MINUTES_BEFORE_SHOWTIME,
 });
 const checkInService = createCheckInService({
   db,

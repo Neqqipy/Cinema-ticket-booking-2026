@@ -8,7 +8,9 @@ import { S2S_AUDIENCES, S2S_SCOPES } from '@cinema/shared-schemas/s2s';
 export const EMAIL_VERIFICATION_PATH = '/api/v1/notifications/email-verification';
 /** Đường dẫn nội bộ gửi email vé điện tử kèm mã QR. */
 export const BOOKING_CONFIRMATION_PATH = '/api/v1/notifications/booking-confirmation';
-/** Đường dẫn nội bộ gửi email thông báo hoàn tiền / hủy vé. */
+/** Đường dẫn nội bộ gửi email xác nhận khách hủy vé (Issue #43). */
+export const BOOKING_CANCELLED_PATH = '/api/v1/notifications/booking-cancelled';
+/** Đường dẫn nội bộ gửi email thông báo hoàn tiền do thanh toán muộn. */
 export const BOOKING_REFUNDED_PATH = '/api/v1/notifications/booking-refunded';
 
 /**
@@ -46,6 +48,8 @@ export function createNotificationClient({ baseUrl, credentials, fetch = fetchWi
       postNotification(EMAIL_VERIFICATION_PATH, { to, fullName, verifyUrl }),
     /** Gửi email vé điện tử kèm payload mã QR đã ký HMAC (best-effort phía người gọi). */
     sendBookingConfirmation: (payload) => postNotification(BOOKING_CONFIRMATION_PATH, payload),
+    /** Gửi email xác nhận khách đã hủy vé theo chính sách (best-effort phía người gọi). */
+    sendBookingCancelled: (payload) => postNotification(BOOKING_CANCELLED_PATH, payload),
     /** Gửi email thông báo hoàn tiền tự động khi thanh toán về muộn (Late Payment). */
     sendLatePaymentRefundNotice: (payload) => postNotification(BOOKING_REFUNDED_PATH, payload),
   };

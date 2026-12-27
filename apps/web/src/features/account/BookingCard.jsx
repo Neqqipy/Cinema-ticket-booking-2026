@@ -1,9 +1,11 @@
 import { useState } from 'react';
-import { CalendarClock, MapPin, QrCode } from 'lucide-react';
+import { CalendarClock, MapPin, QrCode, Trash2 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { TicketQrDialog } from '@/features/account/TicketQrDialog';
+import { canShowCancelAction } from '@/features/booking-lookup/cancel-booking-api';
+import { CancelBookingDialog } from '@/features/booking-lookup/CancelBookingDialog';
 import { formatCurrency, formatDateTime } from '@/lib/intl';
 
 const STATUS_BADGES = {
@@ -24,11 +26,13 @@ function Detail({ label, children }) {
 }
 
 /** Một đơn trong trang Vé của tôi: thông tin suất chiếu bên trái, số tiền và mã QR bên phải. */
-export function BookingCard({ booking }) {
+export function BookingCard({ booking, onCancelled }) {
   const [isQrOpen, setIsQrOpen] = useState(false);
+  const [isCancelOpen, setIsCancelOpen] = useState(false);
   const { showtime, tickets, concessions } = booking;
   const badge = booking.checkedInAt ? CHECKED_IN_BADGE : (STATUS_BADGES[booking.status] ?? STATUS_BADGES.expired);
   const isPaid = booking.status === 'confirmed';
+  const canCancel = canShowCancelAction(booking);
 
   return (
     <Card className="grid overflow-hidden rounded-2xl p-0 md:grid-cols-[2fr_1fr]">
@@ -72,22 +76,47 @@ export function BookingCard({ booking }) {
       <div className="flex flex-col justify-between gap-4 border-t border-dashed border-border bg-secondary/25 p-5 md:border-t-0 md:border-l">
         <div className="space-y-1">
           <p className="text-xs text-muted-foreground">Tổng tiền</p>
-          <p className="font-mono text-xl font-bold text-foreground">{formatCurrency(booking.totalAmountVnd)}</p>
+          <p className="font-mono text-xl font-bold text-foreground tabular-nums">
+            {formatCurrency(booking.totalAmountVnd)}
+          </p>
         </div>
-        {isPaid && booking.qrPayload ? (
-          <Button
-            type="button"
-            size="sm"
-            className="w-full rounded-lg"
-            aria-label={`Xem mã QR vé ${booking.bookingCode}`}
-            onClick={() => setIsQrOpen(true)}
-          >
-            <QrCode className="size-4" aria-hidden="true" />
-            <span>Xem mã QR</span>
-          </Button>
-        ) : null}
+        <div className="flex flex-col gap-2">
+          {isPaid && booking.qrPayload ? (
+            <Button
+              type="button"
+              size="sm"
+              className="w-full rounded-lg"
+              aria-label={`Xem mã QR vé ${booking.bookingCode}`}
+              onClick={() => setIsQrOpen(true)}
+            >
+              <QrCode className="size-4" aria-hidden="true" />
+              <span>Xem mã QR</span>
+            </Button>
+          ) : null}
+          {canCancel ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="w-full rounded-lg border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive"
+              aria-label={`Hủy vé ${booking.bookingCode}`}
+              onClick={() => setIsCancelOpen(true)}
+            >
+              <Trash2 className="size-4" aria-hidden="true" />
+              <span>Hủy vé</span>
+            </Button>
+          ) : null}
+        </div>
       </div>
       {isQrOpen ? <TicketQrDialog booking={booking} onClose={() => setIsQrOpen(false)} /> : null}
+      {canCancel ? (
+        <CancelBookingDialog
+          open={isCancelOpen}
+          onOpenChange={setIsCancelOpen}
+          booking={booking}
+          onCancelled={onCancelled}
+        />
+      ) : null}
     </Card>
   );
 }
