@@ -82,6 +82,10 @@ export function MovieAutocompleteSearch({
       .slice(0, 4);
   })();
   const hasAnyResults = suggestions.length > 0 || matchingCinemas.length > 0;
+  const combinedItems = [
+    ...suggestions.map((movie) => ({ type: 'movie', item: movie })),
+    ...matchingCinemas.map((cinema) => ({ type: 'cinema', item: cinema })),
+  ];
   const showDropdown = isOpen && debouncedQuery.length >= 1;
 
   function handleSelectCinema(cinema) {
@@ -93,13 +97,13 @@ export function MovieAutocompleteSearch({
 
   const liveAnnouncement = !showDropdown
     ? ''
-    : autocompleteQuery.isFetching && suggestions.length === 0
-      ? 'Đang tìm gợi ý phim'
-      : autocompleteQuery.isError
-        ? 'Không thể tải gợi ý phim lúc này'
-        : suggestions.length === 0
+    : autocompleteQuery.isFetching && !hasAnyResults
+      ? 'Đang tìm gợi ý phim và cụm rạp'
+      : autocompleteQuery.isError && matchingCinemas.length === 0
+        ? 'Đã xảy ra lỗi khi tải gợi ý.'
+        : !hasAnyResults
           ? `Không có gợi ý khớp với ${debouncedQuery}`
-          : `Có ${suggestions.length} gợi ý phim`;
+          : `Có ${suggestions.length} gợi ý phim và ${matchingCinemas.length} cụm rạp`;
 
   function handleSelect(movie) {
     setInputValue(movie.title);
@@ -112,8 +116,13 @@ export function MovieAutocompleteSearch({
 
   function handleFormSubmit(event) {
     event.preventDefault();
-    if (showDropdown && activeIndex >= 0 && suggestions[activeIndex]) {
-      handleSelect(suggestions[activeIndex]);
+    if (showDropdown && activeIndex >= 0 && combinedItems[activeIndex]) {
+      const selected = combinedItems[activeIndex];
+      if (selected.type === 'cinema') {
+        handleSelectCinema(selected.item);
+      } else {
+        handleSelect(selected.item);
+      }
       return;
     }
     setIsOpen(false);
@@ -124,7 +133,7 @@ export function MovieAutocompleteSearch({
   }
 
   function handleKeyDown(event) {
-    if (!showDropdown || suggestions.length === 0) {
+    if (!showDropdown || combinedItems.length === 0) {
       if (event.key === 'Escape') {
         setIsOpen(false);
       }
@@ -133,10 +142,10 @@ export function MovieAutocompleteSearch({
 
     if (event.key === 'ArrowDown') {
       event.preventDefault();
-      setActiveIndex((prev) => (prev + 1) % suggestions.length);
+      setActiveIndex((prev) => (prev + 1) % combinedItems.length);
     } else if (event.key === 'ArrowUp') {
       event.preventDefault();
-      setActiveIndex((prev) => (prev <= 0 ? suggestions.length - 1 : prev - 1));
+      setActiveIndex((prev) => (prev <= 0 ? combinedItems.length - 1 : prev - 1));
     } else if (event.key === 'Escape') {
       setIsOpen(false);
       setActiveIndex(-1);
@@ -221,93 +230,104 @@ export function MovieAutocompleteSearch({
               Không có gợi ý khớp với &ldquo;{debouncedQuery}&rdquo;. Nhấn Enter để tìm trong toàn bộ danh mục.
             </div>
           ) : (
-            <div className="divide-y divide-border/60">
-              {suggestions.length > 0 ? (
-                <ul id={listboxId} role="listbox" aria-label="Gợi ý phim" className="divide-y divide-border/60 py-1">
-                  {suggestions.map((movie, index) => {
-                    const isActive = index === activeIndex;
-                    return (
-                      <li
-                        key={movie.id}
-                        id={`${listboxId}-option-${index}`}
-                        role="option"
-                        aria-selected={isActive}
-                        onMouseDown={(event) => event.preventDefault()}
-                        onMouseEnter={() => setActiveIndex(index)}
-                        onClick={() => handleSelect(movie)}
-                        className={cn(
-                          'flex w-full cursor-pointer items-center gap-3 px-3.5 py-2.5 text-left transition-colors',
-                          isActive ? 'bg-secondary text-foreground' : 'hover:bg-secondary/60',
-                        )}
-                      >
-                        {movie.posterUrl && !failedPosterUrls.has(movie.posterUrl) ? (
-                          <img
-                            src={movie.posterUrl}
-                            alt=""
-                            width={36}
-                            height={54}
-                            loading="lazy"
-                            decoding="async"
-                            onError={() =>
-                              setFailedPosterUrls((prev) => {
-                                const next = new Set(prev);
-                                next.add(movie.posterUrl);
-                                return next;
-                              })
-                            }
-                            className="aspect-[2/3] w-9 shrink-0 rounded-md border border-border/60 object-cover shadow-2xs"
-                          />
-                        ) : (
-                          <span className="inline-flex aspect-[2/3] w-9 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
-                            <Film className="size-4" aria-hidden="true" />
-                          </span>
-                        )}
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate text-sm font-semibold text-foreground">{movie.title}</p>
-                          <p className="text-xs text-muted-foreground">
-                            {STATUS_LABELS[movie.status] ?? movie.status}
-                            {typeof movie.durationMinutes === 'number' ? ` · ${movie.durationMinutes} phút` : ''}
-                          </p>
-                        </div>
-                        {movie.ageRating ? (
-                          <Badge variant="outline" className="shrink-0 text-[11px]">
-                            {movie.ageRating}
-                          </Badge>
-                        ) : null}
-                      </li>
-                    );
-                  })}
-                </ul>
-              ) : null}
+            <ul
+              id={listboxId}
+              role="listbox"
+              aria-label="Gợi ý phim và cụm rạp"
+              className="divide-y divide-border/60 py-1"
+            >
+              {suggestions.map((movie, index) => {
+                const isActive = index === activeIndex;
+                return (
+                  <li
+                    key={movie.id}
+                    id={`${listboxId}-option-${index}`}
+                    role="option"
+                    aria-selected={isActive}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onMouseEnter={() => setActiveIndex(index)}
+                    onClick={() => handleSelect(movie)}
+                    className={cn(
+                      'flex w-full cursor-pointer items-center gap-3 px-3.5 py-2.5 text-left transition-colors',
+                      isActive ? 'bg-secondary text-foreground' : 'hover:bg-secondary/60',
+                    )}
+                  >
+                    {movie.posterUrl && !failedPosterUrls.has(movie.posterUrl) ? (
+                      <img
+                        src={movie.posterUrl}
+                        alt=""
+                        width={36}
+                        height={54}
+                        loading="lazy"
+                        decoding="async"
+                        onError={() =>
+                          setFailedPosterUrls((prev) => {
+                            const next = new Set(prev);
+                            next.add(movie.posterUrl);
+                            return next;
+                          })
+                        }
+                        className="aspect-[2/3] w-9 shrink-0 rounded-md border border-border/60 object-cover shadow-2xs"
+                      />
+                    ) : (
+                      <span className="inline-flex aspect-[2/3] w-9 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
+                        <Film className="size-4" aria-hidden="true" />
+                      </span>
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-semibold text-foreground">{movie.title}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {STATUS_LABELS[movie.status] ?? movie.status}
+                        {typeof movie.durationMinutes === 'number' ? ` · ${movie.durationMinutes} phút` : ''}
+                      </p>
+                    </div>
+                    {movie.ageRating ? (
+                      <Badge variant="outline" className="shrink-0 text-[11px]">
+                        {movie.ageRating}
+                      </Badge>
+                    ) : null}
+                  </li>
+                );
+              })}
 
               {matchingCinemas.length > 0 ? (
-                <ul aria-label="Gợi ý cụm rạp" className="divide-y divide-border/60 py-1">
-                  <li className="px-3.5 py-1.5 text-[11px] font-bold tracking-wider text-muted-foreground uppercase">
-                    Cụm rạp
-                  </li>
-                  {matchingCinemas.map((cinema) => (
-                    <li
-                      key={cinema.id}
-                      role="option"
-                      aria-selected={false}
-                      onMouseDown={(event) => event.preventDefault()}
-                      onClick={() => handleSelectCinema(cinema)}
-                      className="flex w-full cursor-pointer items-center gap-3 px-3.5 py-2.5 text-left transition-colors hover:bg-secondary/60"
-                    >
-                      <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-md bg-warning/15 text-warning">
-                        <MapPin className="size-4" aria-hidden="true" />
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-semibold text-foreground">{cinema.name}</p>
-                        <p className="truncate text-xs text-muted-foreground">
-                          {cinema.address || cinema.city || 'Hệ thống rạp CineVN'}
-                        </p>
-                      </div>
-                    </li>
-                  ))}
-                </ul>
+                <li
+                  role="presentation"
+                  className="px-3.5 py-1.5 text-[11px] font-bold tracking-wider text-muted-foreground uppercase"
+                >
+                  Cụm rạp
+                </li>
               ) : null}
-            </div>
+              {matchingCinemas.map((cinema, cinemaIdx) => {
+                const optionIndex = suggestions.length + cinemaIdx;
+                const isActive = optionIndex === activeIndex;
+                return (
+                  <li
+                    key={cinema.id}
+                    id={`${listboxId}-option-${optionIndex}`}
+                    role="option"
+                    aria-selected={isActive}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onMouseEnter={() => setActiveIndex(optionIndex)}
+                    onClick={() => handleSelectCinema(cinema)}
+                    className={cn(
+                      'flex w-full cursor-pointer items-center gap-3 px-3.5 py-2.5 text-left transition-colors',
+                      isActive ? 'bg-accent text-accent-foreground' : 'hover:bg-secondary/60',
+                    )}
+                  >
+                    <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-md bg-warning/15 text-warning">
+                      <MapPin className="size-4" aria-hidden="true" />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-semibold text-foreground">{cinema.name}</p>
+                      <p className="truncate text-xs text-muted-foreground">
+                        {cinema.address || cinema.city || 'Hệ thống rạp CineVN'}
+                      </p>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
           )}
         </div>
       ) : null}

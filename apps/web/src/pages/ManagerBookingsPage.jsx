@@ -15,7 +15,7 @@ import { BOOKING_STATUS_META } from '@/features/manager-ops/datetime-vn';
 import { formatCurrency, formatDateTime, formatNumber } from '@/lib/intl';
 
 const BOOKING_SORTABLE_COLUMNS = ['createdAt', 'totalAmountVnd', 'status'];
-const BOOKING_PAGE_SIZE_OPTIONS = [10, 20, 50];
+const BOOKING_PAGE_SIZE_OPTIONS = [5, 10, 20, 50];
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const BOOKING_DATE_PRESETS = [

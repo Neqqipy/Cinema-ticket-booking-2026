@@ -95,7 +95,10 @@ export function MoviePosterCard({
         </div>
 
         {/* Lớp phủ thông tin kiểu Cinestar khi hover hoặc focus */}
-        <div className="pointer-events-none absolute inset-0 z-20 flex flex-col justify-center gap-3 bg-black/80 p-4 text-white opacity-0 transition-opacity duration-200 group-hover:opacity-100 group-focus-within:opacity-100">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 z-20 flex flex-col justify-center gap-3 bg-black/80 p-4 text-white opacity-0 transition-opacity duration-200 group-hover:opacity-100 group-focus-within:opacity-100"
+        >
           <h3 className="line-clamp-2 text-base font-extrabold tracking-tight text-white uppercase text-balance">
             {movie.title}
           </h3>

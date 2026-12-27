@@ -65,8 +65,11 @@ export function MovieDetailPage() {
   const cinemasQuery = usePublicCinemasQuery();
   const showtimesQuery = usePublicShowtimesQuery({
     movieId: movie?.id,
-    pageSize: 50,
+    cinemaId: selectedCinemaId !== 'all' ? selectedCinemaId : undefined,
+    format: selectedFormat !== 'all' ? selectedFormat : undefined,
+    pageSize: 100,
   });
+  const totalShowtimesAvailable = showtimesQuery.data?.meta?.total ?? 0;
 
   const cinemaNameById = useMemo(
     () => new Map((cinemasQuery.data?.data ?? []).map((c) => [c.id, c.name])),
@@ -81,9 +84,13 @@ export function MovieDetailPage() {
   }, [movie, showtimesQuery.data]);
 
   const availableCinemas = useMemo(() => {
+    const allCinemas = cinemasQuery.data?.data ?? [];
+    if (allCinemas.length > 0) {
+      return allCinemas.map((c) => ({ id: c.id, name: c.name }));
+    }
     const ids = Array.from(new Set(movieShowtimes.map((st) => st.cinemaId).filter(Boolean)));
     return ids.map((id) => ({ id, name: cinemaNameById.get(id) ?? 'Hệ thống rạp CineVN' }));
-  }, [movieShowtimes, cinemaNameById]);
+  }, [cinemasQuery.data, movieShowtimes, cinemaNameById]);
 
   const availableDates = useMemo(() => {
     const seen = new Set();
@@ -538,6 +545,14 @@ export function MovieDetailPage() {
                       </Button>
                     )}
                   </div>
+                ) : null}
+                {totalShowtimesAvailable > movieShowtimes.length ? (
+                  <p className="pt-2 text-center text-xs text-muted-foreground">
+                    Đang hiển thị {movieShowtimes.length} / {totalShowtimesAvailable} suất chiếu gần nhất.{' '}
+                    <Link to={PATHS.showtimes} className="font-semibold text-primary hover:underline">
+                      Xem toàn bộ lịch chiếu →
+                    </Link>
+                  </p>
                 ) : null}
               </>
             )}

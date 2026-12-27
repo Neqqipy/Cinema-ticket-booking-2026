@@ -38,7 +38,7 @@ import { formatDate, formatNumber, formatTime } from '@/lib/intl';
 import { PATHS } from '@/routes/paths';
 
 const SHOWTIME_SORTABLE_COLUMNS = ['startsAt', 'endsAt', 'status', 'createdAt'];
-const SHOWTIME_PAGE_SIZE_OPTIONS = [10, 20, 50];
+const SHOWTIME_PAGE_SIZE_OPTIONS = [5, 10, 20, 50];
 
 const SHOWTIME_FILTER_DEFINITIONS = {
   status: { defaultValue: '', allowedValues: ['draft', 'on_sale', 'started', 'completed', 'cancelled'] },

@@ -8,6 +8,7 @@ import { AuthStoreContext } from '@/features/auth/auth-context';
 import { createAuthStore } from '@/features/auth/auth-store';
 import { BookingProvider } from '@/features/booking/BookingProvider';
 import { resolvePaymentCheckoutUrl, sanitizeBookingErrorMessage } from '@/features/booking/checkout-api';
+import { BookingResultCard } from '@/features/booking/BookingResultCard';
 import { BookingCheckoutPage } from '@/pages/BookingCheckoutPage';
 
 vi.mock('qrcode', () => ({
@@ -305,5 +306,55 @@ describe('BookingCheckoutPage (#37)', () => {
     const placeholders = await screen.findAllByText('Tạm tính ở bước thanh toán');
     expect(placeholders.length).toBeGreaterThanOrEqual(2);
     expect(screen.getByRole('button', { name: /Thử tải lại bảng giá/i })).toBeInTheDocument();
+  });
+
+  it('BookingResultCard ẩn QR thanh toán khi đơn chuyển sang expired và hiển thị Vé tham dự khi confirmed', async () => {
+    const user = userEvent.setup();
+    const baseBooking = {
+      bookingCode: 'CVN-TEST1234',
+      status: 'pending_payment',
+      customerName: 'Nguyễn Văn An',
+      customerEmail: 'an@example.com',
+      totalAmountVnd: 190000,
+      tickets: [{ seatCode: 'A1' }, { seatCode: 'A2' }],
+      concessions: [],
+      payment: { checkoutUrl: 'http://localhost:3001/checkout/tx-1?token=abc' },
+    };
+
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      createJsonResponse({ data: { ...baseBooking, status: 'expired' } }),
+    );
+
+    const { unmount } = render(
+      <MemoryRouter>
+        <BookingResultCard booking={baseBooking} />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByText('Mã QR thanh toán')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Kiểm tra thanh toán/i }));
+
+    expect(await screen.findByText('Đơn đặt vé đã hết hạn')).toBeInTheDocument();
+    expect(screen.getByText('Đã hết hạn')).toBeInTheDocument();
+    expect(screen.queryByText('Mã QR thanh toán')).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Mở cổng thanh toán ngay/i })).not.toBeInTheDocument();
+    unmount();
+
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      createJsonResponse({ data: { ...baseBooking, status: 'confirmed', qrPayload: 'CINEVN:CVN-TEST1234' } }),
+    );
+
+    render(
+      <MemoryRouter>
+        <BookingResultCard booking={baseBooking} />
+      </MemoryRouter>,
+    );
+
+    await user.click(screen.getByRole('button', { name: /Kiểm tra thanh toán/i }));
+
+    expect(await screen.findByText('Thanh toán thành công')).toBeInTheDocument();
+    expect(screen.getByText('Đã xác nhận')).toBeInTheDocument();
+    expect(screen.getByText('Vé tham dự')).toBeInTheDocument();
+    expect(screen.queryByText(/Vui lòng mở cổng thanh toán/i)).not.toBeInTheDocument();
   });
 });

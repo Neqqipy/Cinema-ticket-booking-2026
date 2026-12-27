@@ -28,7 +28,7 @@ import { formatCurrency, formatDateTime, formatTime } from '@/lib/intl';
 import { cn } from '@/lib/utils';
 
 const ATTENDEE_SORTABLE_COLUMNS = ['createdAt', 'checkedInAt', 'bookingCode', 'customerName'];
-const ATTENDEE_PAGE_SIZE_OPTIONS = [10, 20, 50];
+const ATTENDEE_PAGE_SIZE_OPTIONS = [5, 10, 20, 50];
 
 const ATTENDEE_FILTER_DEFINITIONS = {
   checkedIn: { defaultValue: '', allowedValues: ['true', 'false'] },

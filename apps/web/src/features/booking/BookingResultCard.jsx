@@ -1,5 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Check, CheckCircle2, Copy, ExternalLink, Maximize2, QrCode, RefreshCw, Search } from 'lucide-react';
+import {
+  AlertCircle,
+  Check,
+  CheckCircle2,
+  Copy,
+  ExternalLink,
+  Maximize2,
+  QrCode,
+  RefreshCw,
+  Search,
+  XCircle,
+} from 'lucide-react';
 import { Link } from 'react-router';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -11,7 +22,7 @@ import { apiRequest } from '@/lib/api-client';
 import { formatCurrency, formatDateTime } from '@/lib/intl';
 import { PATHS } from '@/routes/paths';
 
-const PAYMENT_POLL_INTERVAL_MS = 5000;
+const PAYMENT_POLL_INTERVAL_MS = 15000;
 
 /**
  * Màn hình kết quả sau khi tạo đơn đặt vé thành công (`POST /api/v1/bookings` -> 201):
@@ -21,6 +32,7 @@ const PAYMENT_POLL_INTERVAL_MS = 5000;
 export function BookingResultCard({ booking: initialBooking, showtime, onStartNewBooking }) {
   const [polledBooking, setPolledBooking] = useState(null);
   const [isCheckingStatus, setIsCheckingStatus] = useState(false);
+  const [pollingPaused, setPollingPaused] = useState(false);
   const [qrDataUrl, setQrDataUrl] = useState('');
   const [copied, setCopied] = useState(false);
   const [qrModalOpen, setQrModalOpen] = useState(false);
@@ -40,13 +52,19 @@ export function BookingResultCard({ booking: initialBooking, showtime, onStartNe
   const customerEmail = booking?.customerEmail ?? '';
   const isConfirmed = booking?.status === 'confirmed';
   const isPendingPayment = booking?.status === 'pending_payment';
-  const qrContent = isConfirmed ? booking?.qrPayload || bookingCode : paymentUrl || bookingCode;
+  const isExpired = booking?.status === 'expired';
+  const isCancelled = booking?.status === 'cancelled';
+  const isClosed = isExpired || isCancelled;
+  const qrContent = isClosed ? '' : isConfirmed ? booking?.qrPayload || bookingCode : paymentUrl || bookingCode;
   const qrTitle = isConfirmed ? 'Vé tham dự' : paymentUrl ? 'Mã QR thanh toán' : 'Mã đặt chỗ tạm thời';
 
   const checkPaymentStatus = useCallback(
     async ({ silent = false } = {}) => {
       if (!bookingCode || !customerEmail) return;
-      if (!silent) setIsCheckingStatus(true);
+      if (!silent) {
+        setIsCheckingStatus(true);
+        setPollingPaused(false);
+      }
       try {
         const res = await apiRequest('/bookings/lookup', {
           method: 'POST',
@@ -62,8 +80,10 @@ export function BookingResultCard({ booking: initialBooking, showtime, onStartNe
               Array.isArray(updated.tickets) && updated.tickets.length > 0 ? updated.tickets : initialBooking?.tickets,
           });
         }
-      } catch {
-        // Bỏ qua lỗi mạng tạm thời khi polling trạng thái thanh toán
+      } catch (err) {
+        if (err?.status === 429) {
+          setPollingPaused(true);
+        }
       } finally {
         if (!silent) setIsCheckingStatus(false);
       }
@@ -71,15 +91,30 @@ export function BookingResultCard({ booking: initialBooking, showtime, onStartNe
     [bookingCode, customerEmail, initialBooking],
   );
 
-  // Tự động polling nhẹ mỗi 5 giây khi đơn đang chờ thanh toán (tự dừng khi tab ẩn hoặc khi đơn đổi trạng thái)
+  // Tự động polling nhẹ mỗi 15 giây khi đơn đang chờ thanh toán; gọi ngay khi quay lại tab và tạm dừng nếu gặp 429
   useEffect(() => {
-    if (!isPendingPayment || !bookingCode || !customerEmail) return undefined;
+    if (!isPendingPayment || pollingPaused || !bookingCode || !customerEmail) return undefined;
     const timer = setInterval(() => {
       if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
       checkPaymentStatus({ silent: true });
     }, PAYMENT_POLL_INTERVAL_MS);
-    return () => clearInterval(timer);
-  }, [isPendingPayment, bookingCode, customerEmail, checkPaymentStatus]);
+
+    const handleVisibilityChange = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+        checkPaymentStatus({ silent: true });
+      }
+    };
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', handleVisibilityChange);
+    }
+
+    return () => {
+      clearInterval(timer);
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', handleVisibilityChange);
+      }
+    };
+  }, [isPendingPayment, pollingPaused, bookingCode, customerEmail, checkPaymentStatus]);
 
   useEffect(() => {
     let active = true;
@@ -124,53 +159,93 @@ export function BookingResultCard({ booking: initialBooking, showtime, onStartNe
     <Card className="mx-auto max-w-3xl">
       <CardHeader className="space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2 text-emerald-600 dark:text-emerald-400">
-            <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
-            <CardTitle className="text-lg">Đã tạo đơn đặt vé</CardTitle>
-          </div>
-          <Badge variant="secondary">
-            {booking.status === 'confirmed' ? 'Đã xác nhận' : 'Chờ hoàn tất thanh toán'}
+          {isClosed ? (
+            <div className="flex items-center gap-2 text-destructive">
+              <XCircle className="h-5 w-5" aria-hidden="true" />
+              <CardTitle className="text-lg">{isExpired ? 'Đơn đặt vé đã hết hạn' : 'Đơn đặt vé đã bị hủy'}</CardTitle>
+            </div>
+          ) : (
+            <div className="flex items-center gap-2 text-emerald-600 dark:text-emerald-400">
+              <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
+              <CardTitle className="text-lg">{isConfirmed ? 'Thanh toán thành công' : 'Đã tạo đơn đặt vé'}</CardTitle>
+            </div>
+          )}
+          <Badge variant={isClosed ? 'destructive' : isConfirmed ? 'success' : 'secondary'}>
+            {isConfirmed
+              ? 'Đã xác nhận'
+              : isExpired
+                ? 'Đã hết hạn'
+                : isCancelled
+                  ? 'Đã hủy'
+                  : 'Chờ hoàn tất thanh toán'}
           </Badge>
         </div>
         <CardDescription>
-          Vui lòng mở cổng thanh toán để xác nhận giao dịch. Sau khi thanh toán thành công, vé điện tử kèm mã QR có chữ
-          ký sẽ được gửi tới email <strong className="text-foreground">{booking.customerEmail}</strong>.
+          {isConfirmed ? (
+            <>
+              Giao dịch đã được xác nhận. Vé điện tử kèm mã QR có chữ ký đã sẵn sàng và được gửi tới email{' '}
+              <strong className="text-foreground">{booking.customerEmail}</strong>.
+            </>
+          ) : isExpired ? (
+            'Thời hạn thanh toán đã kết thúc và các ghế đã được giải phóng. Vui lòng chọn suất chiếu và đặt vé lại.'
+          ) : isCancelled ? (
+            'Đơn đặt chỗ này đã bị hủy. Vui lòng đặt vé mới nếu bạn vẫn muốn xem phim.'
+          ) : (
+            <>
+              Vui lòng mở cổng thanh toán để xác nhận giao dịch. Sau khi thanh toán thành công, vé điện tử kèm mã QR có
+              chữ ký sẽ được gửi tới email <strong className="text-foreground">{booking.customerEmail}</strong>.
+            </>
+          )}
         </CardDescription>
       </CardHeader>
 
       <CardContent className="space-y-6">
         <div className="grid grid-cols-1 gap-5 sm:grid-cols-12">
-          <div className="flex flex-col items-center justify-center gap-3 rounded-xl border border-border bg-secondary/30 p-4 sm:col-span-5">
-            <div className="flex w-full items-center justify-between gap-2">
-              <span className="text-xs font-medium text-muted-foreground">{qrTitle}</span>
-              <Button type="button" variant="outline" size="sm" onClick={() => setQrModalOpen(true)}>
-                <Maximize2 className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
-                Phóng to QR
-              </Button>
+          {isClosed ? (
+            <div className="flex flex-col items-center justify-center gap-3 rounded-xl border border-destructive/30 bg-destructive/5 p-5 text-center sm:col-span-5">
+              <AlertCircle className="h-10 w-10 text-destructive" aria-hidden="true" />
+              <p className="text-sm font-semibold text-foreground">
+                {isExpired ? 'Mã thanh toán đã hết hiệu lực' : 'Đơn hàng đã bị hủy'}
+              </p>
+              <p className="text-xs text-muted-foreground">
+                {isExpired
+                  ? 'Bạn không thể tiếp tục thanh toán cho đơn này. Hãy quay lại chọn ghế để tạo đơn mới.'
+                  : 'Mã QR thanh toán và vé điện tử không còn hiệu lực.'}
+              </p>
             </div>
-            {qrDataUrl ? (
-              <img
-                src={qrDataUrl}
-                alt={isConfirmed ? `Mã QR vé điện tử ${bookingCode}` : `${qrTitle} cho đơn ${bookingCode}`}
-                width="192"
-                height="192"
-                className="h-44 w-44 rounded-lg bg-white p-2 shadow-xs"
-              />
-            ) : (
-              <div
-                aria-label={`Mã QR cho đơn ${bookingCode}`}
-                className="flex h-44 w-44 flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-border bg-card text-muted-foreground"
-              >
-                <QrCode className="h-12 w-12" aria-hidden="true" />
-                <span className="font-mono text-xs">{bookingCode}</span>
+          ) : (
+            <div className="flex flex-col items-center justify-center gap-3 rounded-xl border border-border bg-secondary/30 p-4 sm:col-span-5">
+              <div className="flex w-full items-center justify-between gap-2">
+                <span className="text-xs font-medium text-muted-foreground">{qrTitle}</span>
+                <Button type="button" variant="outline" size="sm" onClick={() => setQrModalOpen(true)}>
+                  <Maximize2 className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
+                  Phóng to QR
+                </Button>
               </div>
-            )}
-            <p className="text-center text-xs text-muted-foreground">
-              {isConfirmed
-                ? 'Xuất trình mã QR tại cổng soát vé'
-                : 'Vui lòng hoàn tất thanh toán để kích hoạt vé điện tử và nhận mã QR có chữ ký qua email'}
-            </p>
-          </div>
+              {qrDataUrl ? (
+                <img
+                  src={qrDataUrl}
+                  alt={isConfirmed ? `Mã QR vé điện tử ${bookingCode}` : `${qrTitle} cho đơn ${bookingCode}`}
+                  width="192"
+                  height="192"
+                  className="h-44 w-44 rounded-lg bg-white p-2 shadow-xs"
+                />
+              ) : (
+                <div
+                  aria-label={`Mã QR cho đơn ${bookingCode}`}
+                  className="flex h-44 w-44 flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-border bg-card text-muted-foreground"
+                >
+                  <QrCode className="h-12 w-12" aria-hidden="true" />
+                  <span className="font-mono text-xs">{bookingCode}</span>
+                </div>
+              )}
+              <p className="text-center text-xs text-muted-foreground">
+                {isConfirmed
+                  ? 'Xuất trình mã QR tại cổng soát vé'
+                  : 'Vui lòng hoàn tất thanh toán để kích hoạt vé điện tử và nhận mã QR có chữ ký qua email'}
+              </p>
+            </div>
+          )}
 
           <div className="space-y-3 sm:col-span-7">
             <div className="rounded-xl border border-border bg-card p-3">

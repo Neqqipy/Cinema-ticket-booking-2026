@@ -351,6 +351,7 @@ describe('DataTable component and URL state integration', () => {
           pageSize: 2,
           totalItems: 4,
           pageSizeOptions: [2, 5],
+          showPageSize: true,
           onPageChange: vi.fn(),
           onPageSizeChange: vi.fn(),
         }}
@@ -479,6 +480,7 @@ describe('DataTable component and URL state integration', () => {
           page: 1,
           pageSize: 10,
           totalItems: 0,
+          showSummary: true,
           onPageChange,
         }}
       />,
