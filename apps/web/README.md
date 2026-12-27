@@ -27,13 +27,14 @@ Route cần quyền được bảo vệ đồng thời ở hai lớp: `middlewar
 ## 3. Lưu ý bảo mật
 
 - Chỉ gọi REST API JSON của các dịch vụ; không truy cập CSDL trực tiếp.
-- Biến `VITE_*` được nhúng vào bundle phía client - **tuyệt đối không đặt bí mật** vào các biến này. Các biến đang dùng: `VITE_CORE_API_URL`, `VITE_PAYMENT_PUBLIC_URL`, `VITE_ENABLE_DEV_LOGIN` (bị ép tắt khi `VERCEL_ENV=production`).
+- Biến `VITE_*` được nhúng vào bundle phía client - **tuyệt đối không đặt bí mật** vào các biến này. Các biến đang dùng: `VITE_CORE_API_URL`, `VITE_PAYMENT_PUBLIC_URL`, `VITE_GOOGLE_CLIENT_ID`, `VITE_ENABLE_DEV_LOGIN` (bị ép tắt khi `VERCEL_ENV=production`).
 - Kiểm tra quyền phía client chỉ phục vụ điều hướng UI; mọi API vẫn phải kiểm tra `authorize` và `scopeToCinema` phía server.
 
 ## 4. Kiểm thử
 
 ```bash
 npm test -w @cinema/web
-npm run test:coverage -w @cinema/web
+npm test -w @cinema/web -- --coverage
+npm run test:coverage # chạy toàn bộ workspace từ thư mục gốc
 npm run build -w @cinema/web
 ```
