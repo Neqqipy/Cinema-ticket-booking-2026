@@ -12,23 +12,28 @@
 
 ## 2. Danh sách Endpoint chính
 
-| Phương thức | Đường dẫn                      | Quyền truy cập       | Mô tả                                                                                              |
-| ----------- | ------------------------------ | -------------------- | -------------------------------------------------------------------------------------------------- |
-| `GET`       | `/health`                      | Công khai            | Kiểm tra dịch vụ đang chạy                                                                         |
-| `GET`       | `/openapi.json`                | Công khai            | Đặc tả OpenAPI 3.1 sinh từ schema Zod                                                              |
-| `POST`      | `/api/v1/payments/sessions`    | S2S `payment:write`  | Tạo phiên thanh toán giả lập (`201`, `409` nếu đơn đã thanh toán)                                  |
-| `GET`       | `/api/v1/payments`             | S2S `payment:read`   | Danh sách giao dịch có phân trang (`pageSize <= 100`), lọc `bookingCode`/`status`                  |
-| `GET`       | `/api/v1/payments/:id`         | S2S `payment:read`   | Xem chi tiết phiên thanh toán theo UUID (`200`, `404`)                                             |
-| `POST`      | `/api/v1/payments/:id/confirm` | S2S `payment:write`  | Xác nhận `succeeded` hoặc `failed` (`200`, `409` sai trạng thái/trùng đơn)                         |
-| `POST`      | `/api/v1/payments/:id/refund`  | S2S `payment:refund` | Hoàn tiền giao dịch đã `succeeded` (`200`, `409`; `reason` chỉ ghi log `pino`, không lưu cột CSDL) |
-| `GET`       | `/checkout/:id`                | Checkout token       | Trang HTML giả lập thanh toán (escape XSS, nút xác nhận thành công/thất bại)                       |
-| `POST`      | `/checkout/:id/confirm`        | Checkout token       | Nút xác nhận trên trang giả lập, chỉ nhận `outcome` (`200`, `401`, `409`)                          |
+| Phương thức | Đường dẫn                      | Quyền truy cập       | Mô tả                                                                                               |
+| ----------- | ------------------------------ | -------------------- | --------------------------------------------------------------------------------------------------- |
+| `GET`       | `/health`                      | Công khai            | Kiểm tra dịch vụ đang chạy                                                                          |
+| `GET`       | `/openapi.json`                | Công khai            | Đặc tả OpenAPI 3.1 sinh từ schema Zod                                                               |
+| `POST`      | `/api/v1/payments/sessions`    | S2S `payment:write`  | Tạo phiên thanh toán giả lập (`201`, `409` nếu đơn đã thanh toán)                                   |
+| `GET`       | `/api/v1/payments`             | S2S `payment:read`   | Danh sách giao dịch có phân trang (`pageSize <= 100`), lọc `bookingCode`/`status`                   |
+| `GET`       | `/api/v1/payments/:id`         | S2S `payment:read`   | Xem chi tiết phiên thanh toán theo UUID (`200`, `404`)                                              |
+| `POST`      | `/api/v1/payments/:id/confirm` | S2S `payment:write`  | Xác nhận `succeeded` hoặc `failed` (`200`, `409` sai trạng thái/trùng đơn)                          |
+| `POST`      | `/api/v1/payments/:id/refund`  | S2S `payment:refund` | Hoàn tiền giao dịch đã `succeeded` (`200`, `409`; `reason` chỉ ghi log `pino`, không lưu cột CSDL)  |
+| `GET`       | `/checkout/:id`                | Checkout token       | Trang HTML thanh toán giả lập (`PAYMENT_PROVIDER=mock`) hoặc chuyển tiếp SePay (`sepay`)            |
+| `POST`      | `/checkout/:id/confirm`        | Checkout token       | Nút xác nhận trên trang giả lập (`PAYMENT_PROVIDER=mock`), chỉ nhận `outcome` (`200`, `401`, `409`) |
+| `GET`       | `/checkout/:id/return`         | Checkout token       | Trang hiển thị kết quả sau khi SePay chuyển hướng về (`PAYMENT_PROVIDER=sepay`)                     |
+| `POST`      | `/api/v1/webhooks/sepay`       | X-Secret-Key / HMAC  | Nhận IPN từ SePay Sandbox/Production, xác thực chữ ký và xử lý idempotent (`200`, `401`, `422`)     |
 
 Vòng đời trạng thái giao dịch: `pending` -> `succeeded` | `failed`; `succeeded` -> `refunded`.
 
 ## 3. Biến môi trường & CSDL
 
 - Biến bắt buộc: `PAYMENT_PORT`, `PAYMENT_DATABASE_URL`, `PAYMENT_WEBHOOK_HMAC_SECRET`, `CORE_WEBHOOK_URL`, `INTERNAL_API_KEY`, `SERVICE_TOKEN_ED25519_PUBLIC_KEY_BASE64`, `CHECKOUT_TOKEN_SECRET` (xem `.env.example` ở gốc repo); `NODE_ENV` tùy chọn, mặc định `development`; `LOG_LEVEL` tùy chọn, mặc định `info`.
+- Chuyển đổi nhà cung cấp thanh toán qua `PAYMENT_PROVIDER`:
+  - `mock` (mặc định): dùng trang thanh toán giả lập nội bộ, giữ nguyên toàn bộ test tự động và CI.
+  - `sepay` (SePay Test Mode VietQR + Webhook): hiển thị mã VietQR SePay tại `/checkout/:id`, tự kiểm tra trạng thái qua `/checkout/:id/status`, nhận webhook chuyển khoản `POST /api/v1/webhooks/sepay` xác thực bằng `Authorization: Apikey <SEPAY_API_KEY>`. Cần khai báo `SEPAY_BANK_CODE`, `SEPAY_ACCOUNT_NUMBER`, `SEPAY_API_KEY` (tùy chọn `SEPAY_ACCOUNT_NAME`). Tuyệt đối không commit khóa thật vào git.
 - CSDL sở hữu: `cinema_payment`. Migration (Knex 3, ES Module) nằm trong `src/db/migrations`.
 
 | Bảng                   | Ý nghĩa                                                                                                      |
