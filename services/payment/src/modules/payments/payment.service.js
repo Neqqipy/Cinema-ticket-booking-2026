@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { getLogger } from '@cinema/observability';
 import { HttpError } from '../../http/errors.js';
 import { toPaymentDto } from './payment.dto.js';
+import { parseInvoiceNumber } from './sepay-gateway.js';
 
 const PG_UNIQUE_VIOLATION = '23505';
 
@@ -197,6 +198,110 @@ export function createPaymentService({
       const dto = toPaymentDto(updated);
       await notifyWebhookSafely(dto, 'payment.refunded');
       return dto;
+    },
+
+    /**
+     * Xử lý IPN từ cổng thanh toán ngoài (SePay) theo cơ chế idempotent:
+     * - Khóa dòng `FOR UPDATE`, kiểm tra khớp đơn vị tiền tệ và số tiền VND.
+     * - Nếu giao dịch đã ở trạng thái cuối tương ứng (hoặc đã `succeeded`/`refunded`), trả `idempotent: true`
+     *   và KHÔNG gửi trùng webhook sang Core API.
+     */
+    async handleProviderIpn({ invoiceNumber, outcome, amountVnd, currency = 'VND', providerRef }) {
+      const { bookingCode, idPrefix } = parseInvoiceNumber(invoiceNumber);
+
+      if (currency !== 'VND') {
+        throw new HttpError(422, 'PAYMENT_CURRENCY_MISMATCH', `Đơn vị tiền tệ không hỗ trợ: ${currency}`);
+      }
+
+      try {
+        const result = await db.transaction(async (trx) => {
+          const rows = await trx('payment_transactions')
+            .where({ booking_code: bookingCode })
+            .orderBy('created_at', 'desc')
+            .orderBy('id', 'asc')
+            .forUpdate()
+            .select(PAYMENT_COLUMNS);
+
+          const existing = idPrefix
+            ? rows.find((row) => row.id.replace(/-/g, '').toLowerCase().startsWith(idPrefix))
+            : rows[0];
+
+          if (!existing) {
+            throw paymentNotFound();
+          }
+
+          if (outcome === 'succeeded' && Number(existing.amount_vnd) !== amountVnd) {
+            throw new HttpError(
+              422,
+              'PAYMENT_AMOUNT_MISMATCH',
+              `Số tiền IPN (${amountVnd} VND) không khớp số tiền giao dịch (${existing.amount_vnd} VND)`,
+            );
+          }
+
+          if (existing.status === outcome || existing.status === 'succeeded' || existing.status === 'refunded') {
+            return { row: existing, idempotent: true };
+          }
+
+          if (existing.status !== 'pending') {
+            throw new HttpError(
+              409,
+              'PAYMENT_INVALID_STATE',
+              `Không thể cập nhật giao dịch đang ở trạng thái "${existing.status}" sang "${outcome}"`,
+            );
+          }
+
+          const current = now();
+          const finalProviderRef = providerRef || generateProviderRef();
+          const [row] = await trx('payment_transactions')
+            .where({ id: existing.id })
+            .update({
+              status: outcome,
+              provider_ref: finalProviderRef,
+              paid_at: outcome === 'succeeded' ? current : null,
+            })
+            .returning(PAYMENT_COLUMNS);
+
+          return { row, idempotent: false };
+        });
+
+        const dto = toPaymentDto(result.row);
+        if (!result.idempotent) {
+          getLogger(logger)?.info(
+            {
+              transactionId: dto.id,
+              bookingCode: dto.bookingCode,
+              status: dto.status,
+              providerRef: dto.providerRef,
+            },
+            'Đã xử lý IPN từ cổng thanh toán ngoài',
+          );
+          const eventType = outcome === 'succeeded' ? 'payment.succeeded' : 'payment.failed';
+          await notifyWebhookSafely(dto, eventType);
+        } else {
+          getLogger(logger)?.info(
+            { transactionId: dto.id, bookingCode: dto.bookingCode, status: dto.status, providerRef },
+            'Bỏ qua IPN trùng lặp (idempotent)',
+          );
+        }
+        return { transaction: dto, idempotent: result.idempotent };
+      } catch (err) {
+        if (err instanceof HttpError) throw err;
+        if (
+          err?.code === PG_UNIQUE_VIOLATION &&
+          (err.constraint === 'uq_payment_transactions_succeeded_booking' ||
+            err.constraint === 'uq_payment_transactions_provider_ref')
+        ) {
+          const existing = await db('payment_transactions')
+            .where({ booking_code: bookingCode, status: 'succeeded' })
+            .first(PAYMENT_COLUMNS);
+          if (existing) {
+            return { transaction: toPaymentDto(existing), idempotent: true };
+          }
+          if (err.constraint === 'uq_payment_transactions_provider_ref') throw providerRefConflict();
+          throw alreadySucceeded();
+        }
+        throw err;
+      }
     },
   };
 }
