@@ -1,13 +1,15 @@
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ticket } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
+import { useToast } from '@/components/ui/toast-context';
 import { AccountPageHeader } from '@/features/account/AccountPageHeader';
 import { BookingCard } from '@/features/account/BookingCard';
 import { LoadError } from '@/features/account/LoadError';
 import { fetchMyBookings } from '@/features/account/my-bookings-api';
+import { formatCurrency } from '@/lib/intl';
 import { cn } from '@/lib/utils';
 import { PATHS } from '@/routes/paths';
 
@@ -31,12 +33,26 @@ function readFilters(searchParams) {
 
 export function MyBookingsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
+  const queryClient = useQueryClient();
+  const toast = useToast();
   const { page, status } = readFilters(searchParams);
   const query = useQuery({
     queryKey: ['account', 'bookings', { page, status }],
     queryFn: ({ signal }) => fetchMyBookings({ page, status, signal }),
     placeholderData: keepPreviousData,
   });
+
+  function handleBookingCancelled(result) {
+    queryClient.invalidateQueries({ queryKey: ['account', 'bookings'] });
+    if (result) {
+      const detail = result.refunded
+        ? `Đã hoàn ${formatCurrency(result.refundAmountVnd)} cho mã ${result.bookingCode}.`
+        : result.refundStatus === 'pending_reconciliation'
+          ? `Ghế đã được giải phóng. Yêu cầu hoàn ${formatCurrency(result.refundAmountVnd)} đang được đối soát.`
+          : `Đơn ${result.bookingCode} đã được hủy.`;
+      toast.success('Hủy vé thành công', detail);
+    }
+  }
 
   function setFilters(next) {
     const params = new URLSearchParams();
@@ -109,7 +125,7 @@ export function MyBookingsPage() {
         <ul aria-busy={query.isPlaceholderData} className={cn('space-y-4', query.isPlaceholderData && 'opacity-60')}>
           {bookings.map((booking) => (
             <li key={booking.bookingCode}>
-              <BookingCard booking={booking} />
+              <BookingCard booking={booking} onCancelled={handleBookingCancelled} />
             </li>
           ))}
         </ul>

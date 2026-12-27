@@ -1,10 +1,13 @@
 import { Router } from 'express';
 import {
+  BOOKING_CANCEL_RATE_LIMIT_MAX,
+  BOOKING_CANCEL_RATE_LIMIT_WINDOW_MS,
   BOOKING_CREATE_RATE_LIMIT_MAX,
   BOOKING_CREATE_RATE_LIMIT_WINDOW_MS,
   BOOKING_LOOKUP_RATE_LIMIT_MAX,
   BOOKING_LOOKUP_RATE_LIMIT_WINDOW_MS,
   BookingLookupBodySchema,
+  CancelBookingBodySchema,
   CreateBookingBodySchema,
   listMyBookingsQuerySchema,
 } from '@cinema/shared-schemas/bookings';
@@ -26,6 +29,8 @@ import { validateBody, validateQuery } from '../../http/validate.js';
  * @param {number} [deps.rateLimitWindowMs=60000]
  * @param {number} [deps.lookupRateLimitMax=20]
  * @param {number} [deps.lookupRateLimitWindowMs=60000]
+ * @param {number} [deps.cancelRateLimitMax=10]
+ * @param {number} [deps.cancelRateLimitWindowMs=60000]
  */
 export function createBookingsRouter({
   bookingsService,
@@ -34,6 +39,8 @@ export function createBookingsRouter({
   rateLimitWindowMs = BOOKING_CREATE_RATE_LIMIT_WINDOW_MS,
   lookupRateLimitMax = BOOKING_LOOKUP_RATE_LIMIT_MAX,
   lookupRateLimitWindowMs = BOOKING_LOOKUP_RATE_LIMIT_WINDOW_MS,
+  cancelRateLimitMax = BOOKING_CANCEL_RATE_LIMIT_MAX,
+  cancelRateLimitWindowMs = BOOKING_CANCEL_RATE_LIMIT_WINDOW_MS,
 }) {
   const router = Router();
   const maybeAuth = optionalAuthenticate(accessTokens);
@@ -48,11 +55,17 @@ export function createBookingsRouter({
     max: lookupRateLimitMax,
     windowMs: lookupRateLimitWindowMs,
     keyGenerator: (req) =>
-      req.auth?.userId
-        ? `booking-lookup:user:${req.auth.userId}`
-        : `booking-lookup:ip:${req.ip || req.socket?.remoteAddress || 'unknown'}`,
+      req.auth?.userId ? `booking-lookup:user:${req.auth.userId}` : `booking-lookup:ip:${clientIpKey(req)}`,
     code: 'BOOKING_LOOKUP_RATE_LIMITED',
     message: 'Bạn tra cứu vé quá nhanh, vui lòng thử lại sau ít phút',
+  });
+  const cancelRateLimiter = createRateLimiter({
+    max: cancelRateLimitMax,
+    windowMs: cancelRateLimitWindowMs,
+    keyGenerator: (req) =>
+      req.auth?.userId ? `booking-cancel:user:${req.auth.userId}` : `booking-cancel:ip:${clientIpKey(req)}`,
+    code: 'BOOKING_CANCEL_RATE_LIMITED',
+    message: 'Bạn gửi yêu cầu hủy vé quá nhanh, vui lòng thử lại sau ít phút',
   });
 
   router.use((_req, res, next) => {
@@ -70,6 +83,16 @@ export function createBookingsRouter({
     const data = await bookingsService.lookupBookingByCode({
       bookingCode: req.body.bookingCode,
       email: req.body.email,
+    });
+    res.json({ data });
+  });
+
+  router.post('/cancel', maybeAuth, cancelRateLimiter, validateBody(CancelBookingBodySchema), async (req, res) => {
+    const data = await bookingsService.cancelBooking({
+      bookingCode: req.body.bookingCode,
+      email: req.body.email,
+      reason: req.body.reason,
+      userId: req.auth?.userId ?? null,
     });
     res.json({ data });
   });
