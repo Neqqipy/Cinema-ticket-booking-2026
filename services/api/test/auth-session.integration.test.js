@@ -29,9 +29,11 @@ describe.skipIf(!DB_URL)('Auth API: đăng nhập JWT và xoay vòng refresh tok
   let clock;
   let app;
   let logLines;
+  let googleOAuthVerifier;
 
   const login = (email = VERIFIED_EMAIL, password = PASSWORD) =>
     request(app).post('/api/v1/auth/login').send({ email, password });
+  const loginWithGoogle = (code = 'google-code') => request(app).post('/api/v1/auth/google').send({ code });
   const refresh = (token) => request(app).post('/api/v1/auth/refresh').set('Cookie', `refresh_token=${token}`);
   const me = (accessToken) => request(app).get('/api/v1/auth/me').set('Authorization', `Bearer ${accessToken}`);
   const advance = (ms) => {
@@ -59,6 +61,7 @@ describe.skipIf(!DB_URL)('Auth API: đăng nhập JWT và xoay vòng refresh tok
 
     clock = new Date('2026-12-21T08:00:00Z');
     logLines = [];
+    googleOAuthVerifier = { verifyAuthorizationCode: vi.fn() };
     const now = () => clock;
     app = createApp({
       logger: createLogger({
@@ -76,6 +79,7 @@ describe.skipIf(!DB_URL)('Auth API: đăng nhập JWT và xoay vòng refresh tok
           audience: 'cinema-web-client',
           now,
         }),
+        googleOAuthVerifier,
         bcryptRounds: 4,
         now,
       }),
@@ -271,6 +275,106 @@ describe.skipIf(!DB_URL)('Auth API: đăng nhập JWT và xoay vòng refresh tok
       expect(loggedOut.status).toBe(204);
       expect([200, 401]).toContain(refreshed.status);
       expect(await db('refresh_tokens').whereNull('revoked_at')).toHaveLength(0);
+    });
+  });
+
+  describe('POST /api/v1/auth/google', () => {
+    it('tạo mới tài khoản customer khi email chưa tồn tại và cấp phiên đăng nhập bình thường', async () => {
+      googleOAuthVerifier.verifyAuthorizationCode.mockResolvedValue({
+        sub: 'google-new-1',
+        email: 'khach.moi@example.com',
+        fullName: 'Lê Khách Mới',
+      });
+
+      const res = await loginWithGoogle('code-new');
+
+      expect(res.status).toBe(200);
+      expect(res.body.data.user).toMatchObject({
+        email: 'khach.moi@example.com',
+        fullName: 'Lê Khách Mới',
+        role: 'customer',
+        emailVerified: true,
+      });
+      const row = await db('users').where({ email: 'khach.moi@example.com' }).first();
+      expect(row.password_hash).toBeNull();
+      expect(row.google_sub).toBe('google-new-1');
+
+      // Tài khoản chỉ đăng nhập Google không thể đăng nhập bằng mật khẩu.
+      const pwRes = await login('khach.moi@example.com', PASSWORD);
+      expect(pwRes.status).toBe(401);
+      expect(pwRes.body.error.code).toBe('INVALID_CREDENTIALS');
+    });
+
+    it('liên kết email khách hàng đã tồn tại nhưng giữ nguyên mật khẩu cũ', async () => {
+      const before = await db('users').where({ email: VERIFIED_EMAIL }).first();
+      googleOAuthVerifier.verifyAuthorizationCode.mockResolvedValue({
+        sub: 'google-link-1',
+        email: VERIFIED_EMAIL,
+        fullName: 'Tên Google Khác',
+      });
+
+      const res = await loginWithGoogle('code-link');
+
+      expect(res.status).toBe(200);
+      expect(res.body.data.user.id).toBe(before.id);
+      const after = await db('users').where({ id: before.id }).first();
+      expect(after.google_sub).toBe('google-link-1');
+      expect(after.password_hash).toBe(before.password_hash);
+
+      // Mật khẩu cũ vẫn đăng nhập bình thường.
+      await login(VERIFIED_EMAIL, PASSWORD).expect(200);
+    });
+
+    it('từ chối 403 GOOGLE_LOGIN_ROLE_FORBIDDEN với tài khoản admin, manager và staff', async () => {
+      const passwordHash = await hashPassword(PASSWORD, 4);
+      await db('users').insert([
+        { email: 'admin.test@example.com', password_hash: passwordHash, full_name: 'Admin', role: 'admin' },
+        { email: 'manager.test@example.com', password_hash: passwordHash, full_name: 'Manager', role: 'manager' },
+        { email: 'staff.test@example.com', password_hash: passwordHash, full_name: 'Staff', role: 'staff' },
+      ]);
+
+      for (const email of ['admin.test@example.com', 'manager.test@example.com', 'staff.test@example.com']) {
+        googleOAuthVerifier.verifyAuthorizationCode.mockResolvedValueOnce({
+          sub: `sub-${email}`,
+          email,
+          fullName: 'Internal User',
+        });
+        const res = await loginWithGoogle('code-internal');
+        expect(res.status).toBe(403);
+        expect(res.body.error.code).toBe('GOOGLE_LOGIN_ROLE_FORBIDDEN');
+        expect(refreshTokenOf(res)).toBeUndefined();
+      }
+      expect(await db('refresh_tokens').count('* as count').first()).toEqual({ count: '0' });
+    });
+
+    it('409 GOOGLE_ACCOUNT_CONFLICT khi email đã liên kết tài khoản Google khác', async () => {
+      await db('users').where({ email: VERIFIED_EMAIL }).update({ google_sub: 'google-sub-cu' });
+      googleOAuthVerifier.verifyAuthorizationCode.mockResolvedValue({
+        sub: 'google-sub-khac',
+        email: VERIFIED_EMAIL,
+        fullName: 'Khách',
+      });
+
+      const res = await loginWithGoogle('code-conflict');
+
+      expect(res.status).toBe(409);
+      expect(res.body.error.code).toBe('GOOGLE_ACCOUNT_CONFLICT');
+    });
+
+    it('hai request Google đồng thời cho cùng một email mới đều thành công, chỉ tạo 1 user', async () => {
+      googleOAuthVerifier.verifyAuthorizationCode.mockResolvedValue({
+        sub: 'google-race-1',
+        email: 'song.song@example.com',
+        fullName: 'Song Song',
+      });
+
+      const [r1, r2] = await Promise.all([loginWithGoogle('code-1'), loginWithGoogle('code-2')]);
+
+      expect(r1.status).toBe(200);
+      expect(r2.status).toBe(200);
+      expect(r1.body.data.user.id).toBe(r2.body.data.user.id);
+      const users = await db('users').where({ email: 'song.song@example.com' });
+      expect(users).toHaveLength(1);
     });
   });
 });
