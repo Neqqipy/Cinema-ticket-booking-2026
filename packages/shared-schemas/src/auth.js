@@ -91,3 +91,12 @@ export const verifyEmailBodySchema = z.object({
     .min(1, 'Mã xác thực là bắt buộc')
     .max(256, 'Mã xác thực không hợp lệ'),
 });
+
+/** Body của `POST /api/v1/auth/google`: mã ủy quyền OAuth 2.0 trả về từ Google Identity Services. */
+export const googleLoginBodySchema = z.object({
+  code: z
+    .string({ error: 'Mã xác thực Google là bắt buộc' })
+    .trim()
+    .min(1, 'Mã xác thực Google là bắt buộc')
+    .max(2048, 'Mã xác thực Google không hợp lệ'),
+});
