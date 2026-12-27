@@ -201,16 +201,39 @@ export function createPaymentService({
     },
 
     /**
-     * Xử lý IPN từ cổng thanh toán ngoài (SePay) theo cơ chế idempotent:
-     * - Khóa dòng `FOR UPDATE`, kiểm tra khớp đơn vị tiền tệ và số tiền VND.
-     * - Nếu giao dịch đã ở trạng thái cuối tương ứng (hoặc đã `succeeded`/`refunded`), trả `idempotent: true`
-     *   và KHÔNG gửi trùng webhook sang Core API.
+     * Xử lý Webhook từ cổng thanh toán ngoài (SePay) theo cơ chế idempotent + đối soát:
+     * - Khóa dòng `FOR UPDATE`, kiểm tra khớp đơn vị tiền tệ và số tiền VND (lệch tiền -> log `warn` đầy đủ để đối soát).
+     * - Phân biệt rõ gửi lặp cùng `id` (idempotent) với khách chuyển thêm lần 2 khác `id` (log `warn` cần hoàn tiền thủ công).
+     * - Nếu Core API lỗi tạm thời (`5xx`/timeout) khiến `webhook_deliveries.delivered_at` vẫn null, trả `503` để SePay
+     *   retry; khi retry về, gửi tiếp sang Core API với cùng `event_id` để đảm bảo khách không bị mất vé.
      */
-    async handleProviderIpn({ invoiceNumber, outcome, amountVnd, currency = 'VND', providerRef }) {
+    async handleProviderIpn({ invoiceNumber, outcome, amountVnd, currency = 'VND', providerRef, sepayId = null }) {
       const { bookingCode, idPrefix } = parseInvoiceNumber(invoiceNumber);
 
       if (currency !== 'VND') {
         throw new HttpError(422, 'PAYMENT_CURRENCY_MISMATCH', `Đơn vị tiền tệ không hỗ trợ: ${currency}`);
+      }
+
+      async function ensureCoreWebhookDelivered(dto, eventType) {
+        if (!webhookDispatcher) return;
+        const delivery = await webhookDispatcher.dispatch({ transaction: dto, eventType });
+        if (!delivery?.delivered) {
+          getLogger(logger)?.warn(
+            {
+              transactionId: dto.id,
+              bookingCode: dto.bookingCode,
+              eventType,
+              eventId: delivery?.eventId ?? null,
+              httpStatus: delivery?.httpStatus ?? null,
+            },
+            'Chưa gửi được webhook thanh toán sang Core API, trả 503 để SePay thử lại',
+          );
+          throw new HttpError(
+            503,
+            'CORE_WEBHOOK_DELIVERY_FAILED',
+            'Chưa thể đồng bộ kết quả thanh toán sang Core API, vui lòng thử lại sau',
+          );
+        }
       }
 
       try {
@@ -231,15 +254,29 @@ export function createPaymentService({
           }
 
           if (outcome === 'succeeded' && Number(existing.amount_vnd) !== amountVnd) {
+            getLogger(logger)?.warn(
+              {
+                sepayId,
+                transactionId: existing.id,
+                bookingCode: existing.booking_code,
+                providerRef,
+                expectedAmountVnd: Number(existing.amount_vnd),
+                receivedAmountVnd: amountVnd,
+              },
+              'Nhận chuyển khoản SePay lệch số tiền so với đơn đặt chỗ, cần đối soát thủ công',
+            );
             throw new HttpError(
               422,
               'PAYMENT_AMOUNT_MISMATCH',
-              `Số tiền IPN (${amountVnd} VND) không khớp số tiền giao dịch (${existing.amount_vnd} VND)`,
+              `Số tiền Webhook (${amountVnd} VND) không khớp số tiền giao dịch (${existing.amount_vnd} VND)`,
             );
           }
 
           if (existing.status === outcome || existing.status === 'succeeded' || existing.status === 'refunded') {
-            return { row: existing, idempotent: true };
+            const isDifferentTransfer = Boolean(
+              providerRef && existing.provider_ref && existing.provider_ref !== providerRef,
+            );
+            return { row: existing, idempotent: true, isDifferentTransfer };
           }
 
           if (existing.status !== 'pending') {
@@ -261,29 +298,50 @@ export function createPaymentService({
             })
             .returning(PAYMENT_COLUMNS);
 
-          return { row, idempotent: false };
+          return { row, idempotent: false, isDifferentTransfer: false };
         });
 
         const dto = toPaymentDto(result.row);
+        const eventType = outcome === 'succeeded' ? 'payment.succeeded' : 'payment.failed';
+
         if (!result.idempotent) {
           getLogger(logger)?.info(
             {
+              sepayId,
               transactionId: dto.id,
               bookingCode: dto.bookingCode,
               status: dto.status,
               providerRef: dto.providerRef,
             },
-            'Đã xử lý IPN từ cổng thanh toán ngoài',
+            'Đã cập nhật giao dịch từ Webhook SePay',
           );
-          const eventType = outcome === 'succeeded' ? 'payment.succeeded' : 'payment.failed';
-          await notifyWebhookSafely(dto, eventType);
-        } else {
-          getLogger(logger)?.info(
-            { transactionId: dto.id, bookingCode: dto.bookingCode, status: dto.status, providerRef },
-            'Bỏ qua IPN trùng lặp (idempotent)',
-          );
+          await ensureCoreWebhookDelivered(dto, eventType);
+          return { transaction: dto, idempotent: false };
         }
-        return { transaction: dto, idempotent: result.idempotent };
+
+        if (result.isDifferentTransfer) {
+          getLogger(logger)?.warn(
+            {
+              sepayId,
+              transactionId: dto.id,
+              bookingCode: dto.bookingCode,
+              status: dto.status,
+              existingProviderRef: dto.providerRef,
+              duplicateProviderRef: providerRef,
+              receivedAmountVnd: amountVnd,
+            },
+            'Khách chuyển khoản thêm lần nữa cho đơn đã thanh toán, cần đối soát hoàn tiền thủ công',
+          );
+          return { transaction: dto, idempotent: true, duplicatePayment: true };
+        }
+
+        // Cùng `id` gửi lặp lại: nếu lần trước Core API lỗi chưa giao được (`delivered_at` null), gửi tiếp ngay.
+        await ensureCoreWebhookDelivered(dto, eventType);
+        getLogger(logger)?.info(
+          { sepayId, transactionId: dto.id, bookingCode: dto.bookingCode, status: dto.status, providerRef },
+          'Bỏ qua Webhook SePay trùng lặp (idempotent)',
+        );
+        return { transaction: dto, idempotent: true };
       } catch (err) {
         if (err instanceof HttpError) throw err;
         if (
@@ -295,7 +353,24 @@ export function createPaymentService({
             .where({ booking_code: bookingCode, status: 'succeeded' })
             .first(PAYMENT_COLUMNS);
           if (existing) {
-            return { transaction: toPaymentDto(existing), idempotent: true };
+            const dto = toPaymentDto(existing);
+            if (providerRef && existing.provider_ref && existing.provider_ref !== providerRef) {
+              getLogger(logger)?.warn(
+                {
+                  sepayId,
+                  transactionId: dto.id,
+                  bookingCode: dto.bookingCode,
+                  existingProviderRef: dto.providerRef,
+                  duplicateProviderRef: providerRef,
+                  receivedAmountVnd: amountVnd,
+                },
+                'Khách chuyển khoản thêm lần nữa cho đơn đã thanh toán, cần đối soát hoàn tiền thủ công',
+              );
+              return { transaction: dto, idempotent: true, duplicatePayment: true };
+            }
+            const eventType = outcome === 'succeeded' ? 'payment.succeeded' : 'payment.failed';
+            await ensureCoreWebhookDelivered(dto, eventType);
+            return { transaction: dto, idempotent: true };
           }
           if (err.constraint === 'uq_payment_transactions_provider_ref') throw providerRefConflict();
           throw alreadySucceeded();

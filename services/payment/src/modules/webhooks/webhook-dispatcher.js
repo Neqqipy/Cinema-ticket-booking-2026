@@ -43,7 +43,26 @@ export function createWebhookDispatcher({
 }) {
   return {
     async dispatch({ transaction, eventType }) {
-      const eventId = generateEventId();
+      const lookupQuery = db('webhook_deliveries').where({ transaction_id: transaction.id, event_type: eventType });
+      const existingDelivery =
+        typeof lookupQuery?.orderBy === 'function'
+          ? await lookupQuery
+              .orderBy('created_at', 'desc')
+              .first(['id', 'event_id', 'attempts', 'http_status', 'delivered_at'])
+          : null;
+
+      if (existingDelivery?.delivered_at) {
+        return {
+          deliveryId: existingDelivery.id,
+          eventId: existingDelivery.event_id,
+          eventType,
+          delivered: true,
+          attempts: Number(existingDelivery.attempts) || 0,
+          httpStatus: existingDelivery.http_status ?? 200,
+        };
+      }
+
+      const eventId = existingDelivery?.event_id ?? generateEventId();
       const occurredAt = now();
 
       const payload = {
@@ -57,21 +76,26 @@ export function createWebhookDispatcher({
       };
       const rawBody = Buffer.from(JSON.stringify(payload), 'utf8');
 
-      const [delivery] = await db('webhook_deliveries')
-        .insert({
-          event_id: eventId,
-          transaction_id: transaction.id,
-          event_type: eventType,
-          attempts: 0,
-        })
-        .returning(['id', 'event_id']);
+      let delivery = existingDelivery;
+      const priorAttempts = Number(existingDelivery?.attempts) || 0;
+      if (!delivery) {
+        const [inserted] = await db('webhook_deliveries')
+          .insert({
+            event_id: eventId,
+            transaction_id: transaction.id,
+            event_type: eventType,
+            attempts: 0,
+          })
+          .returning(['id', 'event_id']);
+        delivery = inserted;
+      }
 
       let lastHttpStatus = null;
       let delivered = false;
-      let attempts = 0;
+      let attempts = priorAttempts;
 
       for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
-        attempts = attempt;
+        attempts = priorAttempts + attempt;
         const attemptTime = now();
         const timestamp = String(Math.floor(attemptTime.getTime() / 1000));
         const signature = signWebhookPayload({ secret, timestamp, rawBody });
@@ -95,7 +119,7 @@ export function createWebhookDispatcher({
           await db('webhook_deliveries')
             .where({ id: delivery.id })
             .update({
-              attempts: attempt,
+              attempts,
               http_status: response.status,
               last_attempt_at: attemptTime,
               ...(isSuccess ? { delivered_at: attemptTime } : {}),
@@ -104,7 +128,7 @@ export function createWebhookDispatcher({
           if (isSuccess) {
             delivered = true;
             getLogger(logger)?.info(
-              { eventId, eventType, transactionId: transaction.id, httpStatus: response.status, attempts: attempt },
+              { eventId, eventType, transactionId: transaction.id, httpStatus: response.status, attempts },
               'Đã gửi webhook thanh toán thành công',
             );
             break;
@@ -113,7 +137,7 @@ export function createWebhookDispatcher({
           // Không retry các lỗi 4xx (client/signature/validation error)
           if (response.status < 500) {
             getLogger(logger)?.warn(
-              { eventId, eventType, transactionId: transaction.id, httpStatus: response.status, attempts: attempt },
+              { eventId, eventType, transactionId: transaction.id, httpStatus: response.status, attempts },
               'Core API từ chối webhook thanh toán (4xx)',
             );
             break;
@@ -121,11 +145,11 @@ export function createWebhookDispatcher({
         } catch (err) {
           lastHttpStatus = null;
           await db('webhook_deliveries').where({ id: delivery.id }).update({
-            attempts: attempt,
+            attempts,
             last_attempt_at: attemptTime,
           });
           getLogger(logger)?.warn(
-            { eventId, eventType, transactionId: transaction.id, attempts: attempt, err: err?.message },
+            { eventId, eventType, transactionId: transaction.id, attempts, err: err?.message },
             'Lỗi mạng khi gửi webhook thanh toán',
           );
         }

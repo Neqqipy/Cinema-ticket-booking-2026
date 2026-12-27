@@ -5,9 +5,10 @@ import { z } from 'zod';
 export const SEPAY_QR_ORIGIN = 'https://qr.sepay.vn';
 
 const INVOICE_WITH_PREFIX_RE = /^(CVN-[A-Z0-9-]+)-([0-9A-F]{8})$/;
-const BOOKING_CODE_IN_TEXT_RE = /\b(CVN-[A-Z0-9]{4,16}(?:-[A-Z0-9]{2,12})*)\b/i;
-const COMPACT_YEAR_BOOKING_CODE_RE = /\bCVN(\d{4})([A-Z0-9]{4,12})\b/i;
-const COMPACT_SHORT_BOOKING_CODE_RE = /\bCVN([A-Z0-9]{6,12})\b/i;
+/** Mã đặt chỗ thật do Core API sinh: `CVN-` + đúng 8 ký tự chữ/số (cho phép dấu `-`, khoảng trắng hoặc nối liền). */
+const REAL_BOOKING_CODE_RE = /\bCVN(?:[-\s])?([A-Z0-9]{8})(?![A-Z0-9])/i;
+/** Mã đặt chỗ mẫu trong seed/test dạng `CVN-YYYY-XXXX`. */
+const SEED_BOOKING_CODE_RE = /\bCVN-(\d{4})-([A-Z0-9]{4,8})(?![A-Z0-9])/i;
 
 /** Schema kiểm chứng payload Webhook chuyển khoản ngân hàng SePay (Test Mode / VietQR) bằng Zod 4. */
 export const sepayBankWebhookPayloadSchema = z
@@ -53,18 +54,17 @@ export function parseInvoiceNumber(invoiceNumber) {
 }
 
 /**
- * Trích xuất mã đặt chỗ (`CVN-X9EHYGYJ`, `CVN-2026-0001` hoặc dạng bỏ dấu gạch do ngân hàng chuẩn hóa)
- * từ trường `code` hoặc nội dung chuyển khoản `content` của SePay Webhook.
+ * Trích xuất mã đặt chỗ từ trường `code` hoặc nội dung chuyển khoản `content` của SePay Webhook.
+ * Ưu tiên khớp đúng mã đặt chỗ thật 8 ký tự (`CVN-2345ABCD`, `CVN2345ABCD`, `CVN EFGJ2345`,
+ * `CVN-EFGH2345-CHUYEN TIEN`), sau đó mới thử định dạng mã seed (`CVN-2026-0001`).
  */
 export function extractInvoiceFromTransfer({ code, content }) {
   const candidates = [code, content].filter(Boolean).map((v) => String(v).trim());
   for (const text of candidates) {
-    const dashed = BOOKING_CODE_IN_TEXT_RE.exec(text);
-    if (dashed) return dashed[1].toUpperCase();
-    const compactYear = COMPACT_YEAR_BOOKING_CODE_RE.exec(text);
-    if (compactYear) return `CVN-${compactYear[1]}-${compactYear[2].toUpperCase()}`;
-    const compactShort = COMPACT_SHORT_BOOKING_CODE_RE.exec(text);
-    if (compactShort) return `CVN-${compactShort[1].toUpperCase()}`;
+    const realMatch = REAL_BOOKING_CODE_RE.exec(text);
+    if (realMatch) return `CVN-${realMatch[1].toUpperCase()}`;
+    const seedMatch = SEED_BOOKING_CODE_RE.exec(text);
+    if (seedMatch) return `CVN-${seedMatch[1]}-${seedMatch[2].toUpperCase()}`;
   }
   return '';
 }
@@ -132,7 +132,10 @@ export function createSepayGateway({ bankCode = 'VCB', accountNumber, accountNam
       return { ok: true, method: 'apikey' };
     },
 
-    /** Kiểm chứng và chuẩn hóa payload Webhook chuyển khoản ngân hàng SePay. */
+    /**
+     * Kiểm chứng và chuẩn hóa payload Webhook chuyển khoản ngân hàng SePay.
+     * Khóa chống trùng chính thức theo tài liệu SePay là `id` -> lưu `providerRef = SEPAY-TX-<id>`.
+     */
     parseIpnPayload(body) {
       const parsed = sepayBankWebhookPayloadSchema.safeParse(body);
       if (!parsed.success) {
@@ -140,16 +143,20 @@ export function createSepayGateway({ bankCode = 'VCB', accountNumber, accountNam
       }
 
       const data = parsed.data;
+      const sepayId = String(data.id);
+      const providerRef = `SEPAY-TX-${sepayId}`;
+
       if (data.transferType !== 'in') {
         return {
           ok: true,
           event: {
             notificationType: 'BANK_TRANSFER_OUT',
             outcome: null,
+            sepayId,
             invoiceNumber: '',
             amountVnd: Math.round(data.transferAmount),
             currency: 'VND',
-            providerRef: `SEPAY-TX-${data.id}`,
+            providerRef,
           },
         };
       }
@@ -167,16 +174,16 @@ export function createSepayGateway({ bankCode = 'VCB', accountNumber, accountNam
         };
       }
 
-      const refSuffix = data.referenceCode || String(data.id);
       return {
         ok: true,
         event: {
           notificationType: 'BANK_TRANSFER_IN',
           outcome: 'succeeded',
+          sepayId,
           invoiceNumber,
           amountVnd: Math.round(data.transferAmount),
           currency: 'VND',
-          providerRef: `SEPAY-${refSuffix}`,
+          providerRef,
         },
       };
     },

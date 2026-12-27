@@ -3,8 +3,8 @@ import { getLogger } from '@cinema/observability';
 import { HttpError } from '../../http/errors.js';
 
 /**
- * Router nhận IPN công khai từ SePay Payment Gateway (`POST /api/v1/webhooks/sepay`).
- * Không dùng xác thực S2S nội bộ; xác thực bằng `X-SePay-Signature` + `X-SePay-Timestamp` hoặc `X-Secret-Key`.
+ * Router nhận Webhook công khai từ SePay (`POST /api/v1/webhooks/sepay`).
+ * Không dùng xác thực S2S nội bộ; xác thực bằng header `Authorization: Apikey <SEPAY_API_KEY>`.
  */
 export function createSepayWebhookRouter({ paymentService, sepayGateway, logger }) {
   const router = Router();

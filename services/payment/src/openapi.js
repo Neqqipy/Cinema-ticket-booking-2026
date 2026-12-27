@@ -253,6 +253,7 @@ export const openApiDocument = {
           404: errorResponse('Không tìm thấy giao dịch tương ứng mã đặt chỗ'),
           409: errorResponse('Trạng thái giao dịch không hợp lệ để cập nhật'),
           422: errorResponse('Payload Webhook không hợp lệ hoặc lệch số tiền VND'),
+          503: errorResponse('Chưa đồng bộ được kết quả sang Core API, SePay cần thử lại'),
         },
       },
     },
