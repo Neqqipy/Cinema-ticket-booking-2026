@@ -1,4 +1,5 @@
 import { getLogger } from '@cinema/observability';
+import { ASSISTANT_HISTORY_CONTENT_MAX_LENGTH } from '@cinema/shared-schemas/assistant';
 import { GeminiError } from '../../clients/gemini-client.js';
 import { HttpError } from '../../http/errors.js';
 import { buildSystemInstruction } from './assistant.prompt.js';
@@ -15,14 +16,29 @@ const UPSTREAM_ERRORS = {
   failed: [502, 'ASSISTANT_FAILED', 'Trợ lý đang gặp sự cố, bạn vui lòng thử lại sau nhé'],
 };
 
-/** Đổi lịch sử chat sang định dạng Gemini; hội thoại phải mở đầu bằng lượt của khách. */
+/**
+ * Đổi lịch sử chat sang định dạng Gemini: mở đầu bằng lượt của khách, `user` và `model` xen kẽ nhau.
+ * Các lượt liền nhau cùng vai trò được gộp thành một.
+ */
 function toGeminiContents(history, message) {
-  const firstUserIndex = history.findIndex((item) => item.role === 'user');
-  const turns = firstUserIndex === -1 ? [] : history.slice(firstUserIndex);
-  return [...turns, { role: 'user', content: message }].map((item) => ({
-    role: item.role === 'assistant' ? 'model' : 'user',
-    parts: [{ text: item.content }],
-  }));
+  const contents = [];
+  for (const item of [...history, { role: 'user', content: message }]) {
+    const role = item.role === 'assistant' ? 'model' : 'user';
+    const previous = contents.at(-1);
+    if (!previous && role === 'model') continue;
+    if (previous?.role === role) {
+      previous.parts.push({ text: item.content });
+    } else {
+      contents.push({ role, parts: [{ text: item.content }] });
+    }
+  }
+  return contents;
+}
+
+/** Client gửi lại câu trả lời trong `history`, nên không được dài hơn giới hạn của schema. */
+function limitReply(text) {
+  if (text.length <= ASSISTANT_HISTORY_CONTENT_MAX_LENGTH) return text;
+  return `${text.slice(0, ASSISTANT_HISTORY_CONTENT_MAX_LENGTH - 3)}...`;
 }
 
 /**
@@ -79,7 +95,7 @@ export function createAssistantService({
           contents: toGeminiContents(history, message),
         });
         // Giao diện hiển thị văn bản thường nên bỏ dấu in đậm nếu mô hình vẫn dùng Markdown.
-        return { reply: text.replaceAll('**', '') };
+        return { reply: limitReply(text.replaceAll('**', '')) };
       } catch (err) {
         if (!(err instanceof GeminiError)) throw err;
         getLogger(logger)?.warn(

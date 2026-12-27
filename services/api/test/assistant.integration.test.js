@@ -50,6 +50,27 @@ describe.skipIf(!DB_URL)('Ngữ cảnh trợ lý ảo (PostgreSQL 17)', () => {
     for (const price of ['ghế thường 135', 'ghế VIP 155', 'ghế đôi 245']) expect(saturday3d).toContain(price);
   });
 
+  it('bỏ suất ở phòng tạm ngưng và suất của phim đã ngừng chiếu', async () => {
+    const now = new Date('2026-12-22T09:00:00.000Z');
+    const [first, second] = await db('showtimes')
+      .where({ status: 'on_sale' })
+      .where('starts_at', '>', now)
+      .orderBy('starts_at')
+      .select('id', 'movie_id', 'auditorium_id');
+    const total = (await loadContext(now)).showtimes.length;
+
+    const { status } = await db('movies').where({ id: first.movie_id }).first('status');
+    await db('movies').where({ id: first.movie_id }).update({ status: 'ended' });
+    const withoutEnded = await loadContext(now);
+    await db('movies').where({ id: first.movie_id }).update({ status });
+    expect(withoutEnded.showtimes.length).toBeLessThan(total);
+
+    await db('auditoriums').where({ id: second.auditorium_id }).update({ is_active: false });
+    const withoutRoom = await loadContext(now);
+    await db('auditoriums').where({ id: second.auditorium_id }).update({ is_active: true });
+    expect(withoutRoom.showtimes.length).toBeLessThan(total);
+  });
+
   it('bỏ phim đã ngừng chiếu và suất ngoài 7 ngày tới', async () => {
     const context = await loadContext(new Date('2026-12-10T00:00:00.000Z'));
     const ended = await db('movies').where({ status: 'ended' }).pluck('title');

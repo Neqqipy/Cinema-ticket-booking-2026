@@ -84,6 +84,47 @@ describe('POST /api/v1/assistant/chat', () => {
     expect(systemInstruction).not.toContain('11:59');
   });
 
+  it('gộp các lượt liền nhau cùng vai trò để user và model luôn xen kẽ', async () => {
+    const { service, llmClient } = buildService();
+    await post(createApp({ assistantService: service }), {
+      message: 'Câu 3',
+      history: [
+        { role: 'user', content: 'Câu 1' },
+        { role: 'user', content: 'Câu 2' },
+        { role: 'assistant', content: 'Trả lời 1' },
+        { role: 'assistant', content: 'Trả lời 2' },
+      ],
+    }).expect(200);
+
+    expect(llmClient.generateText.mock.calls[0][0].contents).toEqual([
+      { role: 'user', parts: [{ text: 'Câu 1' }, { text: 'Câu 2' }] },
+      { role: 'model', parts: [{ text: 'Trả lời 1' }, { text: 'Trả lời 2' }] },
+      { role: 'user', parts: [{ text: 'Câu 3' }] },
+    ]);
+
+    await service.chat({ message: 'Câu 2', history: [{ role: 'user', content: 'Câu 1' }] });
+    expect(llmClient.generateText.mock.calls[1][0].contents).toEqual([
+      { role: 'user', parts: [{ text: 'Câu 1' }, { text: 'Câu 2' }] },
+    ]);
+  });
+
+  it('câu trả lời quá dài được cắt để gửi lại trong history không bị 422', async () => {
+    const llmClient = { generateText: vi.fn(async () => 'a'.repeat(4500)) };
+    const app = createApp({ assistantService: buildService({ llmClient }).service });
+    const first = await post(app, { message: 'a' }).expect(200);
+    const { reply } = first.body.data;
+    expect(reply).toHaveLength(4000);
+    expect(reply.endsWith('a...')).toBe(true);
+
+    await post(app, {
+      message: 'b',
+      history: [
+        { role: 'user', content: 'a' },
+        { role: 'assistant', content: reply },
+      ],
+    }).expect(200);
+  });
+
   it.each([
     [{}],
     [{ message: '   ' }],

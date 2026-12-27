@@ -80,6 +80,8 @@ export function createAssistantContextLoader({ db }) {
         .join('auditoriums as a', 'a.id', 's.auditorium_id')
         .where('s.status', 'on_sale')
         .where('c.is_active', true)
+        .where('a.is_active', true)
+        .whereNot('m.status', 'ended')
         .where('s.starts_at', '>', now)
         .where('s.starts_at', '<', new Date(now.getTime() + SHOWTIME_WINDOW_DAYS * DAY_MS))
         .orderBy([

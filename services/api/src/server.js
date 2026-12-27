@@ -135,8 +135,7 @@ const assistantService = createAssistantService({
   policy: {
     seatHoldMinutes: Math.floor(env.SEAT_HOLD_TTL_SECONDS / 60),
     maxSeats: env.SEAT_HOLD_MAX_SEATS,
-    // BR-05: ngưỡng hủy vé 2 giờ. Khi #43 merge, dùng chung biến BOOKING_CANCEL_MIN_MINUTES_BEFORE_SHOWTIME.
-    cancelMinMinutes: 120,
+    cancelMinMinutes: env.BOOKING_CANCEL_MIN_MINUTES_BEFORE_SHOWTIME,
   },
   logger,
 });
