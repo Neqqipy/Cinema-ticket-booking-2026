@@ -1,10 +1,10 @@
-import { useContext, useState } from 'react';
+import { useContext, useEffect, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { AuthStoreContext } from '@/features/auth/auth-context';
 import { getAuthSession } from '@/features/auth/auth-session';
 import { FormAlert } from '@/features/auth/FormAlert';
-import { getGoogleClientId, requestGoogleAuthCode } from '@/features/auth/google-gsi';
+import { getGoogleClientId, loadGoogleIdentityScript, requestGoogleAuthCode } from '@/features/auth/google-gsi';
 
 function GoogleIcon() {
   return (
@@ -39,6 +39,12 @@ export function GoogleAuthButton({ children = 'Tiếp tục với Google', clien
   const [errorMessage, setErrorMessage] = useState('');
   const isConfigured = Boolean(clientId);
 
+  // Tải sẵn script GIS ngay khi nút hiển thị để lần bấm đầu mở popup tức thì, tránh bị trình duyệt chặn popup khi mạng chậm.
+  useEffect(() => {
+    if (!isConfigured) return;
+    loadGoogleIdentityScript().catch(() => {});
+  }, [isConfigured]);
+
   async function handleClick() {
     if (!isConfigured || isLoading) return;
     setErrorMessage('');
@@ -62,7 +68,7 @@ export function GoogleAuthButton({ children = 'Tiếp tục với Google', clien
         disabled={!isConfigured || isLoading}
         aria-busy={isLoading}
         onClick={handleClick}
-        className="w-full rounded-xl text-xs font-semibold"
+        className="w-full rounded-lg text-xs font-semibold"
       >
         {isLoading ? <Loader2 className="size-4 shrink-0 animate-spin" aria-hidden="true" /> : <GoogleIcon />}
         <span>{isLoading ? 'Đang kết nối Google...' : children}</span>

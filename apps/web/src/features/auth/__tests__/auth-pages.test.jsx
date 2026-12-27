@@ -91,6 +91,9 @@ describe('auth and account pages', () => {
     await submitLogin(user);
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Email hoặc mật khẩu không đúng');
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Nếu bạn từng đăng nhập bằng Google, hãy bấm Tiếp tục với Google.',
+    );
     expect(screen.getByLabelText(/^Mật khẩu/)).toHaveValue('');
     expect(screen.queryByRole('button', { name: 'Gửi lại email' })).not.toBeInTheDocument();
   });
