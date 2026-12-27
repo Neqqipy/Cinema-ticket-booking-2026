@@ -220,25 +220,25 @@ export function HomePage() {
         <div className="grid grid-cols-1 items-center gap-6 lg:grid-cols-12">
           <div className="space-y-4 lg:col-span-7">
             <div className="flex flex-wrap items-center gap-2">
-              <Badge variant="accent" className="bg-primary/15 text-primary">
+              <Badge variant="accent">
                 <Sparkles className="size-3.5" aria-hidden="true" />
                 <span>Suất chiếu đặc biệt hôm nay</span>
               </Badge>
-              <Badge variant="warning" className="bg-warning/15 text-warning">
+              <Badge variant="warning">
                 <Star className="size-3.5" aria-hidden="true" />
                 <span>IMAX 3D · 166 phút</span>
               </Badge>
             </div>
 
             <div className="space-y-2">
-              <h1 className="font-display text-4xl font-normal tracking-wide text-foreground uppercase sm:text-5xl lg:text-6xl">
+              <h1 className="font-display text-4xl font-normal tracking-wide text-balance text-foreground uppercase sm:text-5xl lg:text-6xl">
                 DUNE: HÀNH TINH CÁT 2
                 <span className="mt-2 block bg-gradient-to-r from-primary to-warning bg-clip-text font-sans text-lg font-bold tracking-normal text-transparent normal-case sm:text-xl">
                   Trải nghiệm màn ảnh rộng - Đặt ghế giữ chỗ tức thì
                 </span>
               </h1>
               <p className="text-sm font-medium text-muted-foreground">KHOA HỌC VIỄN TƯỞNG · T16</p>
-              <p className="max-w-xl text-sm leading-relaxed text-muted-foreground">
+              <p className="max-w-xl text-sm leading-relaxed text-pretty text-muted-foreground">
                 Chọn ghế trực quan theo thời gian thực, đặt vé không cần tài khoản và phát hành vé QR điện tử chuẩn múi
                 giờ Việt Nam.
               </p>
@@ -310,7 +310,7 @@ export function HomePage() {
                         {showtime.cinema} · {showtime.room}
                       </p>
                     </div>
-                    <Badge className="shrink-0 rounded-md px-2.5 py-1 font-mono text-xs tabular-nums transition-transform group-hover:scale-105">
+                    <Badge className="shrink-0 rounded-md px-2.5 py-1 font-mono text-xs tabular-nums transition-transform group-hover:scale-105 motion-reduce:transition-none motion-reduce:transform-none">
                       {formatTime(showtime.startsAt)}
                     </Badge>
                   </Link>

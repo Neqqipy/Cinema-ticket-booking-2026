@@ -256,7 +256,11 @@ export function AdminCinemasPage() {
           return (
             <div className="flex flex-col gap-0.5">
               <div className="flex flex-wrap items-center gap-1.5">
-                <span className={cn('font-semibold', isViewing ? 'text-primary' : 'text-foreground')}>{row.name}</span>
+                <span
+                  className={cn('font-semibold', isViewing ? 'text-primary dark:text-rose-400' : 'text-foreground')}
+                >
+                  {row.name}
+                </span>
                 {isViewing ? (
                   <Badge variant="accent" className="whitespace-nowrap px-2 py-0 text-[11px]">
                     Đang xem
@@ -330,7 +334,9 @@ export function AdminCinemasPage() {
       <header className="flex flex-col gap-4">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h1 className="text-2xl font-black tracking-tight text-foreground sm:text-3xl">Cụm rạp & Phòng chiếu</h1>
+            <h1 className="text-2xl font-black tracking-tight text-balance text-foreground sm:text-3xl">
+              Cụm rạp & Phòng chiếu
+            </h1>
             <p className="mt-1 text-sm text-muted-foreground">
               Quản lý danh sách cụm rạp, phòng chiếu 2D/3D/IMAX và chỉnh sửa sơ đồ ghế chi tiết.
             </p>
@@ -356,7 +362,9 @@ export function AdminCinemasPage() {
                 <CardContent className="flex items-start justify-between gap-2 p-4">
                   <div className="min-w-0">
                     <p className="text-xs font-medium text-muted-foreground">{stat.label}</p>
-                    <p className="mt-1.5 text-2xl font-black tracking-tight text-foreground">{stat.value}</p>
+                    <p className="mt-1.5 text-2xl font-black tracking-tight text-foreground tabular-nums">
+                      {stat.value}
+                    </p>
                   </div>
                   <Icon className={cn('size-5 shrink-0', stat.iconClass)} aria-hidden="true" />
                 </CardContent>

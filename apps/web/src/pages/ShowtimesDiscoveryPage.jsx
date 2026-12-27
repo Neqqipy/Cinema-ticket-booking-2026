@@ -157,7 +157,10 @@ export function ShowtimesDiscoveryPage() {
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <p className="text-xs font-bold tracking-wider text-warning uppercase">CineVN · Lịch chiếu toàn quốc</p>
-            <h1 id="discovery-heading" className="text-2xl font-black tracking-tight text-foreground sm:text-3xl">
+            <h1
+              id="discovery-heading"
+              className="text-2xl font-black tracking-tight text-balance text-foreground sm:text-3xl"
+            >
               Lịch chiếu theo rạp và ngày
             </h1>
           </div>
@@ -254,7 +257,7 @@ export function ShowtimesDiscoveryPage() {
               </CardDescription>
             </Card>
           ) : isLoading ? (
-            <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-4">
+            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
               {[0, 1, 2, 3].map((idx) => (
                 <Card key={idx} className="overflow-hidden rounded-2xl">
                   <Skeleton className="aspect-[2/3] w-full rounded-none" />
@@ -282,7 +285,7 @@ export function ShowtimesDiscoveryPage() {
               ) : null}
             </Card>
           ) : (
-            <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-4">
+            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
               {displayedMovies.map((movie, index) => {
                 const movieShowtimes = showtimesByMovieId.get(movie.id) ?? [];
                 return (

@@ -191,7 +191,7 @@ export function ManagerShowtimesPage() {
           const auditorium = auditoriumById.get(row.auditoriumId);
           const cinemaName = cinemaNameById.get(row.cinemaId);
           return (
-            <div className="min-w-[12rem] space-y-0.5">
+            <div className="space-y-0.5 lg:min-w-[12rem]">
               <p className="font-bold text-foreground">{movie?.title ?? 'Phim đang cập nhật'}</p>
               <p className="text-xs text-muted-foreground">
                 {auditorium?.name ?? 'Phòng chiếu'}
@@ -356,7 +356,7 @@ export function ManagerShowtimesPage() {
     <div className="space-y-6">
       <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="text-2xl font-extrabold tracking-tight text-foreground sm:text-3xl">
+          <h1 className="text-2xl font-extrabold tracking-tight text-balance text-foreground sm:text-3xl">
             Vận hành suất chiếu cụm rạp
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
