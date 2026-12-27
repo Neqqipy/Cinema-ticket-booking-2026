@@ -1,4 +1,4 @@
-import { loginRequest, logoutRequest, refreshRequest } from '@/features/auth/auth-api';
+import { loginRequest, loginWithGoogleRequest, logoutRequest, refreshRequest } from '@/features/auth/auth-api';
 
 const LOCK_NAME = 'cinevn-auth-session';
 /** Làm mới trước khi Access Token hết hạn, để các màn hình tự gọi `fetch` (sơ đồ ghế) không gặp 401. */
@@ -110,6 +110,14 @@ function createAuthSession(store) {
     async login(credentials) {
       return runExclusive(async () => {
         const session = await loginRequest(credentials);
+        startSession(session);
+        return session.user;
+      });
+    },
+
+    async loginWithGoogle(payload) {
+      return runExclusive(async () => {
+        const session = await loginWithGoogleRequest(payload);
         startSession(session);
         return session.user;
       });
