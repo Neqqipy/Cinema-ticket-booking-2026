@@ -10,11 +10,11 @@ import { createPaymentWebhookService } from '../src/modules/webhooks/payment-web
 
 /**
  * Kiểm thử tích hợp bổ sung cho Task #45 (PostgreSQL 17 thật):
- * - Ma trận mã lỗi 400 / 401 / 403 / 404 / 409 / 422 cho toàn bộ luồng Holds, Bookings, Lookup, Cancel.
+ * - Ma trận mã lỗi 400 / 401 / 404 / 409 / 422 cho toàn bộ luồng Holds, Bookings, Lookup, Cancel.
  * - Bảo mật Webhook HMAC: sai chữ ký (401), replay > 5 phút (401), lặp eventId (200 idempotent),
  *   và Late Payment khi ghế đã bị khách khác đặt mới (giữ expired + tự hoàn tiền).
- * - Concurrency: hủy vé kép đồng thời (`Promise.all`) -> đúng 1 thành công (200), 1 trả 409, refund chỉ gọi 1 lần.
- * - Chống IDOR: khách A không thể dùng holdToken của B, không thấy đơn của B ở /me, không hủy được đơn của B (403).
+ * - Concurrency: hủy vé kép đồng thời (khóa blocker ép 2 request va chạm khóa) -> đúng 1 trả 200, 1 trả 409, refund 1 lần.
+ * - Chống IDOR: khách A không thể dùng holdToken của B, không thấy đơn của B ở /me, không hủy được đơn của B (404 thống nhất).
  */
 const DB_URL = process.env.TEST_CORE_DATABASE_URL;
 const JWT_SECRET = 'test_jwt_secret_key_for_task45_booking_payment_e2e_32b';
@@ -45,9 +45,23 @@ describe.skipIf(!DB_URL)('Booking & Payment Security, Concurrency & Error Matrix
       audience: 'cinema-web-client',
     });
 
-    const users = await db('users').orderBy('created_at', 'asc').limit(2);
-    userA = users[0];
-    userB = users[1];
+    const customers = await db('users').where({ role: 'customer' }).orderBy('email', 'asc').limit(2);
+    userA = customers[0];
+    if (customers.length >= 2) {
+      userB = customers[1];
+    } else {
+      const [inserted] = await db('users')
+        .insert({
+          email: 'task45.customer.b@cinemavn.test',
+          password_hash: userA.password_hash,
+          full_name: 'Khách Hàng B Task 45',
+          phone: '0909876543',
+          role: 'customer',
+          email_verified_at: new Date(),
+        })
+        .returning('*');
+      userB = inserted;
+    }
     jwtA = await accessTokens.sign(userA);
     jwtB = await accessTokens.sign(userB);
 
@@ -162,7 +176,8 @@ describe.skipIf(!DB_URL)('Booking & Payment Security, Concurrency & Error Matrix
       .post('/api/v1/bookings')
       .set('Authorization', `Bearer ${jwtA}`)
       .send({ showtimeId: showtime.id });
-    expect([400, 422]).toContain(missingHold.status);
+    expect(missingHold.status).toBe(422);
+    expect(missingHold.body.error.code).toBe('VALIDATION_ERROR');
   });
 
   it('Webhook HMAC: từ chối 401 khi sai chữ ký hoặc replay > 5 phút và giữ nguyên DB pending_payment', async () => {
@@ -344,16 +359,42 @@ describe.skipIf(!DB_URL)('Booking & Payment Security, Concurrency & Error Matrix
       { booking_id: booking.id, showtime_id: showtime.id, seat_id: seatA2.id, price_vnd: 95000, is_active: true },
     ]);
 
-    const [res1, res2] = await Promise.all([
-      request(app)
-        .post('/api/v1/bookings/cancel')
-        .set('Authorization', `Bearer ${jwtA}`)
-        .send({ bookingCode: booking.booking_code, reason: 'Hủy lần 1' }),
-      request(app)
-        .post('/api/v1/bookings/cancel')
-        .set('Authorization', `Bearer ${jwtA}`)
-        .send({ bookingCode: booking.booking_code, reason: 'Hủy lần 2' }),
-    ]);
+    // Khóa dòng đơn trước để ép cả 2 request hủy cùng chạm khóa hàng đồng thời rồi mới thả
+    const blocker = await db.transaction();
+    let blockerReleased = false;
+    let res1;
+    let res2;
+    try {
+      await blocker('bookings').where({ id: booking.id }).forUpdate().first('id');
+      const pending = Promise.all([
+        request(app)
+          .post('/api/v1/bookings/cancel')
+          .set('Authorization', `Bearer ${jwtA}`)
+          .send({ bookingCode: booking.booking_code, reason: 'Hủy lần 1' }),
+        request(app)
+          .post('/api/v1/bookings/cancel')
+          .set('Authorization', `Bearer ${jwtA}`)
+          .send({ bookingCode: booking.booking_code, reason: 'Hủy lần 2' }),
+      ]);
+
+      await vi.waitFor(
+        async () => {
+          const { rows } = await db.raw(
+            "select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'",
+          );
+          expect(rows[0].n).toBe(2);
+        },
+        { timeout: 5000 },
+      );
+
+      await blocker.commit();
+      blockerReleased = true;
+      [res1, res2] = await pending;
+    } finally {
+      if (!blockerReleased) {
+        await blocker.rollback();
+      }
+    }
 
     const statuses = [res1.status, res2.status].sort((a, b) => a - b);
     expect(statuses).toEqual([200, 409]);
