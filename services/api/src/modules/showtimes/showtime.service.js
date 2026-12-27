@@ -546,6 +546,7 @@ export function createShowtimeService({ db, cleaningMinutes = DEFAULT_CLEANING_M
         return {
           data: [],
           meta: { page, pageSize, total: 0, totalPages: 0 },
+          summary: { confirmedCount: 0, totalAmountVnd: 0, totalSeats: 0 },
         };
       }
 
@@ -562,8 +563,29 @@ export function createShowtimeService({ db, cleaningMinutes = DEFAULT_CLEANING_M
         return {
           data: [],
           meta: { page, pageSize, total: 0, totalPages: 0 },
+          summary: { confirmedCount: 0, totalAmountVnd: 0, totalSeats: 0 },
         };
       }
+
+      const [summaryRow, seatSummaryRow] = await Promise.all([
+        createBookingBaseQuery(db, filters, scope.cinemaId)
+          .andWhere('b.status', 'confirmed')
+          .select(
+            db.raw('COUNT(b.id) AS confirmed_count'),
+            db.raw('COALESCE(SUM(b.total_amount_vnd), 0) AS total_amount_vnd'),
+          )
+          .first(),
+        db('booking_seats as bs')
+          .whereIn('bs.booking_id', createBookingBaseQuery(db, filters, scope.cinemaId).select('b.id'))
+          .count({ total_seats: 'bs.seat_id' })
+          .first(),
+      ]);
+
+      const summary = {
+        confirmedCount: Number(summaryRow?.confirmed_count ?? 0),
+        totalAmountVnd: Number(summaryRow?.total_amount_vnd ?? 0),
+        totalSeats: Number(seatSummaryRow?.total_seats ?? 0),
+      };
 
       const rows = await createBookingBaseQuery(db, filters, scope.cinemaId)
         .select(SHOWTIME_BOOKING_COLUMNS)
@@ -576,6 +598,7 @@ export function createShowtimeService({ db, cleaningMinutes = DEFAULT_CLEANING_M
         return {
           data: [],
           meta: { page, pageSize, total, totalPages },
+          summary,
         };
       }
 
@@ -597,6 +620,7 @@ export function createShowtimeService({ db, cleaningMinutes = DEFAULT_CLEANING_M
       return {
         data: rows.map((row) => toShowtimeBookingDto(row, seatsByBookingId.get(row.id) ?? [])),
         meta: { page, pageSize, total, totalPages },
+        summary,
       };
     },
 
