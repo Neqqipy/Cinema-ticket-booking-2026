@@ -180,7 +180,7 @@ export function AdminUsersPage() {
             <span className="font-mono text-xs text-foreground whitespace-nowrap sm:text-sm">{row.email}</span>
             <div className="flex items-center gap-1 text-xs">
               {row.emailVerified ? (
-                <span className="inline-flex items-center gap-1 font-medium text-emerald-600 whitespace-nowrap dark:text-emerald-400">
+                <span className="inline-flex items-center gap-1 font-medium text-emerald-700 whitespace-nowrap dark:text-emerald-400">
                   <CheckCircle2 className="size-3.5 shrink-0" aria-hidden="true" />
                   Đã xác thực
                 </span>

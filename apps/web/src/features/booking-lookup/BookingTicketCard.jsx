@@ -305,7 +305,9 @@ export function BookingTicketCard({ booking, verifiedEmail, onCancelled }) {
 
                 <div className="flex items-center justify-between border-t border-border pt-2.5 text-base font-bold">
                   <dt className="text-foreground">Tổng thanh toán</dt>
-                  <dd className="text-primary">{formatCurrency(booking.totalAmountVnd)}</dd>
+                  <dd className="text-primary tabular-nums dark:text-rose-400">
+                    {formatCurrency(booking.totalAmountVnd)}
+                  </dd>
                 </div>
               </dl>
             </div>
@@ -319,7 +321,7 @@ export function BookingTicketCard({ booking, verifiedEmail, onCancelled }) {
                   Người nhận vé
                 </h3>
                 <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-                  <ShieldCheck className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+                  <ShieldCheck className="h-3.5 w-3.5 text-emerald-700 dark:text-emerald-400" aria-hidden="true" />
                   Email và SĐT đã được che bớt
                 </span>
               </div>

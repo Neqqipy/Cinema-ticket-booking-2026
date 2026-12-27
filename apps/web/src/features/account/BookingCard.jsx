@@ -107,7 +107,7 @@ export function BookingCard({ booking, onCancelled }) {
               type="button"
               size="sm"
               variant="outline"
-              className="h-9 w-full rounded-lg border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive"
+              className="h-9 w-full rounded-lg border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive dark:text-red-400 dark:hover:text-red-300"
               aria-label={`Hủy vé ${booking.bookingCode}`}
               onClick={() => setIsCancelOpen(true)}
             >

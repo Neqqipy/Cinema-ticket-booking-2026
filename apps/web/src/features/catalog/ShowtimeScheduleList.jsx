@@ -153,10 +153,7 @@ export function ShowtimeScheduleList({
                     <p className="truncate text-sm font-extrabold tracking-tight text-foreground uppercase sm:text-base">
                       {movieTitle}
                     </p>
-                    <Badge
-                      variant="accent"
-                      className="rounded-md bg-primary/15 px-2 py-0.5 text-[11px] font-bold text-primary"
-                    >
+                    <Badge variant="accent" className="rounded-md px-2 py-0.5 text-[11px] font-bold">
                       {st.format}
                     </Badge>
                   </div>

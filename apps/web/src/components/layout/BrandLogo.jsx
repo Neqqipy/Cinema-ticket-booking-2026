@@ -19,7 +19,7 @@ export function BrandLogo({ subtitle, variant = 'customer', className }) {
             'CineVN Ops'
           ) : (
             <>
-              Cine<span className="text-primary">VN</span>
+              Cine<span className="text-primary dark:text-rose-400">VN</span>
             </>
           )}
         </span>
