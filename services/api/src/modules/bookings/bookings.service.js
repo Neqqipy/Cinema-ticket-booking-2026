@@ -11,6 +11,14 @@ import { loadBookingTicketDetails } from './booking-ticket-details.js';
 import { toBookingDto, toBookingLookupDto } from './booking.dto.js';
 
 const MAX_BOOKING_CODE_RETRIES = 5;
+const DEFAULT_REFUND_RETRY_DELAYS_MS = Object.freeze([300, 700]);
+
+function isRetryableRefundError(err) {
+  if (!err) return false;
+  const status = Number(err.status);
+  if (!Number.isFinite(status) || status === 0) return true;
+  return status >= 500 || status === 408 || status === 429;
+}
 
 function sanitizeRuleMessage(message) {
   return String(message || 'Lựa chọn ghế không hợp lệ')
@@ -32,6 +40,7 @@ function sanitizeRuleMessage(message) {
  * @param {number} [deps.maxSeatsPerSession]
  * @param {string} [deps.qrHmacSecret] Khóa ký HMAC-SHA256 tạo `qrPayload` cho đơn đã xác nhận khi tra cứu
  * @param {number} [deps.cancelMinMinutesBeforeShowtime=120] Ngưỡng phút tối thiểu trước giờ chiếu cho phép hủy vé (BR-05)
+ * @param {number[]} [deps.refundRetryDelaysMs=[300, 700]] Thời gian chờ (ms) giữa các lần thử lại hoàn tiền khi Payment lỗi tạm thời
  */
 export function createBookingsService({
   db,
@@ -43,6 +52,7 @@ export function createBookingsService({
   maxSeatsPerSession = DEFAULT_MAX_SEATS_PER_SELECTION,
   qrHmacSecret,
   cancelMinMinutesBeforeShowtime = BOOKING_CANCEL_MIN_MINUTES_DEFAULT,
+  refundRetryDelaysMs = DEFAULT_REFUND_RETRY_DELAYS_MS,
 }) {
   /** Đơn đặt vé kèm suất chiếu, phim, rạp, phòng; người gọi tự thêm điều kiện lọc. */
   function bookingDetailsQuery() {
@@ -651,9 +661,7 @@ export function createBookingsService({
         }
 
         const emailMatches = normalizedEmail && String(booking.customer_email).trim().toLowerCase() === normalizedEmail;
-        const ownerMatches = userId
-          ? booking.user_id === userId || (booking.user_id === null && emailMatches)
-          : emailMatches;
+        const ownerMatches = Boolean(emailMatches || (userId && booking.user_id === userId));
 
         if (!ownerMatches) {
           throw notFoundError();
@@ -714,49 +722,70 @@ export function createBookingsService({
 
       if (cancelled.refundAmountVnd > 0) {
         let transactionId = null;
-        try {
-          if (
-            !paymentClient ||
-            typeof paymentClient.listPayments !== 'function' ||
-            typeof paymentClient.refund !== 'function'
-          ) {
-            throw new Error('Payment client chưa hỗ trợ tra cứu và hoàn tiền');
-          }
-          const payments = await paymentClient.listPayments({
-            bookingCode: cancelled.bookingCode,
-            status: 'succeeded',
-          });
-          const targetTx = Array.isArray(payments) ? payments[0] : null;
-          if (!targetTx?.id) {
-            throw new Error(`Không tìm thấy giao dịch thanh toán thành công cho mã ${cancelled.bookingCode}`);
-          }
-          transactionId = targetTx.id;
-          await paymentClient.refund(transactionId, {
-            reason: reason || 'Khách hàng hủy vé theo chính sách trước giờ chiếu',
-            idempotencyKey,
-          });
-          refunded = true;
-          refundStatus = 'refunded';
-        } catch (err) {
-          if (err?.code === 'PAYMENT_ALREADY_REFUNDED') {
+        let lastRefundErr = null;
+        const retryDelays = Array.isArray(refundRetryDelaysMs) ? refundRetryDelaysMs : DEFAULT_REFUND_RETRY_DELAYS_MS;
+
+        for (let attempt = 0; attempt <= retryDelays.length; attempt += 1) {
+          try {
+            if (
+              !paymentClient ||
+              typeof paymentClient.listPayments !== 'function' ||
+              typeof paymentClient.refund !== 'function'
+            ) {
+              throw new Error('Payment client chưa hỗ trợ tra cứu và hoàn tiền');
+            }
+            if (!transactionId) {
+              const payments = await paymentClient.listPayments({
+                bookingCode: cancelled.bookingCode,
+                status: 'succeeded',
+              });
+              const targetTx = Array.isArray(payments) ? payments[0] : null;
+              if (!targetTx?.id) {
+                throw new Error(`Không tìm thấy giao dịch thanh toán thành công cho mã ${cancelled.bookingCode}`);
+              }
+              transactionId = targetTx.id;
+            }
+            await paymentClient.refund(transactionId, {
+              reason: reason || 'Khách hàng hủy vé theo chính sách trước giờ chiếu',
+              idempotencyKey,
+            });
             refunded = true;
             refundStatus = 'refunded';
-          } else {
-            refunded = false;
-            refundStatus = 'pending_reconciliation';
-            getLogger(logger)?.error(
-              {
-                reconciliationRequired: true,
-                bookingId: cancelled.id,
-                bookingCode: cancelled.bookingCode,
-                transactionId,
-                refundAmountVnd: cancelled.refundAmountVnd,
-                idempotencyKey,
-                err: err?.message,
-              },
-              'Hủy vé đã giải phóng ghế nhưng gọi Payment Service hoàn tiền thất bại - cần đối soát',
-            );
+            lastRefundErr = null;
+            break;
+          } catch (err) {
+            if (err?.code === 'PAYMENT_ALREADY_REFUNDED') {
+              refunded = true;
+              refundStatus = 'refunded';
+              lastRefundErr = null;
+              break;
+            }
+            lastRefundErr = err;
+            const hasMoreAttempts = attempt < retryDelays.length;
+            if (!hasMoreAttempts || !isRetryableRefundError(err)) {
+              break;
+            }
+            const delayMs = retryDelays[attempt];
+            if (delayMs > 0) {
+              await new Promise((resolve) => setTimeout(resolve, delayMs));
+            }
           }
+        }
+
+        if (!refunded && lastRefundErr) {
+          refundStatus = 'pending_reconciliation';
+          getLogger(logger)?.error(
+            {
+              reconciliationRequired: true,
+              bookingId: cancelled.id,
+              bookingCode: cancelled.bookingCode,
+              transactionId,
+              refundAmountVnd: cancelled.refundAmountVnd,
+              idempotencyKey,
+              err: lastRefundErr?.message,
+            },
+            'Hủy vé đã giải phóng ghế nhưng gọi Payment Service hoàn tiền thất bại - cần đối soát',
+          );
         }
       }
 

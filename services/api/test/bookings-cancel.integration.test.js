@@ -3,6 +3,7 @@ import { CancelBookingResponseSchema } from '@cinema/shared-schemas/bookings';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../src/app.js';
+import { PaymentServiceError } from '../src/clients/payment-client.js';
 import { createDb } from '../src/db/knex.js';
 import { createAccessTokenService } from '../src/modules/auth/tokens.js';
 import { createBookingsService } from '../src/modules/bookings/bookings.service.js';
@@ -191,7 +192,13 @@ describe.skipIf(!DB_URL)('POST /api/v1/bookings/cancel (PostgreSQL 17 - #43)', (
       level: 'info',
       destination: { write: (line) => logEntries.push(JSON.parse(line)) },
     });
-    const bookingsService = createBookingsService({ db, paymentClient, notificationClient, logger });
+    const bookingsService = createBookingsService({
+      db,
+      paymentClient,
+      notificationClient,
+      logger,
+      refundRetryDelaysMs: [0, 0],
+    });
     const app = createApp({ bookingsService, accessTokens, logger });
 
     const res = await request(app)
@@ -215,6 +222,88 @@ describe.skipIf(!DB_URL)('POST /api/v1/bookings/cancel (PostgreSQL 17 - #43)', (
     expect(notificationClient.sendBookingCancelled).toHaveBeenCalledWith(
       expect.objectContaining({ bookingCode: 'CVN-CAN43REC', refunded: false }),
     );
+  });
+
+  it('retry hoàn tiền khi lần 1 timeout và lần 2 trả 409 PAYMENT_ALREADY_REFUNDED -> refunded=true', async () => {
+    const booking = await seedConfirmedBooking({ bookingCode: 'CVN-CAN43RTY', hoursUntilShowtime: 6 });
+    const txId = '99999999-9999-4999-8999-999999999904';
+    const timeoutErr = Object.assign(new Error('The operation was aborted due to timeout'), { name: 'TimeoutError' });
+    const paymentClient = {
+      listPayments: vi.fn().mockResolvedValue([{ id: txId, status: 'succeeded' }]),
+      refund: vi
+        .fn()
+        .mockRejectedValueOnce(timeoutErr)
+        .mockRejectedValueOnce(new PaymentServiceError(409, 'PAYMENT_ALREADY_REFUNDED')),
+    };
+    const notificationClient = { sendBookingCancelled: vi.fn().mockResolvedValue(undefined) };
+    const bookingsService = createBookingsService({
+      db,
+      paymentClient,
+      notificationClient,
+      refundRetryDelaysMs: [0, 0],
+    });
+    const app = createApp({ bookingsService, accessTokens });
+
+    const res = await request(app)
+      .post('/api/v1/bookings/cancel')
+      .set('Authorization', `Bearer ${customerJwt}`)
+      .send({ bookingCode: 'CVN-CAN43RTY' });
+
+    expect(res.status).toBe(200);
+    expect(res.body.data).toMatchObject({
+      bookingCode: 'CVN-CAN43RTY',
+      status: 'cancelled',
+      refunded: true,
+      refundStatus: 'refunded',
+    });
+    expect(paymentClient.refund).toHaveBeenCalledTimes(2);
+    expect(paymentClient.refund).toHaveBeenNthCalledWith(1, txId, {
+      reason: 'Khách hàng hủy vé theo chính sách trước giờ chiếu',
+      idempotencyKey: `cancel-booking:${booking.id}`,
+    });
+    expect(paymentClient.refund).toHaveBeenNthCalledWith(2, txId, {
+      reason: 'Khách hàng hủy vé theo chính sách trước giờ chiếu',
+      idempotencyKey: `cancel-booking:${booking.id}`,
+    });
+    expect(notificationClient.sendBookingCancelled).toHaveBeenCalledWith(
+      expect.objectContaining({ bookingCode: 'CVN-CAN43RTY', refunded: true }),
+    );
+  });
+
+  it('đang đăng nhập tài khoản B: sai/thiếu email của A trả 404, đúng mã + email của A vẫn hủy được 200', async () => {
+    await seedConfirmedBooking({
+      bookingCode: 'CVN-CAN43OWN',
+      userId: customerUser.id,
+      email: customerUser.email,
+      hoursUntilShowtime: 6,
+    });
+    const paymentClient = {
+      listPayments: vi.fn().mockResolvedValue([{ id: '99999999-9999-4999-8999-999999999905', status: 'succeeded' }]),
+      refund: vi.fn().mockResolvedValue({ id: '99999999-9999-4999-8999-999999999905', status: 'refunded' }),
+    };
+    const notificationClient = { sendBookingCancelled: vi.fn().mockResolvedValue(undefined) };
+    const bookingsService = createBookingsService({ db, paymentClient, notificationClient });
+    const app = createApp({ bookingsService, accessTokens });
+
+    const noEmail = await request(app)
+      .post('/api/v1/bookings/cancel')
+      .set('Authorization', `Bearer ${otherUserJwt}`)
+      .send({ bookingCode: 'CVN-CAN43OWN' });
+    expect(noEmail.status).toBe(404);
+
+    const wrongEmail = await request(app)
+      .post('/api/v1/bookings/cancel')
+      .set('Authorization', `Bearer ${otherUserJwt}`)
+      .send({ bookingCode: 'CVN-CAN43OWN', email: 'sai@example.com' });
+    expect(wrongEmail.status).toBe(404);
+
+    const matchedEmail = await request(app)
+      .post('/api/v1/bookings/cancel')
+      .set('Authorization', `Bearer ${otherUserJwt}`)
+      .send({ bookingCode: 'CVN-CAN43OWN', email: customerUser.email.toUpperCase() });
+    expect(matchedEmail.status).toBe(200);
+    expect(matchedEmail.body.data.status).toBe('cancelled');
+    expect(matchedEmail.body.data.refunded).toBe(true);
   });
 
   it('chặn hủy sát giờ chiếu (< 120 phút), vé đã check-in (409) và sai quyền sở hữu (404 chống IDOR)', async () => {
