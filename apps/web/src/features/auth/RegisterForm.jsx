@@ -89,7 +89,8 @@ export function RegisterForm() {
         icon={Phone}
         type="tel"
         autoComplete="tel"
-        placeholder="+84"
+        placeholder="0901234567"
+        hint="Ví dụ: 0901234567 hoặc +84901234567."
         error={errors.phone}
         registration={register('phone')}
       />
