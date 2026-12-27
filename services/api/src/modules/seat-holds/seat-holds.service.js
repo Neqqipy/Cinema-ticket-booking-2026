@@ -60,13 +60,25 @@ export function mapShowtimeSeatRows(rows, { holdToken } = {}) {
  * @param {number} [deps.ttlSeconds=420]
  * @param {number} [deps.maxSeatsPerSession=8]
  * @param {() => Date} [deps.now]
+ * @param {(event: { showtimeId: string, reason: string, seatIds?: string[], expiresAt?: string }) => void} [deps.onSeatsChanged]
  */
 export function createSeatHoldsService({
   db,
   ttlSeconds = DEFAULT_SEAT_HOLD_TTL_SECONDS,
   maxSeatsPerSession = DEFAULT_MAX_SEATS_PER_SELECTION,
   now = () => new Date(),
+  onSeatsChanged,
 }) {
+  function emitSeatsChanged(event) {
+    if (typeof onSeatsChanged !== 'function' || !event?.showtimeId) {
+      return;
+    }
+    try {
+      onSeatsChanged(event);
+    } catch {
+      // Lỗi phát sự kiện realtime không được làm ảnh hưởng giao dịch giữ/nhả ghế chính
+    }
+  }
   async function queryShowtimeSeatRows(conn, showtimeId, auditoriumId, currentTime) {
     return conn('seats as s')
       .leftJoin('booking_seats as bs', function joinActiveBookings() {
@@ -145,7 +157,7 @@ export function createSeatHoldsService({
     const expiresAt = new Date(currentTime.getTime() + ttlSeconds * 1000);
 
     try {
-      return await db.transaction(async (trx) => {
+      const holdResult = await db.transaction(async (trx) => {
         const showtime = await trx('showtimes')
           .where({ id: showtimeId })
           .first('id', 'auditorium_id', 'starts_at', 'status');
@@ -372,6 +384,15 @@ export function createSeatHoldsService({
           ttlSeconds,
         };
       });
+
+      emitSeatsChanged({
+        showtimeId,
+        reason: 'hold_created',
+        seatIds: holdResult.seatIds,
+        expiresAt: holdResult.expiresAt,
+      });
+
+      return holdResult;
     } catch (err) {
       if (isPgError(err, PG_ERROR_CODES.UNIQUE_VIOLATION, 'uq_seat_holds_showtime_seat')) {
         throw new HttpError(
@@ -398,7 +419,18 @@ export function createSeatHoldsService({
     } else {
       query.whereNull('user_id');
     }
-    const releasedCount = await query.del();
+    const deleted = await query.del(['showtime_id']);
+    const releasedCount = Array.isArray(deleted) ? deleted.length : Number(deleted || 0);
+    if (releasedCount > 0) {
+      const affectedShowtimeIds = Array.isArray(deleted)
+        ? [...new Set(deleted.map((row) => row?.showtime_id).filter(Boolean))]
+        : showtimeId
+          ? [showtimeId]
+          : [];
+      for (const affectedId of affectedShowtimeIds) {
+        emitSeatsChanged({ showtimeId: affectedId, reason: 'hold_released' });
+      }
+    }
     return { releasedCount };
   }
 

@@ -6,6 +6,7 @@ import { createNotificationClient } from './clients/notification-client.js';
 import { createPaymentClient } from './clients/payment-client.js';
 import { SERVICE_NAME, loadEnv } from './config/env.js';
 import { createDb } from './db/knex.js';
+import { createOriginMatcher } from './http/origins.js';
 import { createAccessGuards } from './http/rbac.js';
 import { createAdminUsersService } from './modules/admin-users/admin-users.service.js';
 import { createAnalyticsService } from './modules/analytics/analytics.service.js';
@@ -21,6 +22,7 @@ import { createCinemasService } from './modules/cinemas/cinemas.service.js';
 import { createConcessionsService } from './modules/pricing/concessions.service.js';
 import { createPricingRulesService } from './modules/pricing/pricing-rules.service.js';
 import { createSeatHoldsService } from './modules/seat-holds/seat-holds.service.js';
+import { createSeatRealtimeHub } from './modules/seat-holds/seat-realtime.hub.js';
 import { createShareService } from './modules/share/share.service.js';
 import { createShowtimeService } from './modules/showtimes/showtime.service.js';
 import { createPaymentWebhookService } from './modules/webhooks/payment-webhook.service.js';
@@ -85,10 +87,12 @@ const showtimeService = createShowtimeService({
   db,
   cleaningMinutes: env.SHOWTIME_CLEANING_MINUTES,
 });
+const seatRealtimeHub = createSeatRealtimeHub({ logger });
 const seatHoldsService = createSeatHoldsService({
   db,
   ttlSeconds: env.SEAT_HOLD_TTL_SECONDS,
   maxSeatsPerSession: env.SEAT_HOLD_MAX_SEATS,
+  onSeatsChanged: seatRealtimeHub.handleSeatsChanged,
 });
 const bookingsService = createBookingsService({
   db,
@@ -96,6 +100,7 @@ const bookingsService = createBookingsService({
   logger,
   maxSeatsPerSession: env.SEAT_HOLD_MAX_SEATS,
   qrHmacSecret: env.QR_TICKET_HMAC_SECRET,
+  onSeatsChanged: seatRealtimeHub.handleSeatsChanged,
 });
 const checkInService = createCheckInService({
   db,
@@ -109,6 +114,7 @@ const paymentWebhookService = createPaymentWebhookService({
   logger,
   paymentClient,
   qrHmacSecret: env.QR_TICKET_HMAC_SECRET,
+  onSeatsChanged: seatRealtimeHub.handleSeatsChanged,
   onBookingConfirmed: createTicketEmailSender({ db, notificationClient, logger }),
   onLatePaymentRefunded: async (info) => {
     if (!info.customerEmail) return;
@@ -168,9 +174,14 @@ const server = createApp({
   logger.info({ port: env.API_PORT, nodeEnv: env.NODE_ENV }, `đang chạy tại http://localhost:${env.API_PORT}`);
 });
 
+seatRealtimeHub.attachToServer(server, {
+  isAllowedOrigin: createOriginMatcher(env.CORS_ORIGIN),
+});
+
 /** Dừng nhận request mới rồi đóng pool CSDL khi `docker compose stop` gửi SIGTERM. */
 function shutdown(signal) {
   logger.info({ signal }, 'đang dừng dịch vụ');
+  seatRealtimeHub.close();
   server.close(() => db.destroy().finally(() => process.exit(0)));
 }
 process.once('SIGTERM', shutdown);

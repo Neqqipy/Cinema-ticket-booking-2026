@@ -25,6 +25,7 @@ import { signQrTicket } from '../check-in/qr-signature.js';
  * @param {(info: object) => Promise<void> | void} [deps.onLatePaymentRefunded]
  * @param {ReturnType<import('../../clients/payment-client.js').createPaymentClient>} [deps.paymentClient]
  * @param {string} [deps.qrHmacSecret]
+ * @param {(event: { showtimeId: string, reason: string, seatIds?: string[] }) => void} [deps.onSeatsChanged]
  */
 export function createPaymentWebhookService({
   db,
@@ -34,6 +35,7 @@ export function createPaymentWebhookService({
   now = () => new Date(),
   onBookingConfirmed,
   onLatePaymentRefunded,
+  onSeatsChanged,
   paymentClient,
   qrHmacSecret,
 }) {
@@ -90,6 +92,7 @@ export function createPaymentWebhookService({
 
       let confirmedBooking = null;
       let latePaymentContext = null;
+      let seatChangeEvent = null;
 
       const result = await db.transaction(async (trx) => {
         const insertedEvents = await trx('processed_webhook_events')
@@ -202,6 +205,11 @@ export function createPaymentWebhookService({
               qrPayload,
               eventId: payload.eventId,
             };
+            seatChangeEvent = {
+              showtimeId: booking.showtime_id,
+              reason: 'booking_confirmed',
+              seatIds: bookedSeatIds,
+            };
           } else if (booking.status !== 'confirmed') {
             latePaymentContext = {
               bookingCode: booking.booking_code,
@@ -231,11 +239,13 @@ export function createPaymentWebhookService({
           await trx('bookings').where({ id: booking.id }).update({ status: 'expired' });
           await trx('booking_seats').where({ booking_id: booking.id, is_active: true }).update({ is_active: false });
           nextStatus = 'expired';
+          seatChangeEvent = { showtimeId: booking.showtime_id, reason: 'booking_released' };
         } else if (payload.eventType === 'payment.refunded') {
           if (booking.status === 'confirmed') {
             await trx('bookings').where({ id: booking.id }).update({ status: 'cancelled' });
             await trx('booking_seats').where({ booking_id: booking.id, is_active: true }).update({ is_active: false });
             nextStatus = 'cancelled';
+            seatChangeEvent = { showtimeId: booking.showtime_id, reason: 'booking_released' };
           } else {
             warningLog = {
               meta: {
@@ -274,6 +284,17 @@ export function createPaymentWebhookService({
           bookingStatus: nextStatus,
         };
       });
+
+      if (seatChangeEvent && typeof onSeatsChanged === 'function') {
+        try {
+          onSeatsChanged(seatChangeEvent);
+        } catch (err) {
+          getLogger(logger)?.warn(
+            { eventId: payload.eventId, showtimeId: seatChangeEvent.showtimeId, err: err?.message },
+            'Lỗi phát sự kiện realtime cập nhật ghế sau webhook thanh toán',
+          );
+        }
+      }
 
       if (confirmedBooking && typeof onBookingConfirmed === 'function') {
         try {

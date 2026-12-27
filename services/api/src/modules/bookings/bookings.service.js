@@ -28,6 +28,7 @@ function sanitizeRuleMessage(message) {
  * @param {() => string} [deps.generateCode]
  * @param {number} [deps.maxSeatsPerSession]
  * @param {string} [deps.qrHmacSecret] Khóa ký HMAC-SHA256 tạo `qrPayload` cho đơn đã xác nhận khi tra cứu
+ * @param {(event: { showtimeId: string, reason: string, seatIds?: string[] }) => void} [deps.onSeatsChanged]
  */
 export function createBookingsService({
   db,
@@ -37,7 +38,18 @@ export function createBookingsService({
   generateCode = generateBookingCode,
   maxSeatsPerSession = DEFAULT_MAX_SEATS_PER_SELECTION,
   qrHmacSecret,
+  onSeatsChanged,
 }) {
+  function emitSeatsChanged(event) {
+    if (typeof onSeatsChanged !== 'function' || !event?.showtimeId) {
+      return;
+    }
+    try {
+      onSeatsChanged(event);
+    } catch {
+      // Lỗi phát sự kiện realtime không được làm ảnh hưởng giao dịch đặt vé chính
+    }
+  }
   /** Đơn đặt vé kèm suất chiếu, phim, rạp, phòng; người gọi tự thêm điều kiện lọc. */
   function bookingDetailsQuery() {
     return db('bookings as b')
@@ -201,12 +213,15 @@ export function createBookingsService({
     });
   }
 
-  async function releaseFailedBooking(bookingId) {
+  async function releaseFailedBooking(bookingId, showtimeId) {
     try {
       await db.transaction(async (trx) => {
         await trx('bookings').where({ id: bookingId, status: 'pending_payment' }).update({ status: 'expired' });
         await trx('booking_seats').where({ booking_id: bookingId, is_active: true }).update({ is_active: false });
       });
+      if (showtimeId) {
+        emitSeatsChanged({ showtimeId, reason: 'booking_released' });
+      }
     } catch (rollbackErr) {
       getLogger(logger)?.error(
         { bookingId, err: rollbackErr?.message },
@@ -492,6 +507,12 @@ export function createBookingsService({
       }
 
       // 9. Gọi Payment Service ngoài DB transaction để khởi tạo phiên thanh toán kèm checkoutUrl
+      emitSeatsChanged({
+        showtimeId,
+        reason: 'booking_created',
+        seatIds: created.tickets.map((t) => t.seatId),
+      });
+
       let payment;
       try {
         payment = await paymentClient.createSession({
@@ -507,7 +528,7 @@ export function createBookingsService({
           },
           'Khởi tạo phiên thanh toán thất bại, tiến hành giải phóng ghế bù trừ',
         );
-        await releaseFailedBooking(created.booking.id);
+        await releaseFailedBooking(created.booking.id, showtimeId);
         throw new HttpError(
           502,
           'PAYMENT_SERVICE_UNAVAILABLE',
