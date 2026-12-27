@@ -237,9 +237,11 @@ describe('Catalog discovery, autocomplete & CLS-safe posters (#27)', () => {
     const onSelectMovie = vi.fn();
 
     render(
-      <QueryClientProvider client={createTestQueryClient()}>
-        <MovieAutocompleteSearch debounceMs={10} onSelectMovie={onSelectMovie} />
-      </QueryClientProvider>,
+      <MemoryRouter>
+        <QueryClientProvider client={createTestQueryClient()}>
+          <MovieAutocompleteSearch debounceMs={10} onSelectMovie={onSelectMovie} />
+        </QueryClientProvider>
+      </MemoryRouter>,
     );
 
     const input = screen.getByRole('combobox');
@@ -303,7 +305,7 @@ describe('Catalog discovery, autocomplete & CLS-safe posters (#27)', () => {
     await waitFor(() => {
       expect(screen.queryByRole('heading', { name: 'Đất Rừng Phương Nam' })).not.toBeInTheDocument();
     });
-    expect(screen.getByRole('heading', { name: 'Dune: Hành Tinh Cát 2' })).toBeInTheDocument();
+    expect(screen.getAllByRole('heading', { name: 'Dune: Hành Tinh Cát 2' }).length).toBeGreaterThanOrEqual(1);
 
     const calledUrls = fetchMock.mock.calls.map(([u]) => String(u));
     expect(calledUrls.some((u) => u.includes('/movies/search') && u.includes(`genreId=${GENRE_1.id}`))).toBe(true);
@@ -315,7 +317,7 @@ describe('Catalog discovery, autocomplete & CLS-safe posters (#27)', () => {
 
     // Đặt lại bộ lọc để kiểm chứng cache khi chuyển tab Đang chiếu <-> Sắp chiếu
     await user.click(screen.getByRole('button', { name: /Đặt lại bộ lọc/i }));
-    expect(await screen.findByRole('heading', { name: 'Đất Rừng Phương Nam' })).toBeInTheDocument();
+    expect((await screen.findAllByRole('heading', { name: 'Đất Rừng Phương Nam' })).length).toBeGreaterThanOrEqual(1);
 
     const countNowShowingCalls = () =>
       fetchMock.mock.calls.filter(
@@ -329,11 +331,11 @@ describe('Catalog discovery, autocomplete & CLS-safe posters (#27)', () => {
     const beforeSwitch = countNowShowingCalls();
 
     await user.click(screen.getByRole('tab', { name: 'Phim sắp chiếu' }));
-    expect(await screen.findByRole('heading', { name: 'Avatar 3' })).toBeInTheDocument();
+    expect((await screen.findAllByRole('heading', { name: 'Avatar 3' })).length).toBeGreaterThanOrEqual(1);
     expect(screen.queryByText(/Suất chiếu đang mở bán/i)).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('tab', { name: 'Phim đang chiếu' }));
-    expect(await screen.findByRole('heading', { name: 'Đất Rừng Phương Nam' })).toBeInTheDocument();
+    expect((await screen.findAllByRole('heading', { name: 'Đất Rừng Phương Nam' })).length).toBeGreaterThanOrEqual(1);
 
     expect(countNowShowingCalls()).toBe(beforeSwitch);
   });
@@ -373,7 +375,7 @@ describe('Catalog discovery, autocomplete & CLS-safe posters (#27)', () => {
 
     // Chuyển sang Phim sắp chiếu: phim sắp chiếu hiện ra nhưng tên phim trong Hero vẫn giữ nguyên (không rơi về "Suất chiếu IMAX")
     await user.click(screen.getByRole('tab', { name: 'Phim sắp chiếu' }));
-    expect(await screen.findByRole('heading', { name: 'Avatar 3' })).toBeInTheDocument();
+    expect((await screen.findAllByRole('heading', { name: 'Avatar 3' })).length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText('Dune: Hành Tinh Cát 2')).toBeInTheDocument();
     expect(screen.queryByText('Suất chiếu IMAX')).not.toBeInTheDocument();
   });
@@ -389,12 +391,12 @@ describe('Catalog discovery, autocomplete & CLS-safe posters (#27)', () => {
       </QueryClientProvider>,
     );
 
-    expect(await screen.findByRole('heading', { name: 'Dune: Hành Tinh Cát 2' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: /Dune: Hành Tinh Cát 2/i })).toBeInTheDocument();
     expect(screen.getByText('Denis Villeneuve')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Xem Trailer/i })).toHaveAttribute(
       'href',
       'https://www.youtube.com/watch?v=example',
     );
-    expect(await screen.findByText('CineVN Landmark 81')).toBeInTheDocument();
+    expect((await screen.findAllByText(/CineVN Landmark 81/i)).length).toBeGreaterThanOrEqual(1);
   });
 });

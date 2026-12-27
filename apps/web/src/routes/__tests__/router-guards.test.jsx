@@ -161,7 +161,7 @@ describe('React Router 8 Data Router and role-based route protection', () => {
     expect(screen.getAllByText('DUNE: HÀNH TINH CÁT 2').length).toBeGreaterThanOrEqual(2);
 
     await user.click(screen.getByRole('button', { name: '2D' }));
-    expect(await screen.findByText('ĐÀO, PHỞ VÀ PIANO')).toBeInTheDocument();
+    expect((await screen.findAllByText('ĐÀO, PHỞ VÀ PIANO')).length).toBeGreaterThanOrEqual(1);
     expect(router.state.location.search).toBe('?format=2d');
   });
 

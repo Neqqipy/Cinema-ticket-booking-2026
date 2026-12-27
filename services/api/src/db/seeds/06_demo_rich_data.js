@@ -466,7 +466,9 @@ export function buildRichBookingPlans({
       bookingCount = 1 + Math.floor(rand() * 2);
     }
 
-    let unitCursor = isPastOrStarted ? Math.floor(rand() * 4) : Math.floor(rand() * Math.max(1, Math.floor(units.length / 4)));
+    let unitCursor = isPastOrStarted
+      ? Math.floor(rand() * 4)
+      : Math.floor(rand() * Math.max(1, Math.floor(units.length / 4)));
 
     for (let i = 0; i < bookingCount; i += 1) {
       const unitsWanted = isPastOrStarted ? 2 + Math.floor(rand() * 3) : 1 + Math.floor(rand() * 2);
@@ -677,7 +679,7 @@ export async function seed(knex, options = {}) {
         .where({ is_active: true })
         .select('id', 'auditorium_id', 'row_label', 'seat_number', 'seat_type', 'couple_group', 'is_active'),
       trx('pricing_rules').select('format', 'seat_type', 'day_type', 'time_slot', 'price_vnd'),
-      trx('concessions').where({ is_active: true }).select('id', 'price_vnd'),
+      trx('concessions').where({ is_available: true }).select('id', 'price_vnd'),
       trx('users').select('id', 'email', 'full_name', 'phone', 'role'),
     ]);
 

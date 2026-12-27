@@ -226,7 +226,10 @@ export function DataTable({
           {isLoading ? (
             <div className="grid grid-cols-1 gap-3 p-3 sm:grid-cols-2">
               {Array.from({ length: Math.max(1, Math.min(skeletonRows, 10)) }, (_, idx) => (
-                <div key={`card-skeleton-${idx}`} className="space-y-3 rounded-xl border border-border bg-background/60 p-3.5">
+                <div
+                  key={`card-skeleton-${idx}`}
+                  className="space-y-3 rounded-xl border border-border bg-background/60 p-3.5"
+                >
                   <div className="flex items-center justify-between gap-2">
                     <Skeleton className="h-5 w-1/2" />
                     <Skeleton className="h-5 w-16 rounded-full" />
@@ -241,7 +244,10 @@ export function DataTable({
               ))}
             </div>
           ) : safeData.length === 0 ? (
-            <div data-slot="data-table-empty" className="mx-auto flex max-w-md flex-col items-center gap-2.5 px-4 py-10 text-center">
+            <div
+              data-slot="data-table-empty"
+              className="mx-auto flex max-w-md flex-col items-center gap-2.5 px-4 py-10 text-center"
+            >
               <div className="flex size-11 items-center justify-center rounded-full bg-secondary text-muted-foreground">
                 {hasActiveFilters ? (
                   <SearchX aria-hidden="true" className="size-5" />
@@ -250,7 +256,8 @@ export function DataTable({
                 )}
               </div>
               <p className="text-sm font-semibold text-foreground">
-                {emptyState?.title ?? (hasActiveFilters ? 'Không tìm thấy kết quả phù hợp' : 'Chưa có dữ liệu hiển thị')}
+                {emptyState?.title ??
+                  (hasActiveFilters ? 'Không tìm thấy kết quả phù hợp' : 'Chưa có dữ liệu hiển thị')}
               </p>
               <p className="text-xs leading-relaxed text-muted-foreground">
                 {emptyState?.description ??
@@ -345,7 +352,8 @@ export function DataTable({
                                 <dd
                                   className={cn(
                                     'min-w-0 text-xs text-foreground break-words [&_*]:max-w-full [&>div]:!min-w-0',
-                                    !useGridOnMobile && 'flex-1 text-right sm:text-left [&_div]:justify-end sm:[&_div]:justify-start',
+                                    !useGridOnMobile &&
+                                      'flex-1 text-right sm:text-left [&_div]:justify-end sm:[&_div]:justify-start',
                                   )}
                                 >
                                   {renderCell(column)}

@@ -54,17 +54,10 @@ export function CinemaScreenArc({ format = '2D', className }) {
           </linearGradient>
         </defs>
         <path d={config.glowPath} fill={`url(#${gradientId})`} />
-        <path
-          d={config.arcPath}
-          className={config.strokeClass}
-          strokeWidth="4.5"
-          strokeLinecap="round"
-        />
+        <path d={config.arcPath} className={config.strokeClass} strokeWidth="4.5" strokeLinecap="round" />
       </svg>
       <div className="-mt-3 flex items-center justify-center gap-2">
-        <span className="text-[11px] font-bold tracking-[0.22em] text-muted-foreground uppercase">
-          {config.label}
-        </span>
+        <span className="text-[11px] font-bold tracking-[0.22em] text-muted-foreground uppercase">{config.label}</span>
       </div>
     </div>
   );

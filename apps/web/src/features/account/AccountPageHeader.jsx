@@ -23,7 +23,9 @@ export function AccountPageHeader({ title, description }) {
             className={({ isActive }) =>
               cn(
                 'inline-flex flex-1 items-center justify-center gap-2 rounded-md px-4 py-2 text-xs font-bold whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
-                isActive ? 'bg-primary text-primary-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground',
+                isActive
+                  ? 'bg-primary text-primary-foreground shadow-sm'
+                  : 'text-muted-foreground hover:text-foreground',
               )
             }
           >

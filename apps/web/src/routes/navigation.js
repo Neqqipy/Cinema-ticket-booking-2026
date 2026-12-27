@@ -1,13 +1,4 @@
-import {
-  BarChart3,
-  Building2,
-  CalendarClock,
-  Clapperboard,
-  QrCode,
-  Tags,
-  Ticket,
-  Users,
-} from 'lucide-react';
+import { BarChart3, Building2, CalendarClock, Clapperboard, QrCode, Tags, Ticket, Users } from 'lucide-react';
 import { AREA_ROLES, hasAnyRole, ROLES } from '@/features/auth/roles';
 import { PATHS } from '@/routes/paths';
 

@@ -114,7 +114,9 @@ export function SeatLayoutEditor({ auditorium, onDirtyChange }) {
   function handleRowApply(rowLabel) {
     const rowSeats = draftSeats.filter((s) => s.rowLabel === rowLabel);
     const allSameVip =
-      brushMode === SEAT_BRUSH_MODES.VIP && rowSeats.length > 0 && rowSeats.every((s) => s.isActive && s.seatType === 'vip');
+      brushMode === SEAT_BRUSH_MODES.VIP &&
+      rowSeats.length > 0 &&
+      rowSeats.every((s) => s.isActive && s.seatType === 'vip');
     const allSameCouple =
       brushMode === SEAT_BRUSH_MODES.COUPLE &&
       rowSeats.length > 0 &&
