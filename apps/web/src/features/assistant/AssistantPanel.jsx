@@ -29,7 +29,7 @@ function MessageBubble({ role, content }) {
   );
 }
 
-export function AssistantPanel({ onOpenChange, chat }) {
+export function AssistantPanel({ onOpenChange, onShown, onCloseAutoFocus, chat }) {
   const { messages, send, retry, isPending, errorMessage } = chat;
   const [draft, setDraft] = useState('');
   const inputRef = useRef(null);
@@ -51,11 +51,14 @@ export function AssistantPanel({ onOpenChange, chat }) {
     // Không khóa trang phía sau: khách vừa hỏi vừa xem lịch chiếu được.
     <Sheet open modal={false} onOpenChange={onOpenChange}>
       <SheetContent
+        closeLabel="Đóng trợ lý ảo"
         className="inset-x-2 inset-y-auto bottom-2 h-[min(36rem,calc(100dvh-5rem))] w-auto max-w-none gap-0 overflow-hidden rounded-2xl border p-0 sm:right-6 sm:bottom-6 sm:left-auto sm:w-96"
         onOpenAutoFocus={(event) => {
           event.preventDefault();
           inputRef.current?.focus();
+          onShown();
         }}
+        onCloseAutoFocus={onCloseAutoFocus}
         onInteractOutside={(event) => event.preventDefault()}
       >
         <SheetHeader className="border-b border-border py-4 pr-14 pl-4">

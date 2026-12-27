@@ -9,13 +9,23 @@ function toErrorMessage(error) {
   return error?.message || 'Trợ lý đang gặp sự cố, bạn vui lòng thử lại sau nhé';
 }
 
+/** Chỉ giữ các câu hỏi đã có câu trả lời; câu gửi lỗi không được đưa vào lịch sử. */
+function toAnsweredHistory(messages) {
+  return messages.filter(({ role }, index) => role === 'assistant' || messages[index + 1]?.role === 'assistant');
+}
+
 /** Hội thoại với trợ lý ảo, chỉ giữ trong bộ nhớ: tải lại trang là bắt đầu lại. */
 export function useAssistantChat() {
   const [messages, setMessages] = useState([]);
   const nextId = useRef(1);
+  // Chặn bấm đúp ngay cả khi giao diện chưa kịp vẽ lại trạng thái đang chờ.
+  const inFlight = useRef(false);
   const mutation = useMutation({
     mutationFn: askAssistant,
     onSuccess: (reply) => append('assistant', reply),
+    onSettled: () => {
+      inFlight.current = false;
+    },
   });
 
   function append(role, content) {
@@ -24,15 +34,20 @@ export function useAssistantChat() {
     setMessages((current) => [...current, { id, role, content }]);
   }
 
+  function ask(variables) {
+    inFlight.current = true;
+    mutation.mutate(variables);
+  }
+
   function send(text) {
     const message = text.trim();
-    if (!message || mutation.isPending) return;
+    if (!message || inFlight.current) return;
     append('user', message);
-    mutation.mutate({ message, history: messages });
+    ask({ message, history: toAnsweredHistory(messages) });
   }
 
   function retry() {
-    if (mutation.isError) mutation.mutate(mutation.variables);
+    if (mutation.isError && !inFlight.current) ask(mutation.variables);
   }
 
   return {

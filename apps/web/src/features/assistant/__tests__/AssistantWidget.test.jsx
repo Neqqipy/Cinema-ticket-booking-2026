@@ -1,6 +1,7 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { AssistantChatBodySchema } from '@cinema/shared-schemas/assistant';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AssistantWidget } from '@/features/assistant/AssistantWidget';
 import { createQueryClient } from '@/lib/query-client';
@@ -74,6 +75,70 @@ describe('AssistantWidget', () => {
     expect(screen.getAllByText('Hôm nay có suất chiếu nào?')).toHaveLength(1);
   });
 
+  it('hỏi câu khác sau lượt lỗi thì không gửi kèm câu chưa có trả lời', async () => {
+    fetchMock.mockImplementationOnce(async () => jsonResponse(200, { data: { reply: 'Chào bạn' } }));
+    fetchMock.mockImplementationOnce(async () =>
+      jsonResponse(503, { error: { code: 'ASSISTANT_BUSY', message: 'Trợ lý đang bận' } }),
+    );
+    fetchMock.mockImplementationOnce(async () => jsonResponse(200, { data: { reply: 'Từ 75.000 đ' } }));
+    const user = await openWidget();
+    const input = screen.getByRole('textbox', { name: 'Câu hỏi cho trợ lý' });
+
+    await user.type(input, 'Xin chào{Enter}');
+    await screen.findByText('Chào bạn');
+    await user.type(input, 'Câu bị lỗi{Enter}');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Trợ lý đang bận');
+    await user.type(input, 'Giá vé?{Enter}');
+
+    expect(await screen.findByText('Từ 75.000 đ')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(sentBody(2)).toEqual({
+      message: 'Giá vé?',
+      history: [
+        { role: 'user', content: 'Xin chào' },
+        { role: 'assistant', content: 'Chào bạn' },
+      ],
+    });
+  });
+
+  it('bấm đúp Thử lại chỉ gửi một lần', async () => {
+    fetchMock.mockImplementationOnce(async () =>
+      jsonResponse(503, { error: { code: 'ASSISTANT_BUSY', message: 'Trợ lý đang bận' } }),
+    );
+    fetchMock.mockImplementation(() => new Promise(() => {}));
+    const user = await openWidget();
+    await user.click(screen.getByRole('button', { name: 'Giá vé bao nhiêu?' }));
+    const retryButton = await screen.findByRole('button', { name: 'Thử lại' });
+
+    act(() => {
+      retryButton.click();
+      retryButton.click();
+    });
+    expect(await screen.findByRole('status')).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('câu trả lời quá dài được cắt còn 4000 ký tự khi gửi lại trong lịch sử', async () => {
+    fetchMock.mockImplementationOnce(async () => jsonResponse(200, { data: { reply: 'a'.repeat(4500) } }));
+    fetchMock.mockImplementationOnce(async () => jsonResponse(200, { data: { reply: 'Từ 75.000 đ' } }));
+    const user = await openWidget();
+    const input = screen.getByRole('textbox', { name: 'Câu hỏi cho trợ lý' });
+    await user.type(input, 'Xin chào{Enter}');
+    await screen.findByText('a'.repeat(4500));
+    await user.type(input, 'Giá vé?{Enter}');
+
+    await screen.findByText('Từ 75.000 đ');
+    expect(sentBody(1).history[1].content).toHaveLength(4000);
+    expect(AssistantChatBodySchema.safeParse(sentBody(1)).success).toBe(true);
+  });
+
+  it('ẩn nút mở khi khung chat đã hiện, đóng thì trả focus về nút', async () => {
+    const user = await openWidget();
+    expect(screen.queryByRole('button', { name: 'Mở trợ lý ảo' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Đóng trợ lý ảo' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Mở trợ lý ảo' })).toHaveFocus());
+  });
+
   it('mất mạng thì báo lỗi, ô nhập vẫn dùng được', async () => {
     fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'));
     const user = await openWidget();
@@ -109,7 +174,9 @@ describe('AssistantWidget', () => {
 
     await user.keyboard('{Escape}');
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    await user.click(screen.getByRole('button', { name: 'Mở trợ lý ảo' }));
+    const openButton = screen.getByRole('button', { name: 'Mở trợ lý ảo' });
+    await waitFor(() => expect(openButton).toHaveFocus());
+    await user.click(openButton);
     expect(await screen.findByText('<b>Chào</b>')).toBeInTheDocument();
   });
 });
