@@ -11,6 +11,7 @@ import { createAdminUsersService } from './modules/admin-users/admin-users.servi
 import { createAnalyticsService } from './modules/analytics/analytics.service.js';
 import { createAuditoriumsService } from './modules/auditoriums/auditoriums.service.js';
 import { createAuthService } from './modules/auth/auth.service.js';
+import { createGoogleOAuthVerifier } from './modules/auth/google-oauth.js';
 import { createAccessTokenService } from './modules/auth/tokens.js';
 import { createBookingsService } from './modules/bookings/bookings.service.js';
 import { createTicketEmailSender } from './modules/bookings/ticket-email.js';
@@ -66,11 +67,17 @@ const paymentClient = createPaymentClient({
   timeoutMs: env.PAYMENT_TIMEOUT_MS,
 });
 
+const googleOAuthVerifier =
+  env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET
+    ? createGoogleOAuthVerifier({ clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET })
+    : undefined;
+
 const authService = createAuthService({
   db,
   notificationClient,
   webAppUrl: env.WEB_APP_URL,
   accessTokens,
+  googleOAuthVerifier,
   bcryptRounds: env.BCRYPT_ROUNDS,
   logger,
 });

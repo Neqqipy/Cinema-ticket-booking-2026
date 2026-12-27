@@ -32,6 +32,25 @@ const refreshTokenReused = () =>
     'REFRESH_TOKEN_REUSED',
     'Phiên đăng nhập đã bị thu hồi do phát hiện bất thường, vui lòng đăng nhập lại',
   );
+const googleNotConfigured = () =>
+  new HttpError(503, 'GOOGLE_AUTH_NOT_CONFIGURED', 'Đăng nhập Google hiện chưa được kích hoạt');
+const googleRoleForbidden = () =>
+  new HttpError(403, 'GOOGLE_LOGIN_ROLE_FORBIDDEN', 'Đăng nhập Google chỉ áp dụng cho tài khoản khách hàng');
+const googleAccountConflict = () =>
+  new HttpError(409, 'GOOGLE_ACCOUNT_CONFLICT', 'Email này đã liên kết với một tài khoản Google khác');
+
+function resolveGoogleFullName(name, email) {
+  const normalized = (name ?? '').replace(/\s+/g, ' ').trim();
+  if (normalized.length >= 2) return normalized.slice(0, 100);
+  const localPart =
+    email
+      .split('@')[0]
+      ?.replace(/[._-]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim() ?? '';
+  if (localPart.length >= 2) return localPart.slice(0, 100);
+  return 'Khách hàng';
+}
 
 /**
  * Nghiệp vụ Đăng ký, Xác thực email, Đăng nhập, Làm mới phiên và Đăng xuất.
@@ -41,6 +60,7 @@ const refreshTokenReused = () =>
  * @param {{ sendEmailVerification: Function }} deps.notificationClient
  * @param {string} deps.webAppUrl Origin của SPA, dùng dựng liên kết `/verify-email?token=...`
  * @param {ReturnType<import('./tokens.js').createAccessTokenService>} [deps.accessTokens] Bắt buộc cho đăng nhập
+ * @param {{ verifyAuthorizationCode: (code: string) => Promise<{ sub: string, email: string, fullName: string }> }} [deps.googleOAuthVerifier]
  * @param {number} [deps.bcryptRounds]
  * @param {number} [deps.refreshTokenTtlMs]
  * @param {import('pino').Logger} [deps.logger] Logger dự phòng khi gọi ngoài request
@@ -51,6 +71,7 @@ export function createAuthService({
   notificationClient,
   webAppUrl,
   accessTokens,
+  googleOAuthVerifier,
   bcryptRounds = DEFAULT_BCRYPT_ROUNDS,
   refreshTokenTtlMs = REFRESH_TOKEN_TTL_MS,
   logger,
@@ -212,6 +233,84 @@ export function createAuthService({
 
       const refresh = await insertRefreshToken(db, user.id, randomUUID(), now());
       return buildSession(user, refresh);
+    },
+
+    /**
+     * Đăng nhập hoặc đăng ký khách hàng qua Google OAuth 2.0.
+     * - Chặn mọi tài khoản nội bộ (`admin`, `manager`, `staff`).
+     * - Khi liên kết email đã tồn tại, giữ nguyên `password_hash` hiện có.
+     */
+    async loginWithGoogle({ code }) {
+      if (!googleOAuthVerifier) throw googleNotConfigured();
+      const profile = await googleOAuthVerifier.verifyAuthorizationCode(code);
+      const email = profile.email.trim().toLowerCase();
+      const sub = profile.sub.trim();
+      const current = now();
+
+      const resolveAndIssue = () =>
+        db.transaction(async (trx) => {
+          let user = await trx('users')
+            .where({ google_sub: sub })
+            .forUpdate()
+            .first([...USER_COLUMNS, 'google_sub']);
+
+          if (user) {
+            if (user.role !== 'customer') throw googleRoleForbidden();
+          } else {
+            const byEmail = await trx('users')
+              .where({ email })
+              .forUpdate()
+              .first([...USER_COLUMNS, 'google_sub']);
+
+            if (byEmail) {
+              if (byEmail.role !== 'customer') throw googleRoleForbidden();
+              if (byEmail.google_sub && byEmail.google_sub !== sub) throw googleAccountConflict();
+
+              // Giữ nguyên `password_hash` và `email_verified_at` hiện có: nếu tài khoản chưa xác thực email
+              // mà tự đánh dấu đã xác thực sẽ mở lỗ hổng OAuth pre-hijacking (kẻ tấn công đăng ký trước bằng
+              // mật khẩu giả rồi đợi chính chủ đăng nhập Google). Chính chủ vẫn đăng nhập Google bình thường.
+              const [linked] = await trx('users')
+                .where({ id: byEmail.id })
+                .update({
+                  google_sub: sub,
+                  updated_at: current,
+                })
+                .returning(USER_COLUMNS);
+              user = linked;
+            } else {
+              const [created] = await trx('users')
+                .insert({
+                  email,
+                  password_hash: null,
+                  google_sub: sub,
+                  full_name: resolveGoogleFullName(profile.fullName, email),
+                  role: 'customer',
+                  email_verified_at: current,
+                })
+                .returning(USER_COLUMNS);
+              user = created;
+            }
+          }
+
+          const refresh = await insertRefreshToken(trx, user.id, randomUUID(), current);
+          return { user, refresh };
+        });
+
+      let outcome;
+      try {
+        outcome = await resolveAndIssue();
+      } catch (err) {
+        if (
+          err.code === PG_UNIQUE_VIOLATION &&
+          (err.constraint === 'uq_users_email' || err.constraint === 'uq_users_google_sub')
+        ) {
+          outcome = await resolveAndIssue();
+        } else {
+          throw err;
+        }
+      }
+
+      return buildSession(outcome.user, outcome.refresh);
     },
 
     /**
