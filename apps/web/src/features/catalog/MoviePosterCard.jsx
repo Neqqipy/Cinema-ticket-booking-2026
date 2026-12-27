@@ -82,7 +82,10 @@ export function MoviePosterCard({
         )}
 
         {/* Badge định dạng & phân loại tuổi ở góc trên */}
-        <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex items-center justify-between gap-2 bg-gradient-to-b from-black/75 via-black/30 to-transparent p-2.5">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 top-0 z-10 flex items-center justify-between gap-2 bg-gradient-to-b from-black/75 via-black/30 to-transparent p-2.5"
+        >
           <span className="rounded-md bg-black/75 px-2 py-0.5 text-xs font-bold tracking-wide text-white uppercase backdrop-blur-xs">
             {formatLabel}
           </span>

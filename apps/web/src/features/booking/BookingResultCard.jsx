@@ -372,7 +372,7 @@ export function BookingResultCard({ booking: initialBooking, showtime, onStartNe
         </div>
 
         {checkError ? (
-          <p role="alert" className="text-xs font-medium text-destructive">
+          <p role="alert" className="text-xs font-medium text-destructive dark:text-red-400">
             {checkError}
           </p>
         ) : null}

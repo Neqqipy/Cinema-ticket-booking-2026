@@ -179,7 +179,11 @@ export function BookingLookupPage() {
                 </div>
 
                 {formError.message ? (
-                  <p id="booking-lookup-error" role="alert" className="text-sm font-medium text-destructive">
+                  <p
+                    id="booking-lookup-error"
+                    role="alert"
+                    className="text-sm font-medium text-destructive dark:text-red-400"
+                  >
                     {formError.message}
                   </p>
                 ) : null}
@@ -217,7 +221,9 @@ export function BookingLookupPage() {
               <div className="flex items-start gap-3">
                 <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-destructive" aria-hidden="true" />
                 <div className="space-y-1">
-                  <h2 className="text-sm font-semibold text-destructive">Không thể hiển thị thông tin vé</h2>
+                  <h2 className="text-sm font-semibold text-destructive dark:text-red-400">
+                    Không thể hiển thị thông tin vé
+                  </h2>
                   <p className="text-sm text-foreground">{apiError}</p>
                 </div>
               </div>

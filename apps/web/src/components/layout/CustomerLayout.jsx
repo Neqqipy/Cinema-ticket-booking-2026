@@ -17,7 +17,13 @@ function AccountActions({ user, isRestoring, accountPath, loginPath, onSignOut, 
   const stacked = layout === 'stacked';
 
   if (!user && isRestoring) {
-    return <Skeleton className={stacked ? 'h-9 w-full' : 'h-10 w-28'} aria-label="Đang khôi phục phiên đăng nhập" />;
+    return (
+      <Skeleton
+        role="status"
+        className={stacked ? 'h-9 w-full' : 'h-10 w-28'}
+        aria-label="Đang khôi phục phiên đăng nhập"
+      />
+    );
   }
 
   if (!user) {

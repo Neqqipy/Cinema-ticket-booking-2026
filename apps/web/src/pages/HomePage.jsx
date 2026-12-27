@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Link, useLoaderData, useNavigate, useSearchParams } from 'react-router';
 import { AlertCircle, CalendarDays, Sparkles, Star, Ticket } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
@@ -201,6 +201,8 @@ export function HomePage() {
     navigate(`${PATHS.showtimes}?q=${encodeURIComponent(query)}`);
   };
 
+  const statusTabRefs = useRef([]);
+
   const handleTabKeyDown = (event, currentIndex) => {
     if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') {
       return;
@@ -209,6 +211,7 @@ export function HomePage() {
     const delta = event.key === 'ArrowRight' ? 1 : -1;
     const nextIndex = (currentIndex + delta + MOVIE_STATUS_TABS.length) % MOVIE_STATUS_TABS.length;
     setActiveStatus(MOVIE_STATUS_TABS[nextIndex].value);
+    statusTabRefs.current[nextIndex]?.focus();
   };
 
   return (
@@ -357,6 +360,9 @@ export function HomePage() {
                   return (
                     <button
                       key={tab.value}
+                      ref={(el) => {
+                        statusTabRefs.current[index] = el;
+                      }}
                       id={`home-tab-${tab.value}`}
                       type="button"
                       role="tab"

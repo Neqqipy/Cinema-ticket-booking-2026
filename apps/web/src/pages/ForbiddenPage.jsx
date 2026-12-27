@@ -20,7 +20,9 @@ export function ForbiddenPage() {
           >
             <ShieldAlert className="size-6" />
           </span>
-          <p className="font-mono text-xs font-bold tracking-wider text-destructive uppercase">403 · Forbidden</p>
+          <p className="font-mono text-xs font-bold tracking-wider text-destructive dark:text-red-400 uppercase">
+            403 · Forbidden
+          </p>
           <h1 className="text-2xl leading-snug font-bold tracking-tight text-balance text-card-foreground">
             Bạn không có quyền truy cập khu vực này
           </h1>

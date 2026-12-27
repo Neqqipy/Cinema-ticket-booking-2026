@@ -340,4 +340,34 @@ describe('AdminCinemasPage', () => {
     await user.click(within(confirmDialog).getByRole('button', { name: /Bỏ thay đổi và chuyển/i }));
     expect(await screen.findByText('Sơ đồ ghế: Phòng 2 - 2D')).toBeInTheDocument();
   });
+
+  it('di chuyển focus và chọn chế độ ghế liên tiếp bằng phím mũi tên trong radiogroup', async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    const vipRadio = await screen.findByRole('radio', { name: /Ghế VIP/i });
+    const coupleRadio = screen.getByRole('radio', { name: /Ghế đôi/i });
+    const maintenanceRadio = screen.getByRole('radio', { name: /Bảo trì/i });
+    const standardRadio = screen.getByRole('radio', { name: /Ghế thường/i });
+
+    vipRadio.focus();
+    expect(vipRadio).toHaveFocus();
+    expect(vipRadio).toHaveAttribute('aria-checked', 'true');
+
+    await user.keyboard('{ArrowRight}');
+    expect(coupleRadio).toHaveFocus();
+    expect(coupleRadio).toHaveAttribute('aria-checked', 'true');
+
+    await user.keyboard('{ArrowRight}');
+    expect(maintenanceRadio).toHaveFocus();
+    expect(maintenanceRadio).toHaveAttribute('aria-checked', 'true');
+
+    await user.keyboard('{ArrowRight}');
+    expect(standardRadio).toHaveFocus();
+    expect(standardRadio).toHaveAttribute('aria-checked', 'true');
+
+    await user.keyboard('{ArrowLeft}');
+    expect(maintenanceRadio).toHaveFocus();
+    expect(maintenanceRadio).toHaveAttribute('aria-checked', 'true');
+  });
 });

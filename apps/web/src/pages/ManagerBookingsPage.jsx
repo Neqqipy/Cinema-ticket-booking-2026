@@ -403,7 +403,7 @@ export function ManagerBookingsPage() {
               ) : null}
             </div>
             {dateRangeError ? (
-              <p role="alert" className="text-xs font-medium text-destructive">
+              <p role="alert" className="text-xs font-medium text-destructive dark:text-red-400">
                 {dateRangeError}
               </p>
             ) : null}

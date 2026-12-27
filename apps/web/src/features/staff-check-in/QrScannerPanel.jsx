@@ -330,7 +330,11 @@ export function QrScannerPanel({
                 </div>
 
                 {validationError ? (
-                  <p id={`${inputId}-error`} role="alert" className="text-xs font-medium text-destructive">
+                  <p
+                    id={`${inputId}-error`}
+                    role="alert"
+                    className="text-xs font-medium text-destructive dark:text-red-400"
+                  >
                     {validationError}
                   </p>
                 ) : (

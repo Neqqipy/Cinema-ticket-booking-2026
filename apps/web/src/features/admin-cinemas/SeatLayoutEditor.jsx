@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Armchair, Crown, Heart, MoveHorizontal, RotateCcw, Save, Wrench } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -76,6 +76,7 @@ export function SeatLayoutEditor({ auditorium, onDirtyChange }) {
   const [brushMode, setBrushMode] = useState(SEAT_BRUSH_MODES.VIP);
   const [draftState, setDraftState] = useState(null);
   const [noticeState, setNoticeState] = useState(null);
+  const brushButtonRefs = useRef(new Map());
 
   const seatQuery = useSeatMatrixQuery(auditorium?.id);
   const replaceMutation = useReplaceSeatLayoutMutation();
@@ -222,6 +223,13 @@ export function SeatLayoutEditor({ auditorium, onDirtyChange }) {
             return (
               <button
                 key={option.id}
+                ref={(el) => {
+                  if (el) {
+                    brushButtonRefs.current.set(option.id, el);
+                  } else {
+                    brushButtonRefs.current.delete(option.id);
+                  }
+                }}
                 type="button"
                 role="radio"
                 aria-checked={selected}
@@ -236,6 +244,7 @@ export function SeatLayoutEditor({ auditorium, onDirtyChange }) {
                   const nextOption =
                     BRUSH_OPTIONS[(currentIndex + delta + BRUSH_OPTIONS.length) % BRUSH_OPTIONS.length];
                   setBrushMode(nextOption.id);
+                  brushButtonRefs.current.get(nextOption.id)?.focus();
                 }}
                 onClick={() => setBrushMode(option.id)}
                 className={cn(
@@ -279,7 +288,7 @@ export function SeatLayoutEditor({ auditorium, onDirtyChange }) {
         {notice ? (
           <div
             role="alert"
-            className="rounded-lg border border-destructive/35 bg-destructive/10 px-3.5 py-2.5 text-xs font-medium text-destructive"
+            className="rounded-lg border border-destructive/35 bg-destructive/10 px-3.5 py-2.5 text-xs font-medium text-destructive dark:text-red-400"
           >
             {notice}
           </div>
@@ -292,7 +301,7 @@ export function SeatLayoutEditor({ auditorium, onDirtyChange }) {
           </div>
         ) : seatQuery.isError ? (
           <div role="alert" className="rounded-lg border border-destructive/30 bg-destructive/10 p-4 text-sm">
-            <p className="font-semibold text-destructive">Không thể tải sơ đồ ghế của phòng chiếu.</p>
+            <p className="font-semibold text-destructive dark:text-red-400">Không thể tải sơ đồ ghế của phòng chiếu.</p>
             <p className="mt-1 text-xs text-muted-foreground">{seatQuery.error?.message}</p>
             <Button type="button" variant="outline" size="sm" className="mt-3" onClick={() => seatQuery.refetch()}>
               Thử lại

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { Coffee, Pencil, Plus, Ticket, Trash2 } from 'lucide-react';
 import { DataTable, useDataTableUrlState } from '@/components/data-table';
@@ -404,6 +404,7 @@ export function AdminPricingPage() {
   const toast = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
   const activeTab = searchParams.get('tab') === 'concessions' ? 'concessions' : 'rules';
+  const tabRefs = useRef({ rules: null, concessions: null });
 
   const [ruleDialogOpen, setRuleDialogOpen] = useState(false);
   const [editingRule, setEditingRule] = useState(null);
@@ -534,6 +535,9 @@ export function AdminPricingPage() {
         >
           <button
             id="pricing-tab-rules"
+            ref={(el) => {
+              tabRefs.current.rules = el;
+            }}
             type="button"
             role="tab"
             aria-selected={activeTab === 'rules'}
@@ -544,6 +548,7 @@ export function AdminPricingPage() {
               if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
                 event.preventDefault();
                 handleTabChange('concessions');
+                tabRefs.current.concessions?.focus();
               }
             }}
             className={cn(
@@ -558,6 +563,9 @@ export function AdminPricingPage() {
           </button>
           <button
             id="pricing-tab-concessions"
+            ref={(el) => {
+              tabRefs.current.concessions = el;
+            }}
             type="button"
             role="tab"
             aria-selected={activeTab === 'concessions'}
@@ -568,6 +576,7 @@ export function AdminPricingPage() {
               if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
                 event.preventDefault();
                 handleTabChange('rules');
+                tabRefs.current.rules?.focus();
               }
             }}
             className={cn(
