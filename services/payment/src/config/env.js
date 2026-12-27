@@ -45,8 +45,12 @@ export const envSchema = z
       .default(5000),
     /** Nhà cung cấp thanh toán: mock (mặc định, giữ nguyên CI/test) | sepay (SePay Test Mode VietQR + Webhook) */
     PAYMENT_PROVIDER: z.enum(['mock', 'sepay'], { error: 'PAYMENT_PROVIDER phải là mock hoặc sepay' }).default('mock'),
-    /** URL công khai của ứng dụng SPA để gắn nút quay về tra cứu vé trên trang return */
-    WEB_APP_URL: envFields.url().default('http://localhost:5173'),
+    /** URL công khai của ứng dụng SPA (bắt buộc khi PAYMENT_PROVIDER=sepay để nút tra cứu/trang chủ không trỏ về localhost) */
+    WEB_APP_URL: z
+      .string()
+      .trim()
+      .default('')
+      .refine((value) => value === '' || URL.canParse(value), 'WEB_APP_URL phải là URL hợp lệ'),
     /** Mã ngân hàng VietQR (ví dụ VCB, MBBank, ACB) */
     SEPAY_BANK_CODE: z.string().trim().default('VCB'),
     /** Số tài khoản nhận chuyển khoản VietQR (bắt buộc khi PAYMENT_PROVIDER=sepay) */
@@ -58,6 +62,13 @@ export const envSchema = z
   })
   .superRefine((env, ctx) => {
     if (env.PAYMENT_PROVIDER !== 'sepay') return;
+    if (!env.WEB_APP_URL) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['WEB_APP_URL'],
+        message: 'WEB_APP_URL bắt buộc khi PAYMENT_PROVIDER=sepay',
+      });
+    }
     if (!env.SEPAY_ACCOUNT_NUMBER) {
       ctx.addIssue({
         code: 'custom',

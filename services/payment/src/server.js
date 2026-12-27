@@ -55,7 +55,7 @@ const server = createApp({
   exposeOpenApi: env.NODE_ENV !== 'production',
   paymentProvider: env.PAYMENT_PROVIDER,
   sepayGateway,
-  webAppUrl: env.WEB_APP_URL,
+  webAppUrl: env.WEB_APP_URL || 'http://localhost:5173',
 }).listen(env.PAYMENT_PORT, (err) => {
   if (err) throw err;
   logger.info(

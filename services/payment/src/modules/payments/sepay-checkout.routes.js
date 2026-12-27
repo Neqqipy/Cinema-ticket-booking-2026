@@ -29,9 +29,8 @@ function buildSpaLookupUrl(webAppUrl, bookingCode) {
   return url.toString();
 }
 
-/** Trang thanh toán VietQR SePay (hiển thị ảnh QR, thông tin chuyển khoản và tự động kiểm tra trạng thái Webhook). */
-export function renderSepayVietQrHtml({ payment, vietQr, cancelUrl, successUrl, nonce = '' }) {
-  const safeId = escapeHtml(payment.id);
+/** Trang thanh toán VietQR SePay (hiển thị ảnh QR, thông tin chuyển khoản và tự động kiểm tra trạng thái). */
+export function renderSepayVietQrHtml({ payment, vietQr, cancelUrl, successUrl, webAppUrl, nonce = '' }) {
   const safeBookingCode = escapeHtml(payment.bookingCode);
   const safeAmount = escapeHtml(formatVnd(payment.amountVnd));
   const safeQrUrl = escapeHtml(vietQr.qrUrl);
@@ -40,14 +39,16 @@ export function renderSepayVietQrHtml({ payment, vietQr, cancelUrl, successUrl, 
   const safeAccName = vietQr.accountName ? `<dt>Chủ tài khoản</dt><dd>${escapeHtml(vietQr.accountName)}</dd>` : '';
   const safeContent = escapeHtml(vietQr.transferContent);
   const safeCancelUrl = escapeHtml(cancelUrl);
+  const safeLookupUrl = escapeHtml(buildSpaLookupUrl(webAppUrl, payment.bookingCode));
 
   return `<!DOCTYPE html>
 <html lang="vi">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Thanh toán VietQR SePay - ${safeBookingCode}</title>
+<title>Thanh toán VietQR - ${safeBookingCode}</title>
 <style nonce="${nonce}">
+  *, *::before, *::after { box-sizing: border-box; }
   body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: #0f172a; color: #f8fafc; min-height: 100vh; display: grid; place-items: center; padding: 16px; }
   .card { width: 100%; max-width: 460px; background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 24px; }
   h1 { margin: 0 0 8px; font-size: 20px; }
@@ -57,17 +58,21 @@ export function renderSepayVietQrHtml({ payment, vietQr, cancelUrl, successUrl, 
   dl { display: grid; grid-template-columns: auto 1fr; gap: 10px 16px; margin: 0 0 18px; font-size: 14px; }
   dt { color: #94a3b8; }
   dd { margin: 0; text-align: right; font-weight: 600; word-break: break-all; }
-  .status-bar { margin: 0 0 16px; padding: 10px 12px; border-radius: 8px; background: #0f172a; color: #93c5fd; font-size: 13px; text-align: center; }
+  .status-bar { margin: 0 0 12px; padding: 10px 12px; border-radius: 8px; background: #0f172a; color: #93c5fd; font-size: 13px; text-align: center; }
+  .status-expired { color: #fca5a5; }
+  .help-note { margin: 0 0 16px; color: #94a3b8; font-size: 12px; line-height: 1.5; text-align: center; }
   .actions { display: flex; flex-direction: column; gap: 10px; }
   .btn { display: block; text-align: center; text-decoration: none; border: 0; border-radius: 8px; padding: 11px 16px; font-size: 14px; font-weight: 600; cursor: pointer; color: #ffffff; }
+  .btn-primary { background: #2563eb; }
   .btn-secondary { background: #334155; }
+  .hidden { display: none; }
 </style>
 </head>
 <body>
   <main class="card">
-    <h1>Quét mã VietQR để thanh toán</h1>
-    <p class="sub">Chuyển đúng số tiền và nội dung bên dưới (hoặc dùng "Mô phỏng giao dịch" trên SePay Test Mode). Hệ thống sẽ tự cập nhật ngay khi nhận Webhook.</p>
-    <div class="qr-box">
+    <h1 id="page-title">Quét mã VietQR để thanh toán</h1>
+    <p id="page-desc" class="sub">Chuyển đúng số tiền và nội dung bên dưới. Hệ thống sẽ tự động cập nhật ngay khi nhận được thanh toán.</p>
+    <div id="qr-container" class="qr-box">
       <img src="${safeQrUrl}" alt="Mã VietQR thanh toán đơn ${safeBookingCode}">
     </div>
     <dl>
@@ -76,21 +81,53 @@ export function renderSepayVietQrHtml({ payment, vietQr, cancelUrl, successUrl, 
       ${safeAccName}
       <dt>Số tiền</dt><dd>${safeAmount}</dd>
       <dt>Nội dung chuyển khoản</dt><dd>${safeContent}</dd>
-      <dt>Mã phiên</dt><dd>${safeId}</dd>
     </dl>
-    <p id="poll-status" class="status-bar" role="status" aria-live="polite">Đang chờ xác nhận chuyển khoản từ SePay...</p>
-    <div class="actions">
+    <p id="poll-status" class="status-bar" role="status" aria-live="polite">Đang chờ xác nhận chuyển khoản...</p>
+    <p class="help-note">Nếu bạn đã chuyển tiền nhưng chưa thấy cập nhật sau 2 phút, vui lòng liên hệ rạp kèm mã đặt chỗ <strong>${safeBookingCode}</strong> để được hỗ trợ.</p>
+    <div id="active-actions" class="actions">
       <a class="btn btn-secondary" href="${safeCancelUrl}">Hủy thanh toán</a>
+    </div>
+    <div id="expired-actions" class="actions hidden">
+      <a class="btn btn-primary" href="${safeLookupUrl}">Tra cứu vé điện tử</a>
     </div>
   </main>
   <script nonce="${nonce}">
     const statusUrl = '/checkout/${encodeURIComponent(payment.id)}/status' + location.search;
     const successRedirect = ${JSON.stringify(successUrl)};
     const statusEl = document.getElementById('poll-status');
+    const titleEl = document.getElementById('page-title');
+    const descEl = document.getElementById('page-desc');
+    const qrContainer = document.getElementById('qr-container');
+    const activeActions = document.getElementById('active-actions');
+    const expiredActions = document.getElementById('expired-actions');
+
+    function showExpiredState() {
+      if (qrContainer) qrContainer.classList.add('hidden');
+      if (activeActions) activeActions.classList.add('hidden');
+      if (expiredActions) expiredActions.classList.remove('hidden');
+      if (titleEl) titleEl.textContent = 'Đã hết thời gian thanh toán';
+      if (descEl) descEl.textContent = 'Liên kết thanh toán đã hết hạn. Nếu bạn đã chuyển tiền, hãy tra cứu vé hoặc liên hệ rạp kèm mã đặt chỗ.';
+      if (statusEl) {
+        statusEl.textContent = 'Đã hết thời gian thanh toán.';
+        statusEl.classList.add('status-expired');
+      }
+    }
+
     async function poll() {
       try {
         const res = await fetch(statusUrl, { cache: 'no-store' });
-        if (!res.ok) return;
+        if (res.status === 401) {
+          showExpiredState();
+          return;
+        }
+        if (res.status === 429 || res.status >= 500) {
+          setTimeout(poll, 3000);
+          return;
+        }
+        if (!res.ok) {
+          setTimeout(poll, 3000);
+          return;
+        }
         const body = await res.json();
         const st = body?.data?.status;
         if (st === 'succeeded' || st === 'failed' || st === 'refunded') {
@@ -99,7 +136,7 @@ export function renderSepayVietQrHtml({ payment, vietQr, cancelUrl, successUrl, 
           return;
         }
       } catch {
-        // Bỏ qua lỗi mạng tạm thời và thử lại chu kỳ sau
+        // Lỗi mạng tạm thời: giữ lịch kiểm tra ở chu kỳ kế tiếp
       }
       setTimeout(poll, 3000);
     }
@@ -113,7 +150,7 @@ export function renderSepayVietQrHtml({ payment, vietQr, cancelUrl, successUrl, 
  * Trang hiển thị kết quả sau khi thanh toán hoặc hủy tại `/checkout/:id/return`.
  * Lưu ý bảo mật: không tự cập nhật trạng thái `succeeded` từ query; chỉ đọc trạng thái thực tế trong CSDL.
  */
-export function renderSepayReturnHtml({ payment, returnStatus = '', webAppUrl, nonce = '' }) {
+export function renderSepayReturnHtml({ payment, returnStatus = '', retryCheckoutUrl = '', webAppUrl, nonce = '' }) {
   const safeBookingCode = escapeHtml(payment.bookingCode);
   const safeAmount = escapeHtml(formatVnd(payment.amountVnd));
   const safeStatusLabel = escapeHtml(STATUS_LABELS[payment.status] ?? payment.status);
@@ -122,7 +159,7 @@ export function renderSepayReturnHtml({ payment, returnStatus = '', webAppUrl, n
   const safeHomeUrl = escapeHtml(webAppUrl.replace(/\/+$/, ''));
 
   let heading = 'Trạng thái thanh toán';
-  let description = 'Hệ thống đã ghi nhận thông tin giao dịch từ SePay.';
+  let description = 'Hệ thống đã ghi nhận thông tin giao dịch thanh toán của bạn.';
   let tone = 'info';
 
   if (payment.status === 'succeeded') {
@@ -135,17 +172,23 @@ export function renderSepayReturnHtml({ payment, returnStatus = '', webAppUrl, n
     tone = 'info';
   } else if (returnStatus === 'cancel') {
     heading = 'Bạn đã hủy thanh toán';
-    description = 'Bạn đã hủy quá trình thanh toán. Ghế giữ chỗ sẽ tự giải phóng nếu bạn không thanh toán lại.';
+    description = 'Giao dịch vẫn đang chờ thanh toán. Bạn có thể quay lại thanh toán ngay hoặc để ghế tự giải phóng.';
     tone = 'warning';
   } else if (returnStatus === 'error' || payment.status === 'failed') {
     heading = 'Thanh toán không thành công';
     description = 'Giao dịch thất bại hoặc đã hết hạn thanh toán. Vui lòng quay lại để đặt vé mới.';
     tone = 'danger';
   } else if (returnStatus === 'success' && payment.status === 'pending') {
-    heading = 'Đang chờ xác nhận từ SePay';
-    description = 'Webhook xác nhận chuyển khoản từ SePay vẫn đang được xử lý. Vui lòng kiểm tra lại sau vài giây.';
+    heading = 'Đang chờ xác nhận thanh toán';
+    description = 'Hệ thống vẫn đang xử lý xác nhận chuyển khoản của bạn. Vui lòng kiểm tra lại sau vài giây.';
     tone = 'info';
   }
+
+  const retryButtonHtml =
+    returnStatus === 'cancel' && payment.status === 'pending' && retryCheckoutUrl
+      ? `<a class="btn btn-primary" href="${escapeHtml(retryCheckoutUrl)}">Quay lại thanh toán</a>`
+      : '';
+  const lookupBtnClass = retryButtonHtml ? 'btn btn-secondary' : 'btn btn-primary';
 
   return `<!DOCTYPE html>
 <html lang="vi">
@@ -154,6 +197,7 @@ export function renderSepayReturnHtml({ payment, returnStatus = '', webAppUrl, n
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escapeHtml(heading)} - ${safeBookingCode}</title>
 <style nonce="${nonce}">
+  *, *::before, *::after { box-sizing: border-box; }
   body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: #0f172a; color: #f8fafc; min-height: 100vh; display: grid; place-items: center; padding: 16px; }
   .card { width: 100%; max-width: 460px; background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 24px; }
   h1 { margin: 0 0 8px; font-size: 20px; }
@@ -182,7 +226,8 @@ export function renderSepayReturnHtml({ payment, returnStatus = '', webAppUrl, n
       <dt>Mã tham chiếu</dt><dd>${safeProviderRef}</dd>
     </dl>
     <div class="actions">
-      <a class="btn btn-primary" href="${safeLookupUrl}">Tra cứu vé điện tử</a>
+      ${retryButtonHtml}
+      <a class="${lookupBtnClass}" href="${safeLookupUrl}">Tra cứu vé điện tử</a>
       <a class="btn btn-secondary" href="${safeHomeUrl}">Quay về trang chủ CinemaVN</a>
     </div>
   </main>
@@ -236,7 +281,7 @@ export function createSepayCheckoutRouter({ paymentService, checkoutTokens, sepa
     return res
       .type('text/html; charset=utf-8')
       .status(200)
-      .send(renderSepayVietQrHtml({ payment, vietQr, cancelUrl, successUrl, nonce }));
+      .send(renderSepayVietQrHtml({ payment, vietQr, cancelUrl, successUrl, webAppUrl, nonce }));
   });
 
   router.get('/:id/status', validateParams(paymentIdParamSchema), requireCheckoutToken, (_req, res) => {
@@ -248,6 +293,8 @@ export function createSepayCheckoutRouter({ paymentService, checkoutTokens, sepa
     const payment = res.locals.payment;
     const rawStatus = typeof req.query.status === 'string' ? req.query.status.trim().toLowerCase() : '';
     const returnStatus = ['success', 'cancel', 'error'].includes(rawStatus) ? rawStatus : '';
+    const tokenParam = encodeURIComponent(String(req.query.token ?? ''));
+    const retryCheckoutUrl = `/checkout/${encodeURIComponent(payment.id)}?token=${tokenParam}`;
     const nonce = randomBytes(16).toString('base64');
 
     res.set(
@@ -257,7 +304,7 @@ export function createSepayCheckoutRouter({ paymentService, checkoutTokens, sepa
     return res
       .type('text/html; charset=utf-8')
       .status(200)
-      .send(renderSepayReturnHtml({ payment, returnStatus, webAppUrl, nonce }));
+      .send(renderSepayReturnHtml({ payment, returnStatus, retryCheckoutUrl, webAppUrl, nonce }));
   });
 
   return router;

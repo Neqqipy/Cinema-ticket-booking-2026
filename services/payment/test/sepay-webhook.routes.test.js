@@ -102,24 +102,29 @@ describe('env validation cho PAYMENT_PROVIDER', () => {
     expect(env.SEPAY_BANK_CODE).toBe('VCB');
   });
 
-  it('báo lỗi khi bật PAYMENT_PROVIDER=sepay nhưng thiếu SEPAY_ACCOUNT_NUMBER hoặc SEPAY_API_KEY', () => {
-    expect(() => loadEnv({ ...baseEnv, PAYMENT_PROVIDER: 'sepay' })).toThrow(/SEPAY_ACCOUNT_NUMBER/);
+  it('báo lỗi khi bật PAYMENT_PROVIDER=sepay nhưng thiếu WEB_APP_URL, SEPAY_ACCOUNT_NUMBER hoặc SEPAY_API_KEY', () => {
+    expect(() => loadEnv({ ...baseEnv, PAYMENT_PROVIDER: 'sepay' })).toThrow(/WEB_APP_URL/);
+    expect(() =>
+      loadEnv({ ...baseEnv, PAYMENT_PROVIDER: 'sepay', WEB_APP_URL: 'https://cinemavn.example.com' }),
+    ).toThrow(/SEPAY_ACCOUNT_NUMBER/);
   });
 
-  it('chấp nhận PAYMENT_PROVIDER=sepay khi đủ SEPAY_ACCOUNT_NUMBER và SEPAY_API_KEY', () => {
+  it('chấp nhận PAYMENT_PROVIDER=sepay khi đủ WEB_APP_URL, SEPAY_ACCOUNT_NUMBER và SEPAY_API_KEY', () => {
     const env = loadEnv({
       ...baseEnv,
       PAYMENT_PROVIDER: 'sepay',
+      WEB_APP_URL: 'https://cinemavn.example.com',
       SEPAY_ACCOUNT_NUMBER: '0123499999',
       SEPAY_API_KEY: SEPAY_API_KEY,
     });
     expect(env.PAYMENT_PROVIDER).toBe('sepay');
+    expect(env.WEB_APP_URL).toBe('https://cinemavn.example.com');
     expect(env.SEPAY_ACCOUNT_NUMBER).toBe('0123499999');
   });
 });
 
 describe('SePay VietQR checkout, return URL và Webhook routes', () => {
-  it('GET /checkout/:id ở chế độ sepay hiển thị ảnh VietQR SePay và cho phép img-src https://qr.sepay.vn', async () => {
+  it('GET /checkout/:id ở chế độ sepay hiển thị ảnh VietQR, box-sizing, xử lý 401/5xx và không lộ từ kỹ thuật', async () => {
     const { app, checkoutTokens } = createTestContext({ paymentProvider: 'sepay' });
     const token = await checkoutTokens.sign({ id: BASE_PAYMENT.id, bookingCode: BASE_PAYMENT.bookingCode });
 
@@ -127,8 +132,13 @@ describe('SePay VietQR checkout, return URL và Webhook routes', () => {
 
     expect(res.status).toBe(200);
     expect(res.headers['content-security-policy']).toContain('img-src https://qr.sepay.vn');
+    expect(res.text).toContain('box-sizing: border-box');
     expect(res.text).toContain('https://qr.sepay.vn/img?acc=0123499999');
     expect(res.text).toContain('CVN-2026-0001');
+    expect(res.text).toContain('Đã hết thời gian thanh toán');
+    expect(res.text).toContain('liên hệ rạp kèm mã đặt chỗ');
+    expect(res.text).not.toContain('SePay Test Mode');
+    expect(res.text).not.toContain('Mã phiên');
   });
 
   it('GET /checkout/:id ở chế độ mock vẫn giữ nguyên giao diện thanh toán giả lập cũ', async () => {
@@ -150,12 +160,14 @@ describe('SePay VietQR checkout, return URL và Webhook routes', () => {
       .get(`/checkout/${BASE_PAYMENT.id}/return`)
       .query({ status: 'success', token });
     expect(pendingRes.status).toBe(200);
-    expect(pendingRes.text).toContain('Đang chờ xác nhận từ SePay');
+    expect(pendingRes.text).toContain('box-sizing: border-box');
+    expect(pendingRes.text).toContain('Đang chờ xác nhận thanh toán');
     expect(getStored().status).toBe('pending');
 
     const cancelRes = await request(app).get(`/checkout/${BASE_PAYMENT.id}/return`).query({ status: 'cancel', token });
     expect(cancelRes.status).toBe(200);
     expect(cancelRes.text).toContain('Bạn đã hủy thanh toán');
+    expect(cancelRes.text).toContain('Quay lại thanh toán');
 
     const errorRes = await request(app).get(`/checkout/${BASE_PAYMENT.id}/return`).query({ status: 'error', token });
     expect(errorRes.status).toBe(200);
@@ -195,7 +207,7 @@ describe('SePay VietQR checkout, return URL và Webhook routes', () => {
     expect(first.status).toBe(200);
     expect(first.body).toEqual({ success: true, idempotent: false });
     expect(getStored().status).toBe('succeeded');
-    expect(getStored().providerRef).toBe('SEPAY-MBVCB.551122');
+    expect(getStored().providerRef).toBe('SEPAY-TX-551122');
     expect(webhookCalls).toHaveLength(1);
 
     // Gửi lặp lại cùng Webhook lần 2 -> trả 200 idempotent, KHÔNG phát trùng webhook sang Core API
@@ -209,7 +221,7 @@ describe('SePay VietQR checkout, return URL và Webhook routes', () => {
 
     const statusRes = await request(app).get(`/checkout/${BASE_PAYMENT.id}/status`).query({ token });
     expect(statusRes.status).toBe(200);
-    expect(statusRes.body).toEqual({ data: { status: 'succeeded', providerRef: 'SEPAY-MBVCB.551122' } });
+    expect(statusRes.body).toEqual({ data: { status: 'succeeded', providerRef: 'SEPAY-TX-551122' } });
   });
 
   it('POST /api/v1/webhooks/sepay từ chối 422 khi lệch số tiền và bỏ qua 200 khi transferType là out', async () => {

@@ -28,11 +28,13 @@ describe('sepay-gateway (VietQR + Bank Transfer Webhook)', () => {
     });
   });
 
-  it('trích xuất mã đặt chỗ từ nội dung chuyển khoản kể cả dạng 1 gạch ngang hoặc bỏ dấu gạch', () => {
+  it('trích xuất đúng mã đặt chỗ 8 ký tự (CVN2345ABCD, CVN-EFGH2345-CHUYEN TIEN, CVN EFGJ2345) và mã seed', () => {
+    expect(extractInvoiceFromTransfer({ content: 'CVN2345ABCD' })).toBe('CVN-2345ABCD');
+    expect(extractInvoiceFromTransfer({ content: 'CVN-EFGH2345-CHUYEN TIEN' })).toBe('CVN-EFGH2345');
+    expect(extractInvoiceFromTransfer({ content: 'CVN EFGJ2345' })).toBe('CVN-EFGJ2345');
     expect(extractInvoiceFromTransfer({ content: 'Thanh toan CVN-X9EHYGYJ' })).toBe('CVN-X9EHYGYJ');
     expect(extractInvoiceFromTransfer({ content: 'MBVCB CVNX9EHYGYJ' })).toBe('CVN-X9EHYGYJ');
     expect(extractInvoiceFromTransfer({ content: 'Chuyen tien ve CVN-2026-0001 cam on' })).toBe('CVN-2026-0001');
-    expect(extractInvoiceFromTransfer({ content: 'MBVCB CVN20260009' })).toBe('CVN-2026-0009');
     expect(extractInvoiceFromTransfer({ code: 'CVN-2026-0010', content: 'khong co ma' })).toBe('CVN-2026-0010');
     expect(extractInvoiceFromTransfer({ content: 'chuyen tien an trua' })).toBe('');
   });
@@ -71,26 +73,38 @@ describe('sepay-gateway (VietQR + Bank Transfer Webhook)', () => {
     expect(gateway.verifyIpnRequest({ headers: {} }).ok).toBe(false);
   });
 
-  it('parseIpnPayload ánh xạ đúng giao dịch tiền vào (in) thành succeeded', () => {
+  it('parseIpnPayload dùng id SePay làm khóa chống trùng providerRef (SEPAY-TX-<id>) kể cả khi trùng referenceCode', () => {
     const gateway = createSepayGateway({ accountNumber: '0123499999', apiKey: API_KEY });
-    const parsed = gateway.parseIpnPayload({
+    const parsed1 = gateway.parseIpnPayload({
       id: 92704,
       gateway: 'Vietcombank',
       transferType: 'in',
       transferAmount: '190000',
       content: 'Thanh toan CVN-2026-0001',
-      referenceCode: 'MBVCB.12345',
+      referenceCode: 'MBVCB.SHARED',
+    });
+    const parsed2 = gateway.parseIpnPayload({
+      id: 92705,
+      gateway: 'Vietcombank',
+      transferType: 'in',
+      transferAmount: '190000',
+      content: 'Thanh toan CVN-2345ABCD',
+      referenceCode: 'MBVCB.SHARED',
     });
 
-    expect(parsed.ok).toBe(true);
-    expect(parsed.event).toEqual({
+    expect(parsed1.ok).toBe(true);
+    expect(parsed1.event).toEqual({
       notificationType: 'BANK_TRANSFER_IN',
       outcome: 'succeeded',
+      sepayId: '92704',
       invoiceNumber: 'CVN-2026-0001',
       amountVnd: 190000,
       currency: 'VND',
-      providerRef: 'SEPAY-MBVCB.12345',
+      providerRef: 'SEPAY-TX-92704',
     });
+    expect(parsed2.ok).toBe(true);
+    expect(parsed2.event.providerRef).toBe('SEPAY-TX-92705');
+    expect(parsed2.event.invoiceNumber).toBe('CVN-2345ABCD');
   });
 
   it('parseIpnPayload bỏ qua giao dịch tiền ra (out) với outcome = null', () => {
