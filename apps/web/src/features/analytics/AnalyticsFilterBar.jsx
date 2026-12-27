@@ -1,4 +1,4 @@
-import { Building2, Calendar, RefreshCw } from 'lucide-react';
+import { Building2, RefreshCw } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -61,47 +61,35 @@ export function AnalyticsFilterBar({
         <div
           className={cn(
             'grid grid-cols-1 gap-3 sm:grid-cols-2',
-            canSelectCinema ? 'xl:grid-cols-[1fr_1fr_9.5rem_1.15fr_auto]' : 'xl:grid-cols-[1fr_1fr_10rem_auto]',
+            canSelectCinema ? 'xl:grid-cols-[11rem_11rem_10rem_1fr_auto]' : 'xl:grid-cols-[11rem_11rem_10rem_auto]',
           )}
         >
           <div className="flex flex-col gap-1">
             <label htmlFor="analytics-from-date" className="text-xs font-semibold text-muted-foreground">
               Từ ngày
             </label>
-            <div className="relative flex items-center">
-              <Calendar
-                aria-hidden="true"
-                className="pointer-events-none absolute left-3 size-4 text-muted-foreground"
-              />
-              <Input
-                id="analytics-from-date"
-                type="date"
-                aria-label="Từ ngày"
-                value={from}
-                onChange={(event) => onFromChange(event.target.value)}
-                className="h-10 w-full pl-9 text-sm"
-              />
-            </div>
+            <Input
+              id="analytics-from-date"
+              type="date"
+              aria-label="Từ ngày"
+              value={from}
+              onChange={(event) => onFromChange(event.target.value)}
+              className="h-10 w-full text-sm"
+            />
           </div>
 
           <div className="flex flex-col gap-1">
             <label htmlFor="analytics-to-date" className="text-xs font-semibold text-muted-foreground">
               Đến ngày
             </label>
-            <div className="relative flex items-center">
-              <Calendar
-                aria-hidden="true"
-                className="pointer-events-none absolute left-3 size-4 text-muted-foreground"
-              />
-              <Input
-                id="analytics-to-date"
-                type="date"
-                aria-label="Đến ngày"
-                value={to}
-                onChange={(event) => onToChange(event.target.value)}
-                className="h-10 w-full pl-9 text-sm"
-              />
-            </div>
+            <Input
+              id="analytics-to-date"
+              type="date"
+              aria-label="Đến ngày"
+              value={to}
+              onChange={(event) => onToChange(event.target.value)}
+              className="h-10 w-full text-sm"
+            />
           </div>
 
           <div className="flex flex-col gap-1">

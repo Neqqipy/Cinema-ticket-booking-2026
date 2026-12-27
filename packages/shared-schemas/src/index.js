@@ -56,6 +56,7 @@ export {
   SHOWTIME_STATUSES,
   ShowtimeBookingDtoSchema,
   ShowtimeBookingListResponseSchema,
+  ShowtimeBookingSummarySchema,
   ShowtimeDetailResponseSchema,
   ShowtimeDtoSchema,
   ShowtimeListResponseSchema,
@@ -275,3 +276,14 @@ export {
   verifyWebhookSignature,
   webhookEventIdSchema,
 } from './webhook.js';
+export {
+  ASSISTANT_HISTORY_CONTENT_MAX_LENGTH,
+  ASSISTANT_HISTORY_MAX_ITEMS,
+  ASSISTANT_MESSAGE_MAX_LENGTH,
+  ASSISTANT_RATE_LIMIT_MAX,
+  ASSISTANT_RATE_LIMIT_WINDOW_MS,
+  ASSISTANT_ROLES,
+  AssistantChatBodySchema,
+  AssistantChatResponseSchema,
+  AssistantHistoryItemSchema,
+} from './assistant.js';

@@ -70,7 +70,8 @@ test.describe('Luồng 5 - Manager vận hành vòng đời suất chiếu, Báo
       await page.getByLabel(/Phòng chiếu/i).selectOption(auditorium.id);
       await page.getByLabel(/Phim chiếu/i).selectOption(movie.id);
 
-      const futureStartsAtLocal = isoUtcToVnDateTimeLocal(new Date(Date.now() + 48 * 60 * 60 * 1000));
+      const futureStartsAtLocal = isoUtcToVnDateTimeLocal(new Date(Date.now() + 15 * 24 * 60 * 60 * 1000));
+      const futureDate = futureStartsAtLocal.slice(0, 10);
       await page.getByLabel(/Giờ bắt đầu/i).fill(futureStartsAtLocal);
 
       const createShowtimePromise = page.waitForResponse(
@@ -82,6 +83,8 @@ test.describe('Luồng 5 - Manager vận hành vòng đời suất chiếu, Báo
         .click();
       expect((await createShowtimePromise).status()).toBe(201);
 
+      await page.locator('#showtime-filter-from').fill(futureDate);
+      await page.locator('#showtime-filter-to').fill(futureDate);
       await page.getByRole('combobox', { name: 'Lọc theo trạng thái' }).selectOption('draft');
       const targetRow = page.locator('tbody tr').filter({ hasText: movie.title }).first();
       await expect(targetRow).toBeVisible();

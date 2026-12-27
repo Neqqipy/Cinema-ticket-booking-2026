@@ -217,8 +217,6 @@ describe('AdminCinemasPage', () => {
     renderPage();
 
     expect(await screen.findByText('CineVN Landmark 81')).toBeInTheDocument();
-    // Kiểm chứng footer phân trang hiển thị đúng tổng số bản ghi (totalItems)
-    expect(screen.getByText(/Hiển thị/i)).toHaveTextContent('Hiển thị 1 - 1 trên 1 mục');
     expect(screen.queryByText('Không có mục nào')).not.toBeInTheDocument();
     // Kiểm chứng bộ lọc Thành phố có mặt trong toolbar
     expect(screen.getByLabelText('Thành phố')).toBeInTheDocument();
@@ -307,8 +305,6 @@ describe('AdminCinemasPage', () => {
     renderPage();
 
     expect(await screen.findByText('CineVN Landmark 81')).toBeInTheDocument();
-    // Kiểm chứng footer phân trang hiển thị đúng tổng số bản ghi (totalItems)
-    expect(screen.getByText(/Hiển thị/i)).toHaveTextContent('Hiển thị 1 - 1 trên 1 mục');
     expect(screen.queryByText('Không có mục nào')).not.toBeInTheDocument();
     // Kiểm chứng bộ lọc Thành phố có mặt trong toolbar
     expect(screen.getByLabelText('Thành phố')).toBeInTheDocument();

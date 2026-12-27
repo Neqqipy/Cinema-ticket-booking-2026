@@ -31,7 +31,7 @@ describe('Tối ưu tách bundle React.lazy và tải ảnh poster', () => {
     render(<App router={router} authStore={authStore} queryClient={queryClient} defaultTheme="dark" />);
 
     expect(await screen.findByRole('navigation', { name: 'Điều hướng quản trị' })).toBeInTheDocument();
-    expect(await screen.findByRole('heading', { name: 'Bảng điều khiển' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Thống kê doanh thu và tỉ lệ lấp đầy' })).toBeInTheDocument();
   });
 
   it('không gắn loading="lazy" cho poster ưu tiên màn hình đầu (LCP) và bật fetchPriority="high"', () => {

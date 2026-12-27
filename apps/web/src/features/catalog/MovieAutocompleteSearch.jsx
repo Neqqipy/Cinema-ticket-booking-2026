@@ -1,10 +1,20 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { Film, Loader2, Search, X } from 'lucide-react';
+import { useNavigate } from 'react-router';
+import { Film, Loader2, MapPin, Search, X } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { useMovieAutocompleteQuery } from '@/features/catalog/catalog-api';
+import { useMovieAutocompleteQuery, usePublicCinemasQuery } from '@/features/catalog/catalog-api';
+import { PATHS } from '@/routes/paths';
 import { cn } from '@/lib/utils';
+
+function normalizeSearchText(value) {
+  return String(value ?? '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd');
+}
 
 const STATUS_LABELS = {
   now_showing: 'Đang chiếu',
@@ -14,7 +24,7 @@ const STATUS_LABELS = {
 
 export function MovieAutocompleteSearch({
   initialValue = '',
-  placeholder = 'Tìm tên phim...',
+  placeholder = 'Tìm phim, rạp...',
   debounceMs = 250,
   onSelectMovie,
   onSubmitQuery,
@@ -23,12 +33,14 @@ export function MovieAutocompleteSearch({
   const inputId = useId();
   const listboxId = `${inputId}-listbox`;
   const containerRef = useRef(null);
+  const navigate = useNavigate();
 
   const [prevInitialValue, setPrevInitialValue] = useState(initialValue);
   const [inputValue, setInputValue] = useState(initialValue);
   const [debouncedQuery, setDebouncedQuery] = useState(initialValue.trim());
   const [isOpen, setIsOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
+  const [failedPosterUrls, setFailedPosterUrls] = useState(() => new Set());
 
   if (initialValue !== prevInitialValue) {
     setPrevInitialValue(initialValue);
@@ -55,18 +67,43 @@ export function MovieAutocompleteSearch({
   }, []);
 
   const autocompleteQuery = useMovieAutocompleteQuery(debouncedQuery);
+  const cinemasQuery = usePublicCinemasQuery();
   const suggestions = autocompleteQuery.data?.data ?? [];
+  const matchingCinemas = (() => {
+    const q = normalizeSearchText(debouncedQuery);
+    if (!q) return [];
+    return (cinemasQuery.data?.data ?? [])
+      .filter(
+        (c) =>
+          normalizeSearchText(c.name).includes(q) ||
+          normalizeSearchText(c.address).includes(q) ||
+          normalizeSearchText(c.city).includes(q),
+      )
+      .slice(0, 4);
+  })();
+  const hasAnyResults = suggestions.length > 0 || matchingCinemas.length > 0;
+  const combinedItems = [
+    ...suggestions.map((movie) => ({ type: 'movie', item: movie })),
+    ...matchingCinemas.map((cinema) => ({ type: 'cinema', item: cinema })),
+  ];
   const showDropdown = isOpen && debouncedQuery.length >= 1;
+
+  function handleSelectCinema(cinema) {
+    setInputValue(cinema.name);
+    setIsOpen(false);
+    setActiveIndex(-1);
+    navigate(`${PATHS.showtimes}?cinemaId=${encodeURIComponent(cinema.id)}`);
+  }
 
   const liveAnnouncement = !showDropdown
     ? ''
-    : autocompleteQuery.isFetching && suggestions.length === 0
-      ? 'Đang tìm gợi ý phim'
-      : autocompleteQuery.isError
-        ? 'Không thể tải gợi ý phim lúc này'
-        : suggestions.length === 0
+    : autocompleteQuery.isFetching && !hasAnyResults
+      ? 'Đang tìm gợi ý phim và cụm rạp'
+      : autocompleteQuery.isError && matchingCinemas.length === 0
+        ? 'Đã xảy ra lỗi khi tải gợi ý.'
+        : !hasAnyResults
           ? `Không có gợi ý khớp với ${debouncedQuery}`
-          : `Có ${suggestions.length} gợi ý phim`;
+          : `Có ${suggestions.length} gợi ý phim và ${matchingCinemas.length} cụm rạp`;
 
   function handleSelect(movie) {
     setInputValue(movie.title);
@@ -79,8 +116,13 @@ export function MovieAutocompleteSearch({
 
   function handleFormSubmit(event) {
     event.preventDefault();
-    if (showDropdown && activeIndex >= 0 && suggestions[activeIndex]) {
-      handleSelect(suggestions[activeIndex]);
+    if (showDropdown && activeIndex >= 0 && combinedItems[activeIndex]) {
+      const selected = combinedItems[activeIndex];
+      if (selected.type === 'cinema') {
+        handleSelectCinema(selected.item);
+      } else {
+        handleSelect(selected.item);
+      }
       return;
     }
     setIsOpen(false);
@@ -91,7 +133,7 @@ export function MovieAutocompleteSearch({
   }
 
   function handleKeyDown(event) {
-    if (!showDropdown || suggestions.length === 0) {
+    if (!showDropdown || combinedItems.length === 0) {
       if (event.key === 'Escape') {
         setIsOpen(false);
       }
@@ -100,10 +142,10 @@ export function MovieAutocompleteSearch({
 
     if (event.key === 'ArrowDown') {
       event.preventDefault();
-      setActiveIndex((prev) => (prev + 1) % suggestions.length);
+      setActiveIndex((prev) => (prev + 1) % combinedItems.length);
     } else if (event.key === 'ArrowUp') {
       event.preventDefault();
-      setActiveIndex((prev) => (prev <= 0 ? suggestions.length - 1 : prev - 1));
+      setActiveIndex((prev) => (prev <= 0 ? combinedItems.length - 1 : prev - 1));
     } else if (event.key === 'Escape') {
       setIsOpen(false);
       setActiveIndex(-1);
@@ -157,7 +199,7 @@ export function MovieAutocompleteSearch({
               type="button"
               onClick={handleClear}
               aria-label="Xóa từ khóa tìm kiếm"
-              className="absolute top-1/2 right-2.5 inline-flex size-6 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground hover:bg-secondary hover:text-foreground cursor-pointer"
+              className="absolute top-1/2 right-2.5 inline-flex size-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-secondary hover:text-foreground"
             >
               <X className="size-3.5" aria-hidden="true" />
             </button>
@@ -183,12 +225,21 @@ export function MovieAutocompleteSearch({
             <div className="px-4 py-3 text-xs text-muted-foreground">
               Không thể tải gợi ý lúc này. Nhấn Enter để tìm kiếm trực tiếp.
             </div>
-          ) : suggestions.length === 0 ? (
+          ) : null}
+
+          {!autocompleteQuery.isFetching && !autocompleteQuery.isError && !hasAnyResults ? (
             <div className="px-4 py-3 text-xs text-muted-foreground">
               Không có gợi ý khớp với &ldquo;{debouncedQuery}&rdquo;. Nhấn Enter để tìm trong toàn bộ danh mục.
             </div>
-          ) : (
-            <ul id={listboxId} role="listbox" aria-label="Gợi ý phim" className="divide-y divide-border/60 py-1">
+          ) : null}
+
+          {hasAnyResults ? (
+            <ul
+              id={listboxId}
+              role="listbox"
+              aria-label="Gợi ý phim và cụm rạp"
+              className="divide-y divide-border/60 py-1"
+            >
               {suggestions.map((movie, index) => {
                 const isActive = index === activeIndex;
                 return (
@@ -201,13 +252,32 @@ export function MovieAutocompleteSearch({
                     onMouseEnter={() => setActiveIndex(index)}
                     onClick={() => handleSelect(movie)}
                     className={cn(
-                      'flex w-full items-center gap-3 px-3.5 py-2.5 text-left transition-colors cursor-pointer',
+                      'flex w-full cursor-pointer items-center gap-3 px-3.5 py-2.5 text-left transition-colors',
                       isActive ? 'bg-secondary text-foreground' : 'hover:bg-secondary/60',
                     )}
                   >
-                    <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
-                      <Film className="size-4" aria-hidden="true" />
-                    </span>
+                    {movie.posterUrl && !failedPosterUrls.has(movie.posterUrl) ? (
+                      <img
+                        src={movie.posterUrl}
+                        alt=""
+                        width={36}
+                        height={54}
+                        loading="lazy"
+                        decoding="async"
+                        onError={() =>
+                          setFailedPosterUrls((prev) => {
+                            const next = new Set(prev);
+                            next.add(movie.posterUrl);
+                            return next;
+                          })
+                        }
+                        className="aspect-[2/3] w-9 shrink-0 rounded-md border border-border/60 object-cover shadow-2xs"
+                      />
+                    ) : (
+                      <span className="inline-flex aspect-[2/3] w-9 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
+                        <Film className="size-4" aria-hidden="true" />
+                      </span>
+                    )}
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-semibold text-foreground">{movie.title}</p>
                       <p className="text-xs text-muted-foreground">
@@ -223,8 +293,46 @@ export function MovieAutocompleteSearch({
                   </li>
                 );
               })}
+
+              {matchingCinemas.length > 0 ? (
+                <li
+                  role="presentation"
+                  className="px-3.5 py-1.5 text-[11px] font-bold tracking-wider text-muted-foreground uppercase"
+                >
+                  Cụm rạp
+                </li>
+              ) : null}
+              {matchingCinemas.map((cinema, cinemaIdx) => {
+                const optionIndex = suggestions.length + cinemaIdx;
+                const isActive = optionIndex === activeIndex;
+                return (
+                  <li
+                    key={cinema.id}
+                    id={`${listboxId}-option-${optionIndex}`}
+                    role="option"
+                    aria-selected={isActive}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onMouseEnter={() => setActiveIndex(optionIndex)}
+                    onClick={() => handleSelectCinema(cinema)}
+                    className={cn(
+                      'flex w-full cursor-pointer items-center gap-3 px-3.5 py-2.5 text-left transition-colors',
+                      isActive ? 'bg-accent text-accent-foreground' : 'hover:bg-secondary/60',
+                    )}
+                  >
+                    <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-md bg-warning/15 text-warning">
+                      <MapPin className="size-4" aria-hidden="true" />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-semibold text-foreground">{cinema.name}</p>
+                      <p className="truncate text-xs text-muted-foreground">
+                        {cinema.address || cinema.city || 'Hệ thống rạp CineVN'}
+                      </p>
+                    </div>
+                  </li>
+                );
+              })}
             </ul>
-          )}
+          ) : null}
         </div>
       ) : null}
     </div>

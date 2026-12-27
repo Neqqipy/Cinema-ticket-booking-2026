@@ -79,8 +79,8 @@ export function DiscoveryFilterBar({
           </div>
         ) : null}
 
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-3 lg:grid-cols-6">
-          <div className="flex flex-col gap-1.5 md:col-span-2 lg:col-span-2">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+          <div className="flex flex-col gap-1.5">
             <label htmlFor="filter-cinema" className="text-xs font-semibold text-muted-foreground">
               Cụm rạp
             </label>
@@ -101,7 +101,7 @@ export function DiscoveryFilterBar({
 
           <div className="flex flex-col gap-1.5">
             <label htmlFor="filter-date" className="text-xs font-semibold text-muted-foreground">
-              Ngày chiếu (UTC+7)
+              Ngày chiếu
             </label>
             <Input
               id="filter-date"

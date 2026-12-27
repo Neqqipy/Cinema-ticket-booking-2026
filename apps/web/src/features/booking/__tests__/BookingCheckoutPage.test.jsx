@@ -8,6 +8,7 @@ import { AuthStoreContext } from '@/features/auth/auth-context';
 import { createAuthStore } from '@/features/auth/auth-store';
 import { BookingProvider } from '@/features/booking/BookingProvider';
 import { resolvePaymentCheckoutUrl, sanitizeBookingErrorMessage } from '@/features/booking/checkout-api';
+import { BookingResultCard } from '@/features/booking/BookingResultCard';
 import { BookingCheckoutPage } from '@/pages/BookingCheckoutPage';
 
 vi.mock('qrcode', () => ({
@@ -241,7 +242,7 @@ describe('BookingCheckoutPage (#37)', () => {
     await user.click(screen.getByRole('button', { name: /Đồng ý thanh toán/i }));
 
     expect(await screen.findByTestId('booking-code')).toHaveTextContent('CVN-7K9P2M4X');
-    expect(screen.getByText('Mã đặt chỗ tạm thời')).toBeInTheDocument();
+    expect(screen.getByText('Mã QR thanh toán')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Mở cổng thanh toán ngay/i })).toHaveAttribute(
       'href',
       'http://localhost:3001/checkout/99999999-9999-4999-8999-999999999901?token=signed-jwt',
@@ -407,5 +408,102 @@ describe('BookingCheckoutPage (#37)', () => {
     await waitFor(() => {
       expect(screen.getAllByText(/Phiên giữ ghế đã hết hạn, vui lòng chọn lại ghế/i).length).toBeGreaterThan(0);
     });
+  });
+
+  it('BookingResultCard ẩn QR thanh toán khi đơn chuyển sang expired và hiển thị Vé tham dự khi confirmed', async () => {
+    const user = userEvent.setup();
+    const baseBooking = {
+      bookingCode: 'CVN-TEST1234',
+      status: 'pending_payment',
+      customerName: 'Nguyễn Văn An',
+      customerEmail: 'an@example.com',
+      totalAmountVnd: 190000,
+      tickets: [{ seatCode: 'A1' }, { seatCode: 'A2' }],
+      concessions: [],
+      payment: { checkoutUrl: 'http://localhost:3001/checkout/tx-1?token=abc' },
+    };
+
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      createJsonResponse({ data: { ...baseBooking, status: 'expired' } }),
+    );
+
+    const { unmount } = render(
+      <MemoryRouter>
+        <BookingResultCard booking={baseBooking} />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByText('Mã QR thanh toán')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Kiểm tra thanh toán/i }));
+
+    expect(await screen.findByText('Đơn đặt vé đã hết hạn')).toBeInTheDocument();
+    expect(screen.getByText('Đã hết hạn')).toBeInTheDocument();
+    expect(screen.queryByText('Mã QR thanh toán')).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Mở cổng thanh toán ngay/i })).not.toBeInTheDocument();
+    unmount();
+
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      createJsonResponse({ data: { ...baseBooking, status: 'confirmed', qrPayload: 'CINEVN:CVN-TEST1234' } }),
+    );
+
+    render(
+      <MemoryRouter>
+        <BookingResultCard booking={baseBooking} />
+      </MemoryRouter>,
+    );
+
+    await user.click(screen.getByRole('button', { name: /Kiểm tra thanh toán/i }));
+
+    expect(await screen.findByText('Thanh toán thành công')).toBeInTheDocument();
+    expect(screen.getByText('Đã xác nhận')).toBeInTheDocument();
+    expect(screen.getByText('Vé tham dự')).toBeInTheDocument();
+    expect(screen.queryByText(/Vui lòng mở cổng thanh toán/i)).not.toBeInTheDocument();
+  });
+
+  it('BookingResultCard hiện thông báo khi kiểm tra bị 429, tự chạy lại sau 60 giây và chuyển sang Thanh toán thành công', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    const baseBooking = {
+      bookingCode: 'CVN-RATE4290',
+      status: 'pending_payment',
+      customerName: 'Nguyễn Văn An',
+      customerEmail: 'an@example.com',
+      totalAmountVnd: 190000,
+      tickets: [{ seatCode: 'A1' }],
+      concessions: [],
+      payment: { checkoutUrl: 'http://localhost:3001/checkout/tx-429?token=abc' },
+    };
+
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(createJsonResponse({ error: { code: 'RATE_LIMITED', message: 'Quá nhiều yêu cầu' } }, 429))
+      .mockResolvedValueOnce(
+        createJsonResponse({ data: { ...baseBooking, status: 'confirmed', qrPayload: 'CINEVN:CVN-RATE4290' } }),
+      );
+
+    try {
+      render(
+        <MemoryRouter>
+          <BookingResultCard booking={baseBooking} />
+        </MemoryRouter>,
+      );
+
+      await user.click(screen.getByRole('button', { name: /Kiểm tra thanh toán/i }));
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(/Chưa kiểm tra được trạng thái thanh toán/i);
+      expect(screen.getByText('Chờ hoàn tất thanh toán')).toBeInTheDocument();
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+
+      // Trong thời gian nghỉ 60s không gọi polling 15s
+      await vi.advanceTimersByTimeAsync(45_000);
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+
+      // Đủ 60s tự gọi lại và nhận trạng thái confirmed -> Thanh toán thành công
+      await vi.advanceTimersByTimeAsync(15_500);
+      expect(await screen.findByText('Thanh toán thành công')).toBeInTheDocument();
+      expect(screen.getByText('Đã xác nhận')).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

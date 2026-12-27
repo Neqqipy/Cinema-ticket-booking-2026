@@ -14,6 +14,8 @@ import {
   SEAT_BRUSH_MODES,
   summarizeSeats,
 } from '@/features/admin-cinemas/seat-editor-utils';
+import { CinemaScreenArc } from '@/features/booking/CinemaScreenArc';
+import { getVisualAisleAfterSeats } from '@/features/booking/seat-map-utils';
 import { cn } from '@/lib/utils';
 
 const BRUSH_OPTIONS = [
@@ -100,13 +102,27 @@ export function SeatLayoutEditor({ auditorium, onDirtyChange }) {
   const summary = useMemo(() => summarizeSeats(draftSeats), [draftSeats]);
 
   function handleSeatClick(rowLabel, seatNumber) {
-    const result = applyBrushToSeat(draftSeats, rowLabel, seatNumber, brushMode);
+    const target = draftSeats.find((s) => s.rowLabel === rowLabel && s.seatNumber === seatNumber);
+    const isSameVip = brushMode === SEAT_BRUSH_MODES.VIP && target?.isActive && target?.seatType === 'vip';
+    const isSameCouple = brushMode === SEAT_BRUSH_MODES.COUPLE && target?.isActive && target?.seatType === 'couple';
+    const effectiveMode = isSameVip || isSameCouple ? SEAT_BRUSH_MODES.STANDARD : brushMode;
+    const result = applyBrushToSeat(draftSeats, rowLabel, seatNumber, effectiveMode);
     setDraftState({ auditoriumId: auditorium.id, seats: result.seats });
     setNoticeState(result.warning ? { auditoriumId: auditorium.id, message: result.warning } : null);
   }
 
   function handleRowApply(rowLabel) {
-    const result = applyBrushToRow(draftSeats, rowLabel, brushMode);
+    const rowSeats = draftSeats.filter((s) => s.rowLabel === rowLabel);
+    const allSameVip =
+      brushMode === SEAT_BRUSH_MODES.VIP &&
+      rowSeats.length > 0 &&
+      rowSeats.every((s) => s.isActive && s.seatType === 'vip');
+    const allSameCouple =
+      brushMode === SEAT_BRUSH_MODES.COUPLE &&
+      rowSeats.length > 0 &&
+      rowSeats.every((s) => s.isActive && s.seatType === 'couple');
+    const effectiveMode = allSameVip || allSameCouple ? SEAT_BRUSH_MODES.STANDARD : brushMode;
+    const result = applyBrushToRow(draftSeats, rowLabel, effectiveMode);
     setDraftState({ auditoriumId: auditorium.id, seats: result.seats });
     setNoticeState(result.warning ? { auditoriumId: auditorium.id, message: result.warning } : null);
   }
@@ -279,49 +295,56 @@ export function SeatLayoutEditor({ auditorium, onDirtyChange }) {
 
             <div className="overflow-x-auto pb-2">
               <div className="mx-auto flex w-fit flex-col gap-2">
-                {/* Màn hình chiếu căn giữa đồng bộ cùng trục với ma trận ghế */}
-                <div className="mb-3 w-full px-10">
-                  <div className="h-2 rounded-full bg-gradient-to-r from-transparent via-primary/70 to-transparent" />
-                  <p className="mt-1.5 text-center text-xs font-semibold tracking-widest text-muted-foreground uppercase">
-                    Màn hình chiếu
-                  </p>
-                </div>
+                {/* Màn hình chiếu cong theo định dạng phòng chiếu */}
+                <CinemaScreenArc format={auditorium.format} className="mb-3 pl-12 sm:pl-13" />
 
                 {/* Ma trận ghế */}
-                {rows.map((row) => (
-                  <div key={row.rowLabel} className="flex items-center gap-1.5 sm:gap-2">
-                    <button
-                      type="button"
-                      onClick={() => handleRowApply(row.rowLabel)}
-                      title={`Áp dụng chế độ hiện tại cho cả hàng ${row.rowLabel}`}
-                      aria-label={`Áp dụng cho cả hàng ${row.rowLabel}`}
-                      className="inline-flex size-8 shrink-0 items-center justify-center rounded-md border border-border bg-secondary text-xs font-bold text-foreground transition-colors hover:border-primary hover:bg-primary/10 cursor-pointer"
-                    >
-                      {row.rowLabel}
-                    </button>
-
-                    <div className="flex items-center gap-1 sm:gap-1.5">
-                      {row.seats.map((seat) => {
-                        const code = `${seat.rowLabel}${seat.seatNumber}`;
-                        return (
-                          <button
-                            key={code}
-                            type="button"
-                            onClick={() => handleSeatClick(seat.rowLabel, seat.seatNumber)}
-                            aria-label={`Ghế ${code} - ${getSeatTypeLabel(seat)}`}
-                            title={`${code}: ${getSeatTypeLabel(seat)}`}
-                            className={cn(
-                              'inline-flex h-8 min-w-8 items-center justify-center rounded-md border px-1 text-[11px] font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-w-9 sm:px-1.5 sm:text-xs',
-                              getSeatButtonStyle(seat),
-                            )}
-                          >
-                            {code}
-                          </button>
-                        );
-                      })}
-                    </div>
+                <div className="flex items-stretch gap-2 sm:gap-2.5">
+                  <div className="flex flex-col gap-2 border-r border-border/80 pr-2 sm:pr-2.5">
+                    {rows.map((row) => (
+                      <button
+                        key={row.rowLabel}
+                        type="button"
+                        onClick={() => handleRowApply(row.rowLabel)}
+                        title={`Áp dụng chế độ hiện tại cho cả hàng ${row.rowLabel}`}
+                        aria-label={`Áp dụng cho cả hàng ${row.rowLabel}`}
+                        className="inline-flex size-8 shrink-0 items-center justify-center rounded-md border border-border bg-secondary text-xs font-bold text-foreground transition-colors hover:border-primary hover:bg-primary/10 cursor-pointer"
+                      >
+                        {row.rowLabel}
+                      </button>
+                    ))}
                   </div>
-                ))}
+
+                  <div className="flex flex-col gap-2">
+                    {rows.map((row) => {
+                      const aisleAfterSeats = getVisualAisleAfterSeats(auditorium.format, row.seats.length);
+                      return (
+                        <div key={row.rowLabel} className="flex items-center gap-1 sm:gap-1.5">
+                          {row.seats.map((seat) => {
+                            const code = `${seat.rowLabel}${seat.seatNumber}`;
+                            const needsVisualAisle = aisleAfterSeats.has(seat.seatNumber);
+                            return (
+                              <button
+                                key={code}
+                                type="button"
+                                onClick={() => handleSeatClick(seat.rowLabel, seat.seatNumber)}
+                                aria-label={`Ghế ${code} - ${getSeatTypeLabel(seat)}`}
+                                title={`${code}: ${getSeatTypeLabel(seat)}`}
+                                className={cn(
+                                  'inline-flex h-8 min-w-8 items-center justify-center rounded-md border px-1 text-[11px] font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-w-9 sm:px-1.5 sm:text-xs',
+                                  getSeatButtonStyle(seat),
+                                  needsVisualAisle && 'mr-3 sm:mr-5',
+                                )}
+                              >
+                                {code}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
               </div>
             </div>
           </div>

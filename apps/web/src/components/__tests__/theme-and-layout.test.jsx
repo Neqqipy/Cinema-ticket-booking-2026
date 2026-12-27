@@ -65,7 +65,7 @@ describe('Theme system and responsive layouts', () => {
     const adminLink = screen.getByRole('link', { name: /Quản trị/i });
     await user.click(adminLink);
 
-    expect(await screen.findByRole('heading', { name: 'Bảng điều khiển' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Thống kê doanh thu và tỉ lệ lấp đầy' })).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Bộ lọc thống kê' })).toBeInTheDocument();
 
     const backLink = screen.getByRole('link', { name: /Về trang Khách hàng/i });

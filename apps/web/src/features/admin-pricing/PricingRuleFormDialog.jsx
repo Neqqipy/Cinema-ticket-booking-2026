@@ -133,11 +133,11 @@ export function PricingRuleFormDialog({ open, onOpenChange, rule = null, isPendi
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg" closeLabel="Đóng biểu mẫu quy tắc giá">
+      <DialogContent className="max-w-2xl" closeLabel="Đóng biểu mẫu quy tắc giá">
         <DialogHeader>
           <DialogTitle>{isEditing ? 'Chỉnh sửa quy tắc giá vé' : 'Thêm quy tắc giá vé mới'}</DialogTitle>
           <DialogDescription>
-            Thiết lập đơn giá VND theo định dạng phòng, loại ghế, loại ngày và khung giờ (Asia/Ho_Chi_Minh).
+            Thiết lập đơn giá VND theo định dạng phòng, loại ghế, loại ngày và khung giờ.
           </DialogDescription>
         </DialogHeader>
 
@@ -201,7 +201,7 @@ export function PricingRuleFormDialog({ open, onOpenChange, rule = null, isPendi
               id="rule-timeslot"
               label="Mã khung giờ"
               required
-              hint="vd: morning, evening, late_night"
+              hint="vd: morning, evening"
               error={errors.timeSlot?.message}
             >
               <Input

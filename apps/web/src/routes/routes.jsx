@@ -187,8 +187,8 @@ export function createAppRoutes(authStore) {
                 {
                   path: 'dashboard',
                   handle: {
-                    title: 'Bảng điều khiển',
-                    description: 'Thống kê doanh thu, số vé bán & tỉ lệ lấp đầy toàn hệ thống (VND · Asia/Ho_Chi_Minh)',
+                    title: 'Báo cáo & Thống kê',
+                    description: 'Thống kê doanh thu, số vé bán & tỉ lệ lấp đầy toàn hệ thống',
                   },
                   lazy: lazyComponent(() => import('@/pages/AdminDashboardPage'), 'AdminDashboardPage'),
                 },
