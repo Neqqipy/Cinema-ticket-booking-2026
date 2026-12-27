@@ -1,6 +1,7 @@
 import {
   ErrorResponseSchema,
   USER_ROLES,
+  googleLoginBodySchema,
   loginBodySchema,
   registerBodySchema,
   resendVerificationBodySchema,
@@ -136,6 +137,29 @@ openApiRegistry.registerPath({
     403: error('Tài khoản chưa xác thực email (`EMAIL_NOT_VERIFIED`)'),
     422: error('Dữ liệu không hợp lệ'),
     429: rateLimited,
+  },
+});
+
+openApiRegistry.registerPath({
+  method: 'post',
+  path: '/api/v1/auth/google',
+  operationId: 'loginWithGoogle',
+  tags: ['Auth'],
+  security: [],
+  summary: 'Đăng nhập Google (OAuth 2.0) cho khách hàng',
+  description:
+    'Xác thực mã ủy quyền Google OAuth 2.0, tạo mới hoặc liên kết tài khoản `customer` (giữ nguyên mật khẩu hiện có) và cấp cặp token phiên đăng nhập. Từ chối tài khoản `admin`, `manager`, `staff`.',
+  request: { body: { required: true, content: json(googleLoginBodySchema) } },
+  responses: {
+    200: { description: 'Đăng nhập thành công', headers: setRefreshCookie, content: json(AuthSessionResponseSchema) },
+    401: error('Mã xác thực Google không hợp lệ hoặc đã hết hạn (`GOOGLE_AUTH_INVALID`)'),
+    403: error(
+      'Tài khoản nội bộ không được đăng nhập Google (`GOOGLE_LOGIN_ROLE_FORBIDDEN`) hoặc email Google chưa xác thực (`GOOGLE_EMAIL_NOT_VERIFIED`)',
+    ),
+    409: error('Email đã liên kết với một tài khoản Google khác (`GOOGLE_ACCOUNT_CONFLICT`)'),
+    422: error('Dữ liệu không hợp lệ'),
+    429: rateLimited,
+    503: error('Đăng nhập Google chưa được cấu hình hoặc Google tạm thời không phản hồi'),
   },
 });
 

@@ -73,7 +73,7 @@ function ProfileForm({ profile }) {
           type="tel"
           autoComplete="tel"
           placeholder="0901234567"
-          hint="Để trống nếu muốn xóa số."
+          hint="Ví dụ: 0901234567 hoặc +84901234567. Để trống nếu muốn xóa số."
           error={errors.phone}
           registration={register('phone')}
         />

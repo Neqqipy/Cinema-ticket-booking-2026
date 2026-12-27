@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import {
+  googleLoginBodySchema,
   loginBodySchema,
   refreshTokenSchema,
   registerBodySchema,
@@ -132,6 +133,10 @@ export function createAuthRouter({ authService, refreshCookieSecure = true, trus
       sendSession(res, await authService.login(req.body));
     },
   );
+
+  router.post('/google', limitBy('login'), validateBody(googleLoginBodySchema), async (req, res) => {
+    sendSession(res, await authService.loginWithGoogle(req.body));
+  });
 
   router.post('/refresh', trustedOrigin, limitBy('refresh'), async (req, res) => {
     const token = refreshTokenFrom(req);

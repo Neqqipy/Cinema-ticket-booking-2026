@@ -237,6 +237,18 @@ export const envSchema = z
       .min(30, 'WEBHOOK_TOLERANCE_SECONDS phải từ 30 đến 1800')
       .max(1800, 'WEBHOOK_TOLERANCE_SECONDS phải từ 30 đến 1800')
       .default(300),
+    /** Google OAuth 2.0 Client ID cho đăng nhập khách hàng (tùy chọn; thiếu thì tắt đăng nhập Google) */
+    GOOGLE_CLIENT_ID: z
+      .string()
+      .trim()
+      .transform((value) => (value === '' ? undefined : value))
+      .optional(),
+    /** Google OAuth 2.0 Client Secret dùng đổi authorization code sang id_token ở backend */
+    GOOGLE_CLIENT_SECRET: z
+      .string()
+      .trim()
+      .transform((value) => (value === '' ? undefined : value))
+      .optional(),
   })
   .refine((data) => data.DB_POOL_MIN <= data.DB_POOL_MAX, {
     path: ['DB_POOL_MIN'],
@@ -246,6 +258,10 @@ export const envSchema = z
   .refine((data) => !(data.NODE_ENV === 'production' && data.TRUST_PROXY === true), {
     path: ['TRUST_PROXY'],
     message: 'Ở production phải khai báo số hop proxy (ví dụ 1), không dùng true',
+  })
+  .refine((data) => Boolean(data.GOOGLE_CLIENT_ID) === Boolean(data.GOOGLE_CLIENT_SECRET), {
+    path: ['GOOGLE_CLIENT_SECRET'],
+    message: 'GOOGLE_CLIENT_ID và GOOGLE_CLIENT_SECRET phải được khai báo cùng nhau',
   });
 
 /**

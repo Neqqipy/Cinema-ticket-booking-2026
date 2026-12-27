@@ -88,6 +88,10 @@ services:
       # theo IP thật của khách thay vì IP chung của Vercel/Cloudflare. Xem ghi chú trong docs/deploy-cloud.md.
       - key: TRUST_PROXY
         value: '4'
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
 
   # /api/v1/payments/* yêu cầu API key + Service Token (Issue #26); /checkout/:id yêu cầu checkout token ký bằng
   # CHECKOUT_TOKEN_SECRET. Trang giả lập chỉ dùng cho demo, không xử lý tiền thật.

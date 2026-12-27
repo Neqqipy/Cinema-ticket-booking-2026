@@ -5,6 +5,7 @@ export {
   USER_ROLES,
   emailSchema,
   fullNameSchema,
+  googleLoginBodySchema,
   loginBodySchema,
   passwordSchema,
   phoneSchema,

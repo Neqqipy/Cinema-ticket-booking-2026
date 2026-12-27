@@ -49,7 +49,10 @@ describe('auth and account pages', () => {
     );
   });
 
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
 
   const sent = (key) => requests.filter((request) => request.key === key);
 
@@ -88,6 +91,9 @@ describe('auth and account pages', () => {
     await submitLogin(user);
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Email hoặc mật khẩu không đúng');
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Nếu bạn từng đăng nhập bằng Google, hãy bấm Tiếp tục với Google.',
+    );
     expect(screen.getByLabelText(/^Mật khẩu/)).toHaveValue('');
     expect(screen.queryByRole('button', { name: 'Gửi lại email' })).not.toBeInTheDocument();
   });
@@ -175,19 +181,68 @@ describe('auth and account pages', () => {
     expect(screen.getByRole('link', { name: 'Trần Bình' })).toBeInTheDocument();
   });
 
-  it.each([
-    ['/login', /Đăng nhập bằng Google/],
-    ['/register', /Đăng ký bằng Google/],
-  ])('shows Google sign-in on %s as disabled and coming soon', async (path, name) => {
-    const { user } = renderAt(path);
+  it.each([['/login'], ['/register']])(
+    'disables Google sign-in on %s when VITE_GOOGLE_CLIENT_ID is not configured',
+    async (path) => {
+      vi.stubEnv('VITE_GOOGLE_CLIENT_ID', '');
+      const { user } = renderAt(path);
 
-    const button = await screen.findByRole('button', { name });
-    expect(button).toBeDisabled();
-    expect(button).toHaveTextContent('Sắp ra mắt');
-    const before = requests.length;
+      const button = await screen.findByRole('button', { name: 'Tiếp tục với Google' });
+      expect(button).toBeDisabled();
+      const before = requests.length;
+      await user.click(button);
+      expect(requests).toHaveLength(before);
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    },
+  );
+
+  it('logs in through Google OAuth popup and redirects to the requested page', async () => {
+    vi.stubEnv('VITE_GOOGLE_CLIENT_ID', 'test-google-client.apps.googleusercontent.com');
+    vi.stubGlobal('google', {
+      accounts: {
+        oauth2: {
+          initCodeClient: vi.fn((config) => ({
+            requestCode: () => config.callback({ code: 'google-auth-code-1' }),
+          })),
+        },
+      },
+    });
+    handlers['POST /auth/google'] = () => ok({ accessToken: 'google-jwt', expiresIn: 900, user: USER });
+    handlers['GET /auth/me'] = () => ok(PROFILE);
+    const { router, authStore, user } = renderAt('/login?redirectTo=%2Faccount%2Fprofile');
+
+    await user.click(await screen.findByRole('button', { name: 'Tiếp tục với Google' }));
+
+    expect(await screen.findByRole('heading', { name: 'Hồ sơ cá nhân' })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/account/profile');
+    expect(authStore.getAccessToken()).toBe('google-jwt');
+    expect(sent('POST /auth/google')[0].body).toEqual({ code: 'google-auth-code-1' });
+  });
+
+  it('shows a clean alert when the user cancels the Google popup or an internal account is rejected', async () => {
+    vi.stubEnv('VITE_GOOGLE_CLIENT_ID', 'test-google-client.apps.googleusercontent.com');
+    let nextAction = (config) => config.error_callback({ type: 'popup_closed' });
+    vi.stubGlobal('google', {
+      accounts: {
+        oauth2: {
+          initCodeClient: vi.fn((config) => ({
+            requestCode: () => nextAction(config),
+          })),
+        },
+      },
+    });
+    handlers['POST /auth/google'] = () =>
+      fail(403, 'GOOGLE_LOGIN_ROLE_FORBIDDEN', 'Đăng nhập Google chỉ áp dụng cho tài khoản khách hàng');
+    const { user } = renderAt('/login');
+
+    const button = await screen.findByRole('button', { name: 'Tiếp tục với Google' });
     await user.click(button);
-    expect(requests).toHaveLength(before);
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Bạn đã hủy đăng nhập bằng Google.');
+    expect(sent('POST /auth/google')).toHaveLength(0);
+
+    nextAction = (config) => config.callback({ code: 'admin-code' });
+    await user.click(button);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Đăng nhập Google chỉ áp dụng cho tài khoản khách hàng');
   });
 
   it('does not bring back an ended session or change another account through updateUser', () => {

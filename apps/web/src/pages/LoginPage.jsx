@@ -7,7 +7,7 @@ import { Separator } from '@/components/ui/separator';
 import { useAuth } from '@/features/auth/auth-context';
 import { isDevLoginEnabled } from '@/features/auth/dev-sessions';
 import { FormAlert } from '@/features/auth/FormAlert';
-import { GoogleSoonButton } from '@/features/auth/GoogleSoonButton';
+import { GoogleAuthButton } from '@/features/auth/GoogleAuthButton';
 import { resolvePostLoginPath } from '@/features/auth/login-route';
 import { LoginForm } from '@/features/auth/LoginForm';
 import { RegisterForm } from '@/features/auth/RegisterForm';
@@ -132,7 +132,7 @@ function LoginPanel({ registerPath }) {
       <LoginForm />
       <OrDivider />
       <div className="space-y-2.5">
-        <GoogleSoonButton>Đăng nhập bằng Google</GoogleSoonButton>
+        <GoogleAuthButton>Tiếp tục với Google</GoogleAuthButton>
         <Button asChild variant="outline" className="w-full rounded-lg text-xs">
           <Link to={PATHS.showtimes}>Tiếp tục với tư cách khách</Link>
         </Button>
@@ -149,7 +149,7 @@ function RegisterPanel({ loginPath }) {
       <AuthModeTabs isLogin={false} loginPath={loginPath} />
       <RegisterForm />
       <OrDivider />
-      <GoogleSoonButton>Đăng ký bằng Google</GoogleSoonButton>
+      <GoogleAuthButton>Tiếp tục với Google</GoogleAuthButton>
     </>
   );
 }

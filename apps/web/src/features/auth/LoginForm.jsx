@@ -32,6 +32,7 @@ export function LoginForm() {
       if (error.code === 'INVALID_CREDENTIALS') resetField('password');
       setFailure({
         message: error.message,
+        showGoogleHint: error.code === 'INVALID_CREDENTIALS',
         unverifiedEmail: error.code === 'EMAIL_NOT_VERIFIED' ? values.email : null,
       });
     }
@@ -42,6 +43,11 @@ export function LoginForm() {
       {failure ? (
         <FormAlert>
           <p>{failure.message}</p>
+          {failure.showGoogleHint ? (
+            <p className="mt-1 text-xs text-muted-foreground">
+              Nếu bạn từng đăng nhập bằng Google, hãy bấm Tiếp tục với Google.
+            </p>
+          ) : null}
           {failure.unverifiedEmail ? (
             <ResendVerificationButton key={failure.unverifiedEmail} email={failure.unverifiedEmail} />
           ) : null}
