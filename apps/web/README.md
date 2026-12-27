@@ -6,7 +6,7 @@ Giao diện SPA dùng React 19, Vite, Tailwind CSS 4, `shadcn/ui`, React Router 
 
 Định nghĩa tập trung tại `src/routes/routes.jsx` với `createBrowserRouter`, `loader`, `action`, `middleware`, `lazy` theo từng trang và route lồng nhau:
 
-- **Công khai / Khách (`PublicShell`):** `/`, `/showtimes`, `/booking-lookup`, `/login`, `/register`, `/verify-email`, `/forbidden`, `*` (404).
+- **Công khai / Khách (`PublicShell`):** `/`, `/showtimes`, `/movies/:slug`, `/showtimes/:showtimeId/seats`, `/showtimes/:showtimeId/checkout`, `/booking-lookup`, `/login`, `/register`, `/verify-email`, `/forbidden`, `*` (404).
 - **Khách hàng (`customer`):** `/account/profile`, `/account/bookings`.
 - **Nhân viên rạp (`staff`, `manager`, `admin`):** `/staff/check-in`.
 - **Quản lý rạp (`manager`, `admin`):** `/manager/showtimes`, `/manager/bookings`, `/manager/reports`.
@@ -22,16 +22,18 @@ Route cần quyền được bảo vệ đồng thời ở hai lớp: `middlewar
 - **Đăng nhập thử theo vai trò:** chỉ có ở môi trường dev và Vercel Preview (`VITE_ENABLE_DEV_LOGIN=true`). `vite.config.js` luôn tắt tính năng này khi `VERCEL_ENV=production`.
 - **Luồng đặt vé (Flux - `BookingContext` + `useReducer`):** `src/features/booking/` quản lý đồng bộ 5 bước (`showtime` -> `seats` -> `concessions` -> `contact` -> `payment`) thuần trong bộ nhớ RAM (không lưu PII vào `localStorage`/`sessionStorage`). `BookingProvider` được gắn trong `PublicShell`, tự điền `contact` khi người dùng đăng nhập và tự reset phiên đặt vé khi đăng xuất hoặc đổi tài khoản. Mọi màn hình đặt vé đọc/ghi state qua hook `useBooking()`; giá tiền lưu số nguyên VND và định dạng hiển thị qua `formatCurrency` (`src/lib/intl.js`).
 - **Bộ lọc URL:** Trang chủ đọc/ghi `?q=` và `?format=` qua `movieFiltersLoader` và `useSearchParams`.
+- **Trợ lý ảo (`src/features/assistant/`):** `AssistantWidget` tải lười `AssistantPanel` khi khách mở khung chat để hỏi về phim, suất chiếu, giá vé và chính sách hủy vé.
 
 ## 3. Lưu ý bảo mật
 
 - Chỉ gọi REST API JSON của các dịch vụ; không truy cập CSDL trực tiếp.
-- Biến `VITE_*` được nhúng vào bundle phía client - **tuyệt đối không đặt bí mật** vào các biến này.
+- Biến `VITE_*` được nhúng vào bundle phía client - **tuyệt đối không đặt bí mật** vào các biến này. Các biến đang dùng: `VITE_CORE_API_URL`, `VITE_PAYMENT_PUBLIC_URL`, `VITE_ENABLE_DEV_LOGIN` (bị ép tắt khi `VERCEL_ENV=production`).
 - Kiểm tra quyền phía client chỉ phục vụ điều hướng UI; mọi API vẫn phải kiểm tra `authorize` và `scopeToCinema` phía server.
 
 ## 4. Kiểm thử
 
 ```bash
 npm test -w @cinema/web
+npm run test:coverage -w @cinema/web
 npm run build -w @cinema/web
 ```
