@@ -29,7 +29,7 @@ export function TextField({ id, label, required, error, hint, icon: Icon, type, 
           aria-required={required || undefined}
           aria-invalid={Boolean(error)}
           aria-describedby={describedBy}
-          className={cn('rounded-xl', Icon && 'pl-9', isPassword && 'pr-11')}
+          className={cn('rounded-lg', Icon && 'pl-9', isPassword && 'pr-11')}
           {...inputProps}
           {...registration}
         />

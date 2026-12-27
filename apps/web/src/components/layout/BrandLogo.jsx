@@ -13,7 +13,7 @@ export function BrandLogo({ subtitle, variant = 'customer', className }) {
         height={32}
         className={cn('shrink-0 object-contain', isOps ? 'size-7' : 'size-8')}
       />
-      <span className="flex flex-col leading-tight">
+      <span className={cn('flex flex-col', subtitle ? 'leading-tight' : 'leading-none')}>
         <span className={cn('font-extrabold tracking-tight text-foreground', isOps ? 'text-sm' : 'text-lg')}>
           {isOps ? (
             'CineVN Ops'

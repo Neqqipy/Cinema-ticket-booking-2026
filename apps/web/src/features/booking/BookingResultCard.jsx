@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
-import { Check, CheckCircle2, Copy, ExternalLink, Maximize2, QrCode, Search } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Check, CheckCircle2, Copy, ExternalLink, Maximize2, QrCode, RefreshCw, Search } from 'lucide-react';
 import { Link } from 'react-router';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -7,19 +7,27 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Separator } from '@/components/ui/separator';
 import { resolvePaymentCheckoutUrl } from '@/features/booking/checkout-api';
+import { apiRequest } from '@/lib/api-client';
 import { formatCurrency, formatDateTime } from '@/lib/intl';
 import { PATHS } from '@/routes/paths';
+
+const PAYMENT_POLL_INTERVAL_MS = 5000;
 
 /**
  * Màn hình kết quả sau khi tạo đơn đặt vé thành công (`POST /api/v1/bookings` -> 201):
  * - Hiển thị mã đặt chỗ + nút sao chép, mã QR vé điện tử (lazy-load `qrcode`, không nhúng PII).
  * - Hiển thị liên kết chuyển sang cổng thanh toán giả lập kèm checkout token từ Payment Service.
  */
-export function BookingResultCard({ booking, showtime, onStartNewBooking }) {
+export function BookingResultCard({ booking: initialBooking, showtime, onStartNewBooking }) {
+  const [polledBooking, setPolledBooking] = useState(null);
+  const [isCheckingStatus, setIsCheckingStatus] = useState(false);
   const [qrDataUrl, setQrDataUrl] = useState('');
   const [copied, setCopied] = useState(false);
   const [qrModalOpen, setQrModalOpen] = useState(false);
   const copyTimerRef = useRef(null);
+
+  const booking =
+    polledBooking && polledBooking.bookingCode === initialBooking?.bookingCode ? polledBooking : initialBooking;
 
   useEffect(() => {
     return () => {
@@ -29,8 +37,49 @@ export function BookingResultCard({ booking, showtime, onStartNewBooking }) {
 
   const paymentUrl = resolvePaymentCheckoutUrl(booking?.payment?.checkoutUrl);
   const bookingCode = booking?.bookingCode ?? '';
+  const customerEmail = booking?.customerEmail ?? '';
   const isConfirmed = booking?.status === 'confirmed';
-  const qrContent = booking?.qrPayload || bookingCode;
+  const isPendingPayment = booking?.status === 'pending_payment';
+  const qrContent = isConfirmed ? booking?.qrPayload || bookingCode : paymentUrl || bookingCode;
+  const qrTitle = isConfirmed ? 'Vé tham dự' : paymentUrl ? 'Mã QR thanh toán' : 'Mã đặt chỗ tạm thời';
+
+  const checkPaymentStatus = useCallback(
+    async ({ silent = false } = {}) => {
+      if (!bookingCode || !customerEmail) return;
+      if (!silent) setIsCheckingStatus(true);
+      try {
+        const res = await apiRequest('/bookings/lookup', {
+          method: 'POST',
+          body: { bookingCode, email: customerEmail },
+        });
+        const updated = res?.data;
+        if (updated?.status && updated.status !== 'pending_payment') {
+          setPolledBooking({
+            ...initialBooking,
+            ...updated,
+            qrPayload: updated.qrPayload ?? initialBooking?.qrPayload,
+            tickets:
+              Array.isArray(updated.tickets) && updated.tickets.length > 0 ? updated.tickets : initialBooking?.tickets,
+          });
+        }
+      } catch {
+        // Bỏ qua lỗi mạng tạm thời khi polling trạng thái thanh toán
+      } finally {
+        if (!silent) setIsCheckingStatus(false);
+      }
+    },
+    [bookingCode, customerEmail, initialBooking],
+  );
+
+  // Tự động polling nhẹ mỗi 5 giây khi đơn đang chờ thanh toán (tự dừng khi tab ẩn hoặc khi đơn đổi trạng thái)
+  useEffect(() => {
+    if (!isPendingPayment || !bookingCode || !customerEmail) return undefined;
+    const timer = setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+      checkPaymentStatus({ silent: true });
+    }, PAYMENT_POLL_INTERVAL_MS);
+    return () => clearInterval(timer);
+  }, [isPendingPayment, bookingCode, customerEmail, checkPaymentStatus]);
 
   useEffect(() => {
     let active = true;
@@ -93,9 +142,7 @@ export function BookingResultCard({ booking, showtime, onStartNewBooking }) {
         <div className="grid grid-cols-1 gap-5 sm:grid-cols-12">
           <div className="flex flex-col items-center justify-center gap-3 rounded-xl border border-border bg-secondary/30 p-4 sm:col-span-5">
             <div className="flex w-full items-center justify-between gap-2">
-              <span className="text-xs font-medium text-muted-foreground">
-                {isConfirmed ? 'Vé tham dự' : 'Mã đặt chỗ tạm thời'}
-              </span>
+              <span className="text-xs font-medium text-muted-foreground">{qrTitle}</span>
               <Button type="button" variant="outline" size="sm" onClick={() => setQrModalOpen(true)}>
                 <Maximize2 className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
                 Phóng to QR
@@ -104,7 +151,7 @@ export function BookingResultCard({ booking, showtime, onStartNewBooking }) {
             {qrDataUrl ? (
               <img
                 src={qrDataUrl}
-                alt={`Mã QR vé điện tử ${bookingCode}`}
+                alt={isConfirmed ? `Mã QR vé điện tử ${bookingCode}` : `${qrTitle} cho đơn ${bookingCode}`}
                 width="192"
                 height="192"
                 className="h-44 w-44 rounded-lg bg-white p-2 shadow-xs"
@@ -186,13 +233,26 @@ export function BookingResultCard({ booking, showtime, onStartNewBooking }) {
           </div>
         </div>
 
-        <div className="flex flex-col gap-2 sm:flex-row">
-          {paymentUrl ? (
+        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+          {paymentUrl && isPendingPayment ? (
             <Button asChild className="w-full sm:flex-1">
               <a href={paymentUrl} target="_blank" rel="noopener noreferrer">
                 <ExternalLink className="mr-2 h-4 w-4" aria-hidden="true" />
                 Mở cổng thanh toán ngay
               </a>
+            </Button>
+          ) : null}
+
+          {isPendingPayment ? (
+            <Button
+              type="button"
+              variant="outline"
+              disabled={isCheckingStatus}
+              onClick={() => checkPaymentStatus({ silent: false })}
+              className="w-full sm:w-auto"
+            >
+              <RefreshCw className={`mr-2 h-4 w-4 ${isCheckingStatus ? 'animate-spin' : ''}`} aria-hidden="true" />
+              {isCheckingStatus ? 'Đang kiểm tra...' : 'Kiểm tra thanh toán'}
             </Button>
           ) : null}
 

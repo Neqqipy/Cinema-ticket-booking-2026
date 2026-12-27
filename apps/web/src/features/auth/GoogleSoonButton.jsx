@@ -31,7 +31,7 @@ export function GoogleSoonButton({ children }) {
       type="button"
       variant="outline"
       disabled
-      className="w-full rounded-xl text-xs text-muted-foreground disabled:opacity-100"
+      className="w-full rounded-lg text-xs text-muted-foreground disabled:opacity-100"
     >
       <GoogleIcon />
       <span>{children}</span>

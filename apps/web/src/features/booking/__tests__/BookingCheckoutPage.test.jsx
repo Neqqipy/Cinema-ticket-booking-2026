@@ -241,7 +241,7 @@ describe('BookingCheckoutPage (#37)', () => {
     await user.click(screen.getByRole('button', { name: /Đồng ý thanh toán/i }));
 
     expect(await screen.findByTestId('booking-code')).toHaveTextContent('CVN-7K9P2M4X');
-    expect(screen.getByText('Mã đặt chỗ tạm thời')).toBeInTheDocument();
+    expect(screen.getByText('Mã QR thanh toán')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Mở cổng thanh toán ngay/i })).toHaveAttribute(
       'href',
       'http://localhost:3001/checkout/99999999-9999-4999-8999-999999999901?token=signed-jwt',

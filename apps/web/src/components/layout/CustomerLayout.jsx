@@ -8,7 +8,6 @@ import { Input } from '@/components/ui/input';
 import { Separator } from '@/components/ui/separator';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { Skeleton } from '@/components/ui/skeleton';
-import { VIETNAM_TIMEZONE } from '@/lib/intl';
 import { cn } from '@/lib/utils';
 
 const focusRing =
@@ -94,7 +93,17 @@ export function CustomerLayout({
       <header className="sticky top-0 z-40 border-b border-border bg-white/95 backdrop-blur-md dark:bg-[#09090b]/95">
         <div className="mx-auto flex h-16 w-full max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
           <div className="flex min-w-0 items-center gap-6">
-            <Link to="/" aria-label="Trang chủ CineVN" className={cn('rounded-lg', focusRing)}>
+            <Link
+              to="/"
+              aria-label="Trang chủ CineVN"
+              onClick={(event) => {
+                if (window.location.pathname === '/') {
+                  event.preventDefault();
+                  window.location.assign('/');
+                }
+              }}
+              className={cn('inline-flex shrink-0 items-center rounded-lg', focusRing)}
+            >
               <BrandLogo />
             </Link>
 
@@ -130,8 +139,8 @@ export function CustomerLayout({
                 type="search"
                 value={searchQuery}
                 onChange={(event) => onSearchChange?.(event.target.value)}
-                placeholder="Tìm phim, rạp..."
-                aria-label="Tìm phim hoặc cụm rạp"
+                placeholder="Tìm tên phim..."
+                aria-label="Tìm tên phim"
                 className="h-9 rounded-full bg-secondary/70 pl-9 text-sm"
               />
             </div>
@@ -189,8 +198,8 @@ export function CustomerLayout({
                     type="search"
                     value={searchQuery}
                     onChange={(event) => onSearchChange?.(event.target.value)}
-                    placeholder="Tìm phim, rạp..."
-                    aria-label="Tìm phim hoặc cụm rạp trên di động"
+                    placeholder="Tìm tên phim..."
+                    aria-label="Tìm tên phim trên di động"
                     className="pl-9"
                   />
                 </div>
@@ -248,18 +257,28 @@ export function CustomerLayout({
       </main>
 
       <footer className="border-t border-border bg-white dark:bg-[#070709]">
-        <div className="mx-auto grid w-full max-w-7xl grid-cols-1 gap-8 px-4 py-8 sm:px-6 md:grid-cols-3 lg:px-8">
+        <div className="mx-auto grid w-full max-w-7xl grid-cols-1 gap-8 px-4 py-8 sm:grid-cols-2 sm:px-6 lg:px-8">
           <div className="space-y-2.5">
-            <Link to="/" aria-label="Trang chủ CineVN" className={cn('inline-flex rounded-lg', focusRing)}>
+            <Link
+              to="/"
+              aria-label="Trang chủ CineVN"
+              onClick={(event) => {
+                if (window.location.pathname === '/') {
+                  event.preventDefault();
+                  window.location.assign('/');
+                }
+              }}
+              className={cn('inline-flex rounded-lg', focusRing)}
+            >
               <BrandLogo />
             </Link>
-            <p className="text-sm leading-relaxed text-muted-foreground">
+            <p className="max-w-md text-sm leading-relaxed text-pretty text-muted-foreground">
               Hệ thống đặt vé xem phim trực tuyến cho chuỗi rạp tại Việt Nam - chọn ghế thời gian thực, thanh toán và
               nhận vé QR điện tử.
             </p>
           </div>
 
-          <div className="space-y-2.5">
+          <div className="space-y-2.5 sm:justify-self-center">
             <h2 className="text-xs font-bold tracking-wider text-foreground uppercase">Khám phá</h2>
             <ul className="space-y-1.5 text-sm text-muted-foreground">
               {navItems.map((item) => (
@@ -273,12 +292,6 @@ export function CustomerLayout({
                 </li>
               ))}
             </ul>
-          </div>
-
-          <div className="space-y-2.5 md:text-right">
-            <h2 className="text-xs font-bold tracking-wider text-foreground uppercase">Vận hành &amp; Chuẩn hóa</h2>
-            <p className="text-sm text-muted-foreground">Múi giờ: {VIETNAM_TIMEZONE} · Tiền tệ: VND</p>
-            <p className="text-sm text-muted-foreground">React 19 · Express 5 SOA · PostgreSQL 17</p>
           </div>
         </div>
       </footer>
