@@ -151,6 +151,13 @@ export const envSchema = z
       .min(1000, 'BOOKING_LOOKUP_RATE_LIMIT_WINDOW_MS phải từ 1000 đến 3600000')
       .max(3600000, 'BOOKING_LOOKUP_RATE_LIMIT_WINDOW_MS phải từ 1000 đến 3600000')
       .default(60000),
+    /** Ngưỡng thời gian tối thiểu trước giờ chiếu cho phép hủy vé (phút, 0-1440); mặc định 120 (2 giờ) */
+    BOOKING_CANCEL_MIN_MINUTES_BEFORE_SHOWTIME: z.coerce
+      .number({ error: 'Phải là số nguyên' })
+      .int('Phải là số nguyên')
+      .min(0, 'BOOKING_CANCEL_MIN_MINUTES_BEFORE_SHOWTIME phải từ 0 đến 1440')
+      .max(1440, 'BOOKING_CANCEL_MIN_MINUTES_BEFORE_SHOWTIME phải từ 0 đến 1440')
+      .default(120),
     /** Giới hạn số lần gọi POST /staff/check-in trong mỗi cửa sổ rate limit (1-1000); mặc định 60 */
     CHECK_IN_RATE_LIMIT_MAX: z.coerce
       .number({ error: 'Phải là số nguyên' })

@@ -167,7 +167,7 @@ export function createPaymentService({
      * Xử lý hoàn tiền cho giao dịch đã thanh toán thành công (`succeeded` -> `refunded`).
      * Lưu ý: `reason` chỉ được ghi vào log JSON (`pino`) để truy vết, không lưu thành cột trong `payment_transactions`.
      */
-    async refund(id, { reason } = {}) {
+    async refund(id, { reason, idempotencyKey } = {}) {
       const updated = await db.transaction(async (trx) => {
         const existing = await trx('payment_transactions').where({ id }).forUpdate().first(PAYMENT_COLUMNS);
         if (!existing) {
@@ -192,7 +192,12 @@ export function createPaymentService({
       });
 
       getLogger(logger)?.info(
-        { transactionId: updated.id, bookingCode: updated.booking_code, reason: reason ?? null },
+        {
+          transactionId: updated.id,
+          bookingCode: updated.booking_code,
+          reason: reason ?? null,
+          idempotencyKey: idempotencyKey ?? null,
+        },
         'Đã hoàn tiền giao dịch thanh toán',
       );
       const dto = toPaymentDto(updated);
