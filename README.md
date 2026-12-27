@@ -32,6 +32,7 @@ cp .env.example .env       # rồi thay các giá trị change_me_*
 npm run lint               # ESLint toàn monorepo
 npm run format:check       # Prettier
 npm test                   # Vitest của mọi workspace
+npm run test:coverage      # Như trên, kèm báo cáo <workspace>/coverage/index.html (services/api phải đạt từ 60%)
 npm --workspace=@cinema/api run dev   # chạy riêng 1 dịch vụ (đọc .env ở gốc repo)
 ```
 

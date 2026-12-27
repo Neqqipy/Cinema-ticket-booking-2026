@@ -99,8 +99,22 @@ jobs:
           if (rowCount === 0) await client.query('CREATE DATABASE cinema_payment_test');
           await client.end();
           })"
-      - name: Vitest (mọi workspace)
-        run: npm test
+      - name: Vitest kèm coverage (mọi workspace)
+        run: npm run test:coverage
+      - name: Tổng hợp coverage vào Job Summary
+        if: ${{ !cancelled() }}
+        run: node .github/scripts/coverage-summary.mjs
+      - name: Tải lên báo cáo coverage HTML
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-report
+          path: |
+            apps/*/coverage/
+            packages/*/coverage/
+            services/*/coverage/
+          if-no-files-found: warn
+          retention-days: 14
 
   compose:
     name: Docker Compose
