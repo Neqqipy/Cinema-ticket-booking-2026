@@ -56,6 +56,12 @@ describe('loadEnv (api)', () => {
     expect(() => loadEnv({ ...exampleEnv, QR_TICKET_HMAC_SECRET: 'q'.repeat(32) })).not.toThrow();
   });
 
+  it('thiếu hoặc để trống GEMINI_API_KEY vẫn khởi động được', () => {
+    const { GEMINI_API_KEY: _key, GEMINI_MODEL: _model, ...withoutGemini } = exampleEnv;
+    expect(loadEnv(withoutGemini)).toMatchObject({ GEMINI_API_KEY: '', GEMINI_MODEL: 'gemini-3.5-flash-lite' });
+    expect(loadEnv({ ...exampleEnv, GEMINI_API_KEY: '' }).GEMINI_API_KEY).toBe('');
+  });
+
   it('REFRESH_COOKIE_SECURE mặc định true, chỉ nhận true hoặc false', () => {
     const { REFRESH_COOKIE_SECURE: _omit, ...withoutFlag } = exampleEnv;
     expect(loadEnv(withoutFlag).REFRESH_COOKIE_SECURE).toBe(true);

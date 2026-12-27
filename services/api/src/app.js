@@ -9,6 +9,7 @@ import { createRateLimiter } from './http/rate-limit.js';
 import { corsForSpa, requireTrustedOrigin, securityHeaders, sharePageCsp, swaggerCsp } from './http/security.js';
 import { createAdminUsersRouter } from './modules/admin-users/admin-users.routes.js';
 import { createAnalyticsRouter } from './modules/analytics/analytics.routes.js';
+import { createAssistantRouter } from './modules/assistant/assistant.routes.js';
 import { createAuditoriumsRouter } from './modules/auditoriums/auditoriums.routes.js';
 import { createAuthRouter } from './modules/auth/auth.routes.js';
 import { createBookingsRouter } from './modules/bookings/bookings.routes.js';
@@ -55,6 +56,8 @@ import { generateOpenApiDocument } from './openapi/document.js';
  * @param {ReturnType<import('./modules/analytics/analytics.service.js').createAnalyticsService>} [options.analyticsService]
  * @param {import('express').RequestHandler | import('express').RequestHandler[]} [options.analyticsGuard]
  *   Middleware xác thực/phân quyền tiêm vào `/api/v1/analytics/*` (bỏ trống sẽ fail-closed 401/403).
+ * @param {ReturnType<import('./modules/assistant/assistant.service.js').createAssistantService>} [options.assistantService]
+ * @param {number} [options.assistantRateLimitMax]
  * @param {ReturnType<import('./modules/share/share.service.js').createShareService>} [options.shareService]
  * @param {string} [options.webAppUrl]
  * @param {boolean | number} [options.trustProxy=false]
@@ -92,6 +95,8 @@ export function createApp({
   checkInRateLimitWindowMs,
   analyticsService,
   analyticsGuard,
+  assistantService,
+  assistantRateLimitMax,
   shareService,
   webAppUrl = '',
   trustProxy = false,
@@ -220,6 +225,9 @@ export function createApp({
   }
   if (analyticsService) {
     app.use('/api/v1/analytics', createAnalyticsRouter({ analyticsService, guard: analyticsGuard }));
+  }
+  if (assistantService) {
+    app.use('/api/v1/assistant', createAssistantRouter({ assistantService, rateLimitMax: assistantRateLimitMax }));
   }
   if (paymentWebhookService) {
     app.use('/api/v1/webhooks', createPaymentWebhookRouter({ paymentWebhookService }));

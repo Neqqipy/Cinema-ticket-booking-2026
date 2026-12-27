@@ -81,6 +81,9 @@ services:
         value: cinema-web-client
       - key: REFRESH_COOKIE_SECURE
         value: 'true'
+      # API key Gemini cho trợ lý ảo (Issue #119); thiếu biến này thì chỉ trợ lý trả 503, API vẫn chạy
+      - key: GEMINI_API_KEY
+        sync: false
       # client -> Vercel -> Cloudflare -> proxy Render -> proxy trong máy -> api: 4 hop tin cậy, để rate limit
       # theo IP thật của khách thay vì IP chung của Vercel/Cloudflare. Xem ghi chú trong docs/deploy-cloud.md.
       - key: TRUST_PROXY
