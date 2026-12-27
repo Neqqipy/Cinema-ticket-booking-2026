@@ -89,7 +89,7 @@ export function RegisterForm() {
         icon={Phone}
         type="tel"
         autoComplete="tel"
-        placeholder="0901234567"
+        placeholder="+84"
         error={errors.phone}
         registration={register('phone')}
       />

@@ -72,7 +72,7 @@ function ProfileForm({ profile }) {
           icon={Phone}
           type="tel"
           autoComplete="tel"
-          placeholder="0901234567"
+          placeholder="+84"
           hint="Để trống nếu muốn xóa số."
           error={errors.phone}
           registration={register('phone')}
