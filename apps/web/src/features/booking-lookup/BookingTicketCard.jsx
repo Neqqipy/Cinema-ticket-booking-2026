@@ -209,7 +209,7 @@ export function BookingTicketCard({ booking, verifiedEmail, onCancelled }) {
                   type="button"
                   variant="outline"
                   size="sm"
-                  className="w-full border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                  className="w-full border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive dark:text-red-400 dark:hover:text-red-300"
                   onClick={() => setCancelDialogOpen(true)}
                 >
                   <Trash2 className="mr-1.5 h-4 w-4" aria-hidden="true" />

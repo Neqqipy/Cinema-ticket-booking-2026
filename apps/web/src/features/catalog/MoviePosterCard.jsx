@@ -62,7 +62,7 @@ export function MoviePosterCard({
   return (
     <article className="group flex h-full flex-col gap-2">
       {/* Khung poster tỷ lệ cố định 2:3 chống xô lệch bố cục (CLS), bấm trực tiếp để mở chi tiết phim */}
-      <PosterLink {...posterLinkProps} aria-label={`Xem chi tiết phim ${movie.title}`} className={posterWrapperClasses}>
+      <PosterLink {...posterLinkProps} aria-label={`Poster phim ${movie.title}`} className={posterWrapperClasses}>
         {hasValidPoster ? (
           <img
             src={movie.posterUrl}

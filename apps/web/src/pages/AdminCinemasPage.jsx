@@ -481,7 +481,9 @@ export function AdminCinemasPage() {
                 </div>
               ) : auditoriumsQuery.isError ? (
                 <div role="alert" className="rounded-lg border border-destructive/30 bg-destructive/10 p-4 text-sm">
-                  <p className="font-semibold text-destructive">Không thể tải danh sách phòng chiếu.</p>
+                  <p className="font-semibold text-destructive dark:text-red-400">
+                    Không thể tải danh sách phòng chiếu.
+                  </p>
                   <p className="mt-1 text-xs text-muted-foreground">{auditoriumsQuery.error?.message}</p>
                 </div>
               ) : auditoriums.length === 0 ? (

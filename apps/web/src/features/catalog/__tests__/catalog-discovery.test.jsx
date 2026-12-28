@@ -442,4 +442,35 @@ describe('Catalog discovery, autocomplete & CLS-safe posters (#27)', () => {
 
     expect(await screen.findByRole('link', { name: /19:30/i })).toBeInTheDocument();
   });
+
+  it('ShowtimesDiscoveryPage chuyển đổi và di chuyển focus giữa các tab trạng thái bằng phím mũi tên nhiều lần', async () => {
+    const user = userEvent.setup();
+
+    render(
+      <QueryClientProvider client={createTestQueryClient()}>
+        <MemoryRouter initialEntries={['/showtimes']}>
+          <ShowtimesDiscoveryPage />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    const nowShowingTab = await screen.findByRole('tab', { name: 'Phim đang chiếu' });
+    const comingSoonTab = screen.getByRole('tab', { name: 'Phim sắp chiếu' });
+
+    nowShowingTab.focus();
+    expect(nowShowingTab).toHaveFocus();
+    expect(nowShowingTab).toHaveAttribute('aria-selected', 'true');
+
+    await user.keyboard('{ArrowRight}');
+    expect(comingSoonTab).toHaveFocus();
+    expect(comingSoonTab).toHaveAttribute('aria-selected', 'true');
+
+    await user.keyboard('{ArrowRight}');
+    expect(nowShowingTab).toHaveFocus();
+    expect(nowShowingTab).toHaveAttribute('aria-selected', 'true');
+
+    await user.keyboard('{ArrowLeft}');
+    expect(comingSoonTab).toHaveFocus();
+    expect(comingSoonTab).toHaveAttribute('aria-selected', 'true');
+  });
 });

@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
 import { useSearchParams } from 'react-router';
 import { Filter } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -134,6 +134,8 @@ export function ShowtimesDiscoveryPage() {
     setSearchParams({}, { replace: true });
   }
 
+  const statusTabRefs = useRef([]);
+
   function handleTabKeyDown(event, currentIndex) {
     if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') {
       return;
@@ -142,6 +144,7 @@ export function ShowtimesDiscoveryPage() {
     const delta = event.key === 'ArrowRight' ? 1 : -1;
     const nextIndex = (currentIndex + delta + MOVIE_STATUS_TABS.length) % MOVIE_STATUS_TABS.length;
     updateParam('status', MOVIE_STATUS_TABS[nextIndex].value);
+    statusTabRefs.current[nextIndex]?.focus();
   }
 
   function handleRetryMeta() {
@@ -175,6 +178,9 @@ export function ShowtimesDiscoveryPage() {
               return (
                 <button
                   key={tab.value}
+                  ref={(el) => {
+                    statusTabRefs.current[index] = el;
+                  }}
                   id={`discovery-tab-${tab.value}`}
                   type="button"
                   role="tab"
@@ -241,7 +247,9 @@ export function ShowtimesDiscoveryPage() {
 
           {moviesQuery.isError ? (
             <Card className="border-destructive/30 bg-destructive/5 p-6 text-center">
-              <CardTitle className="text-base text-destructive">Không thể tải danh mục phim</CardTitle>
+              <CardTitle className="text-base text-destructive dark:text-red-400">
+                Không thể tải danh mục phim
+              </CardTitle>
               <CardDescription className="mt-1">{moviesQuery.error?.message}</CardDescription>
               <div className="mt-4">
                 <Button type="button" variant="outline" size="sm" onClick={() => moviesQuery.refetch()}>
@@ -251,7 +259,9 @@ export function ShowtimesDiscoveryPage() {
             </Card>
           ) : hasShowtimeFilters && showtimesQuery.isError ? (
             <Card className="border-destructive/30 bg-destructive/5 p-6 text-center">
-              <CardTitle className="text-base text-destructive">Không thể lọc phim theo suất chiếu lúc này</CardTitle>
+              <CardTitle className="text-base text-destructive dark:text-red-400">
+                Không thể lọc phim theo suất chiếu lúc này
+              </CardTitle>
               <CardDescription className="mt-1">
                 Vui lòng thử tải lại danh sách suất chiếu hoặc đặt lại bộ lọc rạp/ngày/giờ.
               </CardDescription>

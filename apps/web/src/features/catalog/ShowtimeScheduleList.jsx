@@ -71,7 +71,9 @@ export function ShowtimeScheduleList({
           <span>Suất chiếu đang mở bán</span>
         </h2>
         <Card className="border-destructive/30 bg-destructive/5 p-6 text-center">
-          <CardTitle className="text-base text-destructive">Không thể tải danh sách suất chiếu</CardTitle>
+          <CardTitle className="text-base text-destructive dark:text-red-400">
+            Không thể tải danh sách suất chiếu
+          </CardTitle>
           <CardDescription className="mt-1">
             {errorMessage || 'Đã xảy ra lỗi khi tải suất chiếu. Vui lòng thử lại.'}
           </CardDescription>

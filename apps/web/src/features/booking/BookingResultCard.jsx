@@ -181,7 +181,7 @@ export function BookingResultCard({ booking: initialBooking, showtime, onStartNe
       <CardHeader className="space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
           {isClosed ? (
-            <div className="flex items-center gap-2 text-destructive">
+            <div className="flex items-center gap-2 text-destructive dark:text-red-400">
               <XCircle className="h-5 w-5" aria-hidden="true" />
               <CardTitle className="text-lg">{isExpired ? 'Đơn đặt vé đã hết hạn' : 'Đơn đặt vé đã bị hủy'}</CardTitle>
             </div>

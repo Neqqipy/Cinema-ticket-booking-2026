@@ -428,7 +428,9 @@ export function HomePage() {
         >
           {moviesQuery.isError && activeStatus === 'coming_soon' ? (
             <Card className="border-destructive/30 bg-destructive/5 p-6 text-center">
-              <CardTitle className="text-base text-destructive">Không thể tải danh sách phim sắp chiếu</CardTitle>
+              <CardTitle className="text-base text-destructive dark:text-red-400">
+                Không thể tải danh sách phim sắp chiếu
+              </CardTitle>
               <CardDescription className="mt-1">{moviesQuery.error?.message}</CardDescription>
               <div className="mt-4">
                 <Button type="button" variant="outline" size="sm" onClick={() => moviesQuery.refetch()}>

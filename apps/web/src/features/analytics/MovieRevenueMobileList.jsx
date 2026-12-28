@@ -103,7 +103,9 @@ export function MovieRevenueMobileList({
 
       {error && !isLoading ? (
         <div role="alert" className="space-y-2 p-4 text-center">
-          <p className="text-xs font-medium text-destructive">{error?.message || 'Không thể tải danh sách phim.'}</p>
+          <p className="text-xs font-medium text-destructive dark:text-red-400">
+            {error?.message || 'Không thể tải danh sách phim.'}
+          </p>
           {onRetry ? (
             <Button type="button" variant="outline" size="sm" onClick={onRetry}>
               Thử lại

@@ -183,7 +183,7 @@ export function MovieDetailPage() {
         </Link>
         <Card className="border-destructive/30 bg-destructive/5 p-8 text-center">
           <CardHeader>
-            <CardTitle className="text-lg text-destructive">
+            <CardTitle className="text-lg text-destructive dark:text-red-400">
               {isNotFound ? 'Không tìm thấy phim yêu cầu' : 'Không thể tải thông tin chi tiết phim'}
             </CardTitle>
             <CardDescription>
@@ -362,7 +362,9 @@ export function MovieDetailPage() {
 
         {showtimesQuery.isError ? (
           <Card className="border-destructive/30 bg-destructive/5 p-6 text-center">
-            <CardTitle className="text-base text-destructive">Không thể tải suất chiếu của phim</CardTitle>
+            <CardTitle className="text-base text-destructive dark:text-red-400">
+              Không thể tải suất chiếu của phim
+            </CardTitle>
             <CardDescription className="mt-1">{showtimesQuery.error?.message}</CardDescription>
             <div className="mt-4">
               <Button type="button" variant="outline" size="sm" onClick={() => showtimesQuery.refetch()}>
