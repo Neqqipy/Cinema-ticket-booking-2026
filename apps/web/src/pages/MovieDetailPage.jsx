@@ -183,7 +183,7 @@ export function MovieDetailPage() {
         </Link>
         <Card className="border-destructive/30 bg-destructive/5 p-8 text-center">
           <CardHeader>
-            <CardTitle className="text-lg text-destructive">
+            <CardTitle className="text-lg text-destructive dark:text-red-400">
               {isNotFound ? 'Không tìm thấy phim yêu cầu' : 'Không thể tải thông tin chi tiết phim'}
             </CardTitle>
             <CardDescription>
@@ -279,7 +279,7 @@ export function MovieDetailPage() {
               ) : null}
               <li className="flex items-start gap-2.5">
                 <ShieldAlert className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden="true" />
-                <span className="rounded-md bg-warning/15 px-2.5 py-0.5 text-xs font-semibold text-warning sm:text-sm">
+                <span className="rounded-md bg-warning/15 px-2.5 py-0.5 text-xs font-semibold text-amber-800 sm:text-sm dark:text-warning">
                   {AGE_RATING_DESCRIPTIONS[movie.ageRating] ?? `Phân loại độ tuổi: ${movie.ageRating}`}
                 </span>
               </li>
@@ -362,7 +362,9 @@ export function MovieDetailPage() {
 
         {showtimesQuery.isError ? (
           <Card className="border-destructive/30 bg-destructive/5 p-6 text-center">
-            <CardTitle className="text-base text-destructive">Không thể tải suất chiếu của phim</CardTitle>
+            <CardTitle className="text-base text-destructive dark:text-red-400">
+              Không thể tải suất chiếu của phim
+            </CardTitle>
             <CardDescription className="mt-1">{showtimesQuery.error?.message}</CardDescription>
             <div className="mt-4">
               <Button type="button" variant="outline" size="sm" onClick={() => showtimesQuery.refetch()}>
@@ -519,7 +521,7 @@ export function MovieDetailPage() {
                             Từ {formatCurrency(basePrice)}
                           </p>
                         </div>
-                        <Badge className="shrink-0 rounded-lg bg-primary px-3.5 py-2 font-mono text-sm font-bold text-primary-foreground tabular-nums transition-transform group-hover:scale-105">
+                        <Badge className="shrink-0 rounded-lg bg-primary px-3.5 py-2 font-mono text-sm font-bold text-primary-foreground tabular-nums transition-transform group-hover:scale-105 motion-reduce:transition-none motion-reduce:transform-none">
                           {formatTime(st.startsAt)}
                         </Badge>
                       </Link>
@@ -555,7 +557,10 @@ export function MovieDetailPage() {
                 {totalShowtimesAvailable > movieShowtimes.length ? (
                   <p className="pt-2 text-center text-xs text-muted-foreground">
                     Đang hiển thị {movieShowtimes.length} / {totalShowtimesAvailable} suất chiếu gần nhất.{' '}
-                    <Link to={PATHS.showtimes} className="font-semibold text-primary hover:underline">
+                    <Link
+                      to={PATHS.showtimes}
+                      className="font-semibold text-primary hover:underline dark:text-rose-400"
+                    >
                       Xem toàn bộ lịch chiếu →
                     </Link>
                   </p>

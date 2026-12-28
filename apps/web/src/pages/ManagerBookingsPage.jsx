@@ -45,7 +45,7 @@ const BOOKING_COLUMNS = [
     key: 'customerName',
     header: 'Khách hàng',
     render: (row) => (
-      <div className="min-w-[10rem] space-y-0.5">
+      <div className="space-y-0.5 lg:min-w-[10rem]">
         <p className="font-semibold text-foreground">{row.customerName}</p>
         <p className="truncate text-xs text-muted-foreground">{row.customerEmail}</p>
         {row.customerPhone ? <p className="font-mono text-[11px] text-muted-foreground">{row.customerPhone}</p> : null}
@@ -56,7 +56,7 @@ const BOOKING_COLUMNS = [
     key: 'movieTitle',
     header: 'Phim & Suất chiếu',
     render: (row) => (
-      <div className="min-w-[11rem] space-y-0.5">
+      <div className="space-y-0.5 lg:min-w-[11rem]">
         <p className="font-semibold text-foreground">{row.movieTitle}</p>
         <p className="text-xs text-muted-foreground">
           {row.auditoriumName} · {formatDateTime(row.showtimeStartsAt)}
@@ -87,7 +87,9 @@ const BOOKING_COLUMNS = [
     sortable: true,
     align: 'right',
     render: (row) => (
-      <span className="font-mono font-semibold whitespace-nowrap">{formatCurrency(row.totalAmountVnd)}</span>
+      <span className="font-mono font-semibold tabular-nums whitespace-nowrap">
+        {formatCurrency(row.totalAmountVnd)}
+      </span>
     ),
   },
   {
@@ -401,7 +403,7 @@ export function ManagerBookingsPage() {
               ) : null}
             </div>
             {dateRangeError ? (
-              <p role="alert" className="text-xs font-medium text-destructive">
+              <p role="alert" className="text-xs font-medium text-destructive dark:text-red-400">
                 {dateRangeError}
               </p>
             ) : null}

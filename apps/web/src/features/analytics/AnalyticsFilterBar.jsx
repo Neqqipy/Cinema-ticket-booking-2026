@@ -150,7 +150,7 @@ export function AnalyticsFilterBar({
         </div>
 
         {dateError ? (
-          <p role="alert" className="text-xs font-medium text-destructive">
+          <p role="alert" className="text-xs font-medium text-destructive dark:text-red-400">
             {dateError}
           </p>
         ) : null}

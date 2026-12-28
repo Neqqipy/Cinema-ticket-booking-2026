@@ -11,13 +11,15 @@ cinema-booking-system/
 │   ├── ISSUE_TEMPLATE/       # Mẫu Issue (Tính năng, Báo lỗi, Hạ tầng/Tài liệu)
 │   └── workflows/            # GitHub Actions (CI, Auto-assign Reviewer, Task Reminder, Review Reminder)
 ├── packages/
+│   ├── observability/        # Logger pino + x-request-id xuyên dịch vụ + che dữ liệu nhạy cảm
 │   └── shared-schemas/       # Zod 4 schemas dùng chung FE/BE + hằng số domain
 ├── services/
 │   ├── api/                  # Core Service (Auth, Catalog, Cinemas, Showtimes, Booking, Check-in, Reports, SSR Share)
-│   ├── payment/              # Payment Service (Thanh toán giả lập + Webhook HMAC-SHA256)
+│   ├── payment/              # Payment Service (Thanh toán giả lập / SePay VietQR + Webhook HMAC-SHA256)
 │   └── notification/         # Notification Service (Email + QR vé điện tử + Mailpit)
 ├── apps/
 │   └── web/                  # React 19 SPA (Vite, React Router 8 Data Router, TanStack Query 5, shadcn/ui)
+├── docs/                     # Tài liệu ERD, bảo mật 3.1, hiệu năng DB/FE, Coverage/RWD/WCAG, triển khai Cloud
 ├── e2e/                      # Playwright E2E tests
 └── docker-compose.yml        # PostgreSQL 17, api, payment, notification, mailpit, web
 ```

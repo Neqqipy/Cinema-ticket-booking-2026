@@ -25,7 +25,7 @@ const MOVIE_COLUMNS = [
     header: 'Phim',
     sortable: true,
     render: (row) => (
-      <div className="min-w-[9.5rem]">
+      <div className="lg:min-w-[9.5rem]">
         <p className="font-bold text-foreground">{row.movieTitle}</p>
         <p className="text-xs text-muted-foreground">{formatNumber(row.bookingCount)} đơn xác nhận</p>
       </div>
@@ -35,14 +35,14 @@ const MOVIE_COLUMNS = [
     key: 'showtimeCount',
     header: 'Suất chiếu',
     sortable: true,
-    align: 'center',
+    align: 'right',
     render: (row) => <span className="font-mono tabular-nums">{formatNumber(row.showtimeCount)}</span>,
   },
   {
     key: 'ticketsSold',
     header: 'Vé bán',
     sortable: true,
-    align: 'center',
+    align: 'right',
     render: (row) => <span className="font-mono font-semibold tabular-nums">{formatNumber(row.ticketsSold)}</span>,
   },
   {

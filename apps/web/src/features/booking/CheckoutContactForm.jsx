@@ -146,7 +146,7 @@ export function CheckoutContactForm({
         </form>
 
         <div className="space-y-2.5 pt-1">
-          <p className="text-xs font-semibold tracking-wider text-amber-600 uppercase dark:text-amber-400">
+          <p className="text-xs font-semibold tracking-wider text-amber-700 uppercase dark:text-amber-400">
             Phương thức thanh toán
           </p>
           <div className="flex items-start gap-3 rounded-xl border border-primary/60 bg-primary/10 px-4 py-3">

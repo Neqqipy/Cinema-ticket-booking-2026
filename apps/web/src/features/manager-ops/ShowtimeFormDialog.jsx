@@ -123,7 +123,7 @@ function ShowtimeFormBody({
       {submitError ? (
         <div
           role="alert"
-          className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs font-medium text-destructive"
+          className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs font-medium text-destructive dark:text-red-400"
         >
           {submitError}
         </div>
@@ -151,6 +151,8 @@ function ShowtimeFormBody({
         <select
           id="showtime-auditorium"
           value={auditoriumId}
+          aria-invalid={Boolean(errors.auditoriumId)}
+          aria-describedby={errors.auditoriumId ? 'showtime-auditorium-error' : undefined}
           onChange={(event) => setAuditoriumId(event.target.value)}
           className={SELECT_CLASS}
         >
@@ -167,6 +169,8 @@ function ShowtimeFormBody({
         <select
           id="showtime-movie"
           value={movieId}
+          aria-invalid={Boolean(errors.movieId)}
+          aria-describedby={errors.movieId ? 'showtime-movie-error' : undefined}
           onChange={(event) => setMovieId(event.target.value)}
           className={SELECT_CLASS}
         >
@@ -190,6 +194,8 @@ function ShowtimeFormBody({
           id="showtime-starts-at"
           type="datetime-local"
           min={minDateTimeLocal}
+          aria-invalid={Boolean(errors.startsAt)}
+          aria-describedby={errors.startsAt ? 'showtime-starts-at-error' : 'showtime-starts-at-hint'}
           value={startsAtLocal}
           onChange={(event) => setStartsAtLocal(event.target.value)}
         />

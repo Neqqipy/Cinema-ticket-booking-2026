@@ -97,7 +97,7 @@ export function BookingSummaryCard({
           </div>
           <div className="flex items-center justify-between gap-2 pt-2 text-base font-bold text-foreground">
             <span>Thành tiền:</span>
-            <span className="text-right text-lg text-primary tabular-nums">
+            <span className="text-right text-lg text-primary tabular-nums dark:text-rose-400">
               {!isPricingReady
                 ? 'Đang tính...'
                 : isPricingUnavailable
@@ -112,7 +112,7 @@ export function BookingSummaryCard({
               </Button>
             </div>
           ) : null}
-          <p className="flex items-center gap-1.5 pt-1 text-xs font-medium text-emerald-600 dark:text-emerald-400">
+          <p className="flex items-center gap-1.5 pt-1 text-xs font-medium text-emerald-700 dark:text-emerald-400">
             <ShieldCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             <span>Thanh toán an toàn, xác thực giao dịch tự động</span>
           </p>

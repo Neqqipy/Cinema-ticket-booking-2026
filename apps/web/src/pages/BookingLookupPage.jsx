@@ -81,14 +81,14 @@ export function BookingLookupPage() {
       <section className="bg-cine-hero border-b border-border/70">
         <div className="mx-auto max-w-4xl px-4 py-8 sm:px-6 sm:py-10">
           <div className="space-y-3 text-center">
-            <Badge variant="outline" className="border-primary/30 bg-primary/10 text-primary">
+            <Badge variant="accent">
               <Ticket className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
               Tra cứu vé điện tử · Không cần đăng nhập
             </Badge>
-            <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
+            <h1 className="text-2xl font-bold tracking-tight text-balance text-foreground sm:text-3xl">
               Tra cứu vé theo mã đặt chỗ
             </h1>
-            <p className="mx-auto max-w-2xl text-sm text-muted-foreground sm:text-base">
+            <p className="mx-auto max-w-2xl text-sm text-pretty text-muted-foreground sm:text-base">
               Nhập mã đặt chỗ kèm email đã dùng khi đặt vé để xác minh và xem thông tin suất chiếu, ghế ngồi cùng mã QR
               vào rạp.
             </p>
@@ -157,7 +157,7 @@ export function BookingLookupPage() {
                 <div className="flex flex-col items-stretch justify-between gap-3 sm:flex-row sm:items-center">
                   <p id="booking-code-hint" className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
                     <ShieldCheck
-                      className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400"
+                      className="h-3.5 w-3.5 shrink-0 text-emerald-700 dark:text-emerald-400"
                       aria-hidden="true"
                     />
                     Email chỉ gửi qua POST để đối chiếu, không đưa lên URL và không lưu trên trình duyệt.
@@ -179,7 +179,11 @@ export function BookingLookupPage() {
                 </div>
 
                 {formError.message ? (
-                  <p id="booking-lookup-error" role="alert" className="text-sm font-medium text-destructive">
+                  <p
+                    id="booking-lookup-error"
+                    role="alert"
+                    className="text-sm font-medium text-destructive dark:text-red-400"
+                  >
                     {formError.message}
                   </p>
                 ) : null}
@@ -217,7 +221,9 @@ export function BookingLookupPage() {
               <div className="flex items-start gap-3">
                 <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-destructive" aria-hidden="true" />
                 <div className="space-y-1">
-                  <h2 className="text-sm font-semibold text-destructive">Không thể hiển thị thông tin vé</h2>
+                  <h2 className="text-sm font-semibold text-destructive dark:text-red-400">
+                    Không thể hiển thị thông tin vé
+                  </h2>
                   <p className="text-sm text-foreground">{apiError}</p>
                 </div>
               </div>

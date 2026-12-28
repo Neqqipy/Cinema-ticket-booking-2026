@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Armchair, Crown, Heart, MoveHorizontal, RotateCcw, Save, Wrench } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -29,7 +29,7 @@ const BRUSH_OPTIONS = [
     id: SEAT_BRUSH_MODES.VIP,
     label: 'Ghế VIP',
     icon: Crown,
-    chipClass: 'border-amber-500/40 bg-amber-500/15 text-amber-700 dark:text-amber-300',
+    chipClass: 'border-amber-500/40 bg-amber-500/15 text-amber-800 dark:text-amber-300',
   },
   {
     id: SEAT_BRUSH_MODES.COUPLE,
@@ -41,13 +41,13 @@ const BRUSH_OPTIONS = [
     id: SEAT_BRUSH_MODES.MAINTENANCE,
     label: 'Bảo trì',
     icon: Wrench,
-    chipClass: 'border-destructive/40 bg-destructive/15 text-destructive',
+    chipClass: 'border-destructive/40 bg-destructive/15 text-destructive dark:text-red-400',
   },
 ];
 
 function getSeatButtonStyle(seat) {
   if (!seat.isActive) {
-    return 'border-dashed border-destructive/50 bg-destructive/10 text-destructive line-through opacity-80';
+    return 'border-dashed border-destructive/50 bg-destructive/10 text-destructive dark:text-red-400 line-through opacity-80';
   }
   if (seat.seatType === 'vip') {
     return 'border-amber-500/60 bg-amber-500/15 text-amber-800 hover:bg-amber-500/25 dark:text-amber-200';
@@ -76,6 +76,7 @@ export function SeatLayoutEditor({ auditorium, onDirtyChange }) {
   const [brushMode, setBrushMode] = useState(SEAT_BRUSH_MODES.VIP);
   const [draftState, setDraftState] = useState(null);
   const [noticeState, setNoticeState] = useState(null);
+  const brushButtonRefs = useRef(new Map());
 
   const seatQuery = useSeatMatrixQuery(auditorium?.id);
   const replaceMutation = useReplaceSeatLayoutMutation();
@@ -222,9 +223,29 @@ export function SeatLayoutEditor({ auditorium, onDirtyChange }) {
             return (
               <button
                 key={option.id}
+                ref={(el) => {
+                  if (el) {
+                    brushButtonRefs.current.set(option.id, el);
+                  } else {
+                    brushButtonRefs.current.delete(option.id);
+                  }
+                }}
                 type="button"
                 role="radio"
                 aria-checked={selected}
+                tabIndex={selected ? 0 : -1}
+                onKeyDown={(event) => {
+                  if (!['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp'].includes(event.key)) {
+                    return;
+                  }
+                  event.preventDefault();
+                  const currentIndex = BRUSH_OPTIONS.findIndex((item) => item.id === option.id);
+                  const delta = event.key === 'ArrowRight' || event.key === 'ArrowDown' ? 1 : -1;
+                  const nextOption =
+                    BRUSH_OPTIONS[(currentIndex + delta + BRUSH_OPTIONS.length) % BRUSH_OPTIONS.length];
+                  setBrushMode(nextOption.id);
+                  brushButtonRefs.current.get(nextOption.id)?.focus();
+                }}
                 onClick={() => setBrushMode(option.id)}
                 className={cn(
                   'inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold whitespace-nowrap transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
@@ -257,7 +278,7 @@ export function SeatLayoutEditor({ auditorium, onDirtyChange }) {
             variant={summary.maintenance > 0 ? 'outline' : 'secondary'}
             className={cn(
               'whitespace-nowrap',
-              summary.maintenance > 0 && 'border-destructive/30 bg-destructive/10 text-destructive',
+              summary.maintenance > 0 && 'border-destructive/30 bg-destructive/10 text-destructive dark:text-red-400',
             )}
           >
             Bảo trì: {summary.maintenance}
@@ -267,7 +288,7 @@ export function SeatLayoutEditor({ auditorium, onDirtyChange }) {
         {notice ? (
           <div
             role="alert"
-            className="rounded-lg border border-destructive/35 bg-destructive/10 px-3.5 py-2.5 text-xs font-medium text-destructive"
+            className="rounded-lg border border-destructive/35 bg-destructive/10 px-3.5 py-2.5 text-xs font-medium text-destructive dark:text-red-400"
           >
             {notice}
           </div>
@@ -280,7 +301,7 @@ export function SeatLayoutEditor({ auditorium, onDirtyChange }) {
           </div>
         ) : seatQuery.isError ? (
           <div role="alert" className="rounded-lg border border-destructive/30 bg-destructive/10 p-4 text-sm">
-            <p className="font-semibold text-destructive">Không thể tải sơ đồ ghế của phòng chiếu.</p>
+            <p className="font-semibold text-destructive dark:text-red-400">Không thể tải sơ đồ ghế của phòng chiếu.</p>
             <p className="mt-1 text-xs text-muted-foreground">{seatQuery.error?.message}</p>
             <Button type="button" variant="outline" size="sm" className="mt-3" onClick={() => seatQuery.refetch()}>
               Thử lại

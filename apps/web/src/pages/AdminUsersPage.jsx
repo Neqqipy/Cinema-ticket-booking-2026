@@ -41,10 +41,10 @@ const ROLE_BADGE_META = {
 };
 
 const AVATAR_TONES = [
-  'bg-rose-500/15 text-rose-600 dark:text-rose-400 border-rose-500/30',
-  'bg-sky-500/15 text-sky-600 dark:text-sky-400 border-sky-500/30',
-  'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30',
-  'bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30',
+  'bg-rose-500/15 text-rose-700 dark:text-rose-400 border-rose-500/30',
+  'bg-sky-500/15 text-sky-800 dark:text-sky-400 border-sky-500/30',
+  'bg-emerald-500/15 text-emerald-800 dark:text-emerald-400 border-emerald-500/30',
+  'bg-amber-500/15 text-amber-800 dark:text-amber-400 border-amber-500/30',
 ];
 
 function getInitials(fullName, email) {
@@ -180,7 +180,7 @@ export function AdminUsersPage() {
             <span className="font-mono text-xs text-foreground whitespace-nowrap sm:text-sm">{row.email}</span>
             <div className="flex items-center gap-1 text-xs">
               {row.emailVerified ? (
-                <span className="inline-flex items-center gap-1 font-medium text-emerald-600 whitespace-nowrap dark:text-emerald-400">
+                <span className="inline-flex items-center gap-1 font-medium text-emerald-700 whitespace-nowrap dark:text-emerald-400">
                   <CheckCircle2 className="size-3.5 shrink-0" aria-hidden="true" />
                   Đã xác thực
                 </span>

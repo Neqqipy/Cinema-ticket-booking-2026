@@ -15,6 +15,7 @@
 | Phương thức | Đường dẫn                      | Quyền truy cập        | Mô tả                                                                                               |
 | ----------- | ------------------------------ | --------------------- | --------------------------------------------------------------------------------------------------- |
 | `GET`       | `/health`                      | Công khai             | Kiểm tra dịch vụ đang chạy                                                                          |
+| `GET`       | `/health/db`                   | Công khai             | Kiểm tra kết nối CSDL `cinema_payment` (`SELECT 1`, lỗi trả `503 DATABASE_UNAVAILABLE`)             |
 | `GET`       | `/openapi.json`                | Công khai             | Đặc tả OpenAPI 3.1 sinh từ schema Zod                                                               |
 | `POST`      | `/api/v1/payments/sessions`    | S2S `payment:write`   | Tạo phiên thanh toán giả lập (`201`, `409` nếu đơn đã thanh toán)                                   |
 | `GET`       | `/api/v1/payments`             | S2S `payment:read`    | Danh sách giao dịch có phân trang (`pageSize <= 100`), lọc `bookingCode`/`status`                   |

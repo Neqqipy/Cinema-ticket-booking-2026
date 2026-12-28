@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { Coffee, Pencil, Plus, Ticket, Trash2 } from 'lucide-react';
 import { DataTable, useDataTableUrlState } from '@/components/data-table';
@@ -138,7 +138,9 @@ function PricingRulesTab({ onEditRule, onDeleteRule }) {
         sortable: true,
         align: 'right',
         cellClassName: 'whitespace-nowrap',
-        render: (row) => <span className="font-mono font-bold text-foreground">{formatCurrency(row.priceVnd)}</span>,
+        render: (row) => (
+          <span className="font-mono font-bold text-foreground tabular-nums">{formatCurrency(row.priceVnd)}</span>
+        ),
       },
       {
         key: 'isActive',
@@ -298,7 +300,9 @@ function ConcessionsTab({ onEditConcession, onDeleteConcession }) {
         sortable: true,
         align: 'right',
         cellClassName: 'whitespace-nowrap',
-        render: (row) => <span className="font-mono font-bold text-foreground">{formatCurrency(row.priceVnd)}</span>,
+        render: (row) => (
+          <span className="font-mono font-bold text-foreground tabular-nums">{formatCurrency(row.priceVnd)}</span>
+        ),
       },
       {
         key: 'isAvailable',
@@ -400,6 +404,7 @@ export function AdminPricingPage() {
   const toast = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
   const activeTab = searchParams.get('tab') === 'concessions' ? 'concessions' : 'rules';
+  const tabRefs = useRef({ rules: null, concessions: null });
 
   const [ruleDialogOpen, setRuleDialogOpen] = useState(false);
   const [editingRule, setEditingRule] = useState(null);
@@ -529,12 +534,25 @@ export function AdminPricingPage() {
           className="inline-flex self-start rounded-xl border border-border bg-secondary/40 p-1"
         >
           <button
+            id="pricing-tab-rules"
+            ref={(el) => {
+              tabRefs.current.rules = el;
+            }}
             type="button"
             role="tab"
             aria-selected={activeTab === 'rules'}
+            aria-controls="pricing-tabpanel"
+            tabIndex={activeTab === 'rules' ? 0 : -1}
             onClick={() => handleTabChange('rules')}
+            onKeyDown={(event) => {
+              if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
+                event.preventDefault();
+                handleTabChange('concessions');
+                tabRefs.current.concessions?.focus();
+              }
+            }}
             className={cn(
-              'inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-sm font-semibold transition-colors cursor-pointer',
+              'inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-sm font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
               activeTab === 'rules'
                 ? 'bg-card text-foreground shadow-xs'
                 : 'text-muted-foreground hover:text-foreground',
@@ -544,12 +562,25 @@ export function AdminPricingPage() {
             <span>Bảng giá vé</span>
           </button>
           <button
+            id="pricing-tab-concessions"
+            ref={(el) => {
+              tabRefs.current.concessions = el;
+            }}
             type="button"
             role="tab"
             aria-selected={activeTab === 'concessions'}
+            aria-controls="pricing-tabpanel"
+            tabIndex={activeTab === 'concessions' ? 0 : -1}
             onClick={() => handleTabChange('concessions')}
+            onKeyDown={(event) => {
+              if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
+                event.preventDefault();
+                handleTabChange('rules');
+                tabRefs.current.rules?.focus();
+              }
+            }}
             className={cn(
-              'inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-sm font-semibold transition-colors cursor-pointer',
+              'inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-sm font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
               activeTab === 'concessions'
                 ? 'bg-card text-foreground shadow-xs'
                 : 'text-muted-foreground hover:text-foreground',
@@ -561,23 +592,29 @@ export function AdminPricingPage() {
         </div>
       </header>
 
-      {activeTab === 'rules' ? (
-        <PricingRulesTab
-          onEditRule={(row) => {
-            setEditingRule(row);
-            setRuleDialogOpen(true);
-          }}
-          onDeleteRule={(row) => setDeletingRule(row)}
-        />
-      ) : (
-        <ConcessionsTab
-          onEditConcession={(row) => {
-            setEditingConcession(row);
-            setConcessionDialogOpen(true);
-          }}
-          onDeleteConcession={(row) => setDeletingConcession(row)}
-        />
-      )}
+      <div
+        id="pricing-tabpanel"
+        role="tabpanel"
+        aria-labelledby={activeTab === 'rules' ? 'pricing-tab-rules' : 'pricing-tab-concessions'}
+      >
+        {activeTab === 'rules' ? (
+          <PricingRulesTab
+            onEditRule={(row) => {
+              setEditingRule(row);
+              setRuleDialogOpen(true);
+            }}
+            onDeleteRule={(row) => setDeletingRule(row)}
+          />
+        ) : (
+          <ConcessionsTab
+            onEditConcession={(row) => {
+              setEditingConcession(row);
+              setConcessionDialogOpen(true);
+            }}
+            onDeleteConcession={(row) => setDeletingConcession(row)}
+          />
+        )}
+      </div>
 
       <PricingRuleFormDialog
         open={ruleDialogOpen}

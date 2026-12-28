@@ -28,7 +28,7 @@
   --destructive: #b91c1c;
   --destructive-foreground: #ffffff;
   --border: #e2e8f0;
-  --input: #cbd5e1;
+  --input: #8594a8;
   --ring: #d90429;
   --surface-hero: linear-gradient(135deg, #fff1f2 0%, rgba(255, 251, 235, 0.5) 50%, #ffffff 100%);
   --radius: 0.75rem;
@@ -56,7 +56,7 @@
   --destructive: #dc2626;
   --destructive-foreground: #ffffff;
   --border: rgba(255, 255, 255, 0.1);
-  --input: rgba(255, 255, 255, 0.14);
+  --input: rgba(255, 255, 255, 0.36);
   --ring: #fb7185;
   --surface-hero: linear-gradient(135deg, #1f0b14 0%, #140d14 50%, #0c0a0f 100%);
 }
@@ -110,6 +110,24 @@
     background-color: var(--background);
     color: var(--foreground);
     overflow-x: clip;
+  }
+
+  /* Ẩn thanh cuộn thừa trên thiết bị di động mà vẫn giữ nguyên thao tác vuốt/cuộn */
+  @media (max-width: 767px) {
+    html,
+    body,
+    .overflow-x-auto,
+    .overflow-y-auto {
+      scrollbar-width: none;
+      -ms-overflow-style: none;
+    }
+
+    html::-webkit-scrollbar,
+    body::-webkit-scrollbar,
+    .overflow-x-auto::-webkit-scrollbar,
+    .overflow-y-auto::-webkit-scrollbar {
+      display: none;
+    }
   }
 
   :focus-visible {

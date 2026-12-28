@@ -181,12 +181,12 @@ export function BookingResultCard({ booking: initialBooking, showtime, onStartNe
       <CardHeader className="space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
           {isClosed ? (
-            <div className="flex items-center gap-2 text-destructive">
+            <div className="flex items-center gap-2 text-destructive dark:text-red-400">
               <XCircle className="h-5 w-5" aria-hidden="true" />
               <CardTitle className="text-lg">{isExpired ? 'Đơn đặt vé đã hết hạn' : 'Đơn đặt vé đã bị hủy'}</CardTitle>
             </div>
           ) : (
-            <div className="flex items-center gap-2 text-emerald-600 dark:text-emerald-400">
+            <div className="flex items-center gap-2 text-emerald-700 dark:text-emerald-400">
               <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
               <CardTitle className="text-lg">{isConfirmed ? 'Thanh toán thành công' : 'Đã tạo đơn đặt vé'}</CardTitle>
             </div>
@@ -272,7 +272,10 @@ export function BookingResultCard({ booking: initialBooking, showtime, onStartNe
             <div className="rounded-xl border border-border bg-card p-3">
               <p className="text-xs text-muted-foreground">Mã đặt chỗ</p>
               <div className="mt-1 flex items-center justify-between gap-2">
-                <span className="font-mono text-xl font-bold tracking-wider text-primary" data-testid="booking-code">
+                <span
+                  className="font-mono text-xl font-bold tracking-wider text-primary dark:text-rose-400"
+                  data-testid="booking-code"
+                >
                   {bookingCode}
                 </span>
                 <Button type="button" variant="outline" size="sm" onClick={handleCopyCode}>
@@ -324,7 +327,9 @@ export function BookingResultCard({ booking: initialBooking, showtime, onStartNe
 
             <div className="flex items-center justify-between text-base font-bold">
               <span>Tổng thanh toán</span>
-              <span className="text-primary tabular-nums">{formatCurrency(booking.totalAmountVnd)}</span>
+              <span className="text-primary tabular-nums dark:text-rose-400">
+                {formatCurrency(booking.totalAmountVnd)}
+              </span>
             </div>
           </div>
         </div>
@@ -367,7 +372,7 @@ export function BookingResultCard({ booking: initialBooking, showtime, onStartNe
         </div>
 
         {checkError ? (
-          <p role="alert" className="text-xs font-medium text-destructive">
+          <p role="alert" className="text-xs font-medium text-destructive dark:text-red-400">
             {checkError}
           </p>
         ) : null}

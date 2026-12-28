@@ -82,11 +82,11 @@ function FeedbackDetails({ feedback }) {
             <dd className="mt-0.5 text-muted-foreground">Hiện giờ soát trước đó</dd>
           </div>
           <div className="rounded-lg border border-border bg-card px-3 py-2">
-            <dt className="font-semibold text-destructive">Sai cụm rạp</dt>
+            <dt className="font-semibold text-destructive dark:text-red-400">Sai cụm rạp</dt>
             <dd className="mt-0.5 text-muted-foreground">Vé ngoài phạm vi rạp</dd>
           </div>
           <div className="rounded-lg border border-border bg-card px-3 py-2">
-            <dt className="font-semibold text-destructive">Không hợp lệ</dt>
+            <dt className="font-semibold text-destructive dark:text-red-400">Không hợp lệ</dt>
             <dd className="mt-0.5 text-muted-foreground">Chưa thanh toán / hủy / sai QR</dd>
           </div>
         </dl>
@@ -330,7 +330,11 @@ export function QrScannerPanel({
                 </div>
 
                 {validationError ? (
-                  <p id={`${inputId}-error`} role="alert" className="text-xs font-medium text-destructive">
+                  <p
+                    id={`${inputId}-error`}
+                    role="alert"
+                    className="text-xs font-medium text-destructive dark:text-red-400"
+                  >
                     {validationError}
                   </p>
                 ) : (
