@@ -9,7 +9,15 @@ import { createQueryClient } from '@/lib/query-client';
 import { createAppRoutes } from '@/routes/routes';
 
 const USER = { id: 'u-1', role: 'customer', fullName: 'Nguyễn An', email: 'an@example.com' };
-const PROFILE = { ...USER, phone: '0901234567', emailVerified: true, createdAt: '2026-12-20T08:00:00Z' };
+const PROFILE = {
+  ...USER,
+  phone: '0901234567',
+  emailVerified: true,
+  createdAt: '2026-12-20T08:00:00Z',
+  avatarUrl: null,
+  hasPassword: true,
+  googleLinked: false,
+};
 
 const ok = (data, status = 200) => ({ status, body: { data } });
 const fail = (status, code, message, details) => ({ status, body: { error: { code, message, details } } });
@@ -291,14 +299,14 @@ describe('auth and account pages', () => {
     profile = { ...PROFILE, fullName: 'Tên Mới', phone: '0911111111' };
     await refetch();
     await waitFor(() => expect(name).toHaveValue('Tên Mới'));
-    expect(phone).toHaveValue('0911111111');
+    expect(phone).toHaveValue('0911 111 111');
     expect(save).toBeDisabled();
 
     await user.clear(name);
     await user.type(name, 'Đang Sửa');
     profile = { ...PROFILE, fullName: 'Tên Khác', phone: '0922222222' };
     await refetch();
-    await waitFor(() => expect(phone).toHaveValue('0922222222'));
+    await waitFor(() => expect(phone).toHaveValue('0922 222 222'));
     expect(name).toHaveValue('Đang Sửa');
     expect(save).toBeEnabled();
   });
