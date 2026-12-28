@@ -12,6 +12,9 @@ import { toBookingDto, toBookingLookupDto } from './booking.dto.js';
 
 const MAX_BOOKING_CODE_RETRIES = 5;
 const DEFAULT_REFUND_RETRY_DELAYS_MS = Object.freeze([300, 700]);
+/** Hạn thanh toán của đơn: 15 phút của liên kết thanh toán, cộng 5 phút chờ webhook tới trễ. */
+export const UNPAID_BOOKING_TTL_MS = 20 * 60 * 1000;
+const EXPIRE_UNPAID_BATCH_SIZE = 100;
 
 function isRetryableRefundError(err) {
   if (!err) return false;
@@ -251,6 +254,37 @@ export function createBookingsService({
   }
 
   return {
+    /**
+     * Chuyển các đơn quá hạn thanh toán (khách tạo đơn rồi bỏ ngang) sang `expired` và trả ghế.
+     * `SKIP LOCKED` bỏ qua đơn mà webhook thanh toán đang xử lý. Khách trả tiền sau đó đi vào nhánh hoàn tiền Late Payment.
+     *
+     * @returns {Promise<number>} Số đơn đã chuyển sang `expired`
+     */
+    async expireUnpaidBookings() {
+      const cutoff = new Date(now().getTime() - UNPAID_BOOKING_TTL_MS);
+      const expired = await db.transaction(async (trx) => {
+        const rows = await trx('bookings')
+          .where({ status: 'pending_payment' })
+          .andWhere('created_at', '<=', cutoff)
+          .orderBy('created_at', 'asc')
+          .limit(EXPIRE_UNPAID_BATCH_SIZE)
+          .forUpdate()
+          .skipLocked()
+          .select('id', 'showtime_id');
+        if (rows.length === 0) return rows;
+
+        const ids = rows.map((row) => row.id);
+        await trx('bookings').whereIn('id', ids).update({ status: 'expired' });
+        await trx('booking_seats').whereIn('booking_id', ids).where({ is_active: true }).update({ is_active: false });
+        return rows;
+      });
+
+      for (const showtimeId of new Set(expired.map((row) => row.showtime_id))) {
+        emitSeatsChanged({ showtimeId, reason: 'booking_released' });
+      }
+      return expired.length;
+    },
+
     /**
      * Tạo đơn đặt vé nguyên tử từ phiên `seat_holds` còn hiệu lực, tự tính toàn bộ tiền ở server
      * và gọi Payment Service khởi tạo phiên thanh toán (kèm rollback bù trừ nếu Payment Service lỗi).
