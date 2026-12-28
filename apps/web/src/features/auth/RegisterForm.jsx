@@ -1,16 +1,16 @@
 import { useState } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Lock, Mail, MailCheck, Phone, User } from 'lucide-react';
+import { Lock, Mail, MailCheck, User } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import { registerBodySchema } from '@cinema/shared-schemas/auth';
 import { z } from '@cinema/shared-schemas/openapi';
+import { PhoneField } from '@/components/ui/phone-field';
 import { registerAccount } from '@/features/auth/auth-api';
 import { applyFieldErrors } from '@/features/auth/form-errors';
 import { FormAlert } from '@/features/auth/FormAlert';
 import { ResendVerificationButton } from '@/features/auth/ResendVerification';
 import { SubmitButton } from '@/features/auth/SubmitButton';
 import { TextField } from '@/features/auth/TextField';
-import { phoneRegistration } from '@/lib/phone';
 
 const registerFormSchema = registerBodySchema
   .extend({ confirmPassword: z.string().min(1, 'Vui lòng nhập lại mật khẩu') })
@@ -25,6 +25,7 @@ export function RegisterForm() {
   const [registeredEmail, setRegisteredEmail] = useState('');
   const [failure, setFailure] = useState('');
   const {
+    control,
     register,
     handleSubmit,
     setError,
@@ -84,16 +85,13 @@ export function RegisterForm() {
         error={errors.email}
         registration={register('email')}
       />
-      <TextField
+      <PhoneField
         id="register-phone"
+        control={control}
         label="Số điện thoại (không bắt buộc)"
-        icon={Phone}
-        type="tel"
-        autoComplete="tel"
-        placeholder="0901 234 567"
-        hint="Ví dụ: 0901 234 567 hoặc +84 901 234 567."
+        placeholder="901 234 567"
+        hint="Nhập số sau mã +84, ví dụ: 901 234 567."
         error={errors.phone}
-        registration={phoneRegistration(register('phone'))}
       />
       <TextField
         id="register-password"

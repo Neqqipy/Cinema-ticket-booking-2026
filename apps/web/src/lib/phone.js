@@ -19,6 +19,29 @@ export function formatPhone(value) {
   return compact.startsWith('+') ? compact : group(compact, 4).join(' ');
 }
 
+/**
+ * Định dạng phần số quốc gia (không gồm `+84` và số `0` đầu) để hiển thị sau tiền tố `+84` cứng.
+ * Ví dụ: `0901234567`, `+84 901 234 567`, `84901234567` -> `901 234 567`.
+ */
+export function formatNationalPhone(value) {
+  const raw = String(value ?? '').trim();
+  let digits = raw.replace(/\D/g, '');
+  if ((raw.startsWith('+84') && digits.startsWith('84')) || (digits.startsWith('84') && digits.length >= 11)) {
+    digits = digits.slice(2);
+  }
+  digits = digits.replace(/^0+/, '');
+  return group(digits, 3).join(' ');
+}
+
+/**
+ * Chuyển phần số quốc gia thành chuỗi `+84 901 234 567` để `react-hook-form` và `phoneSchema` kiểm tra/lưu.
+ * Trả về `''` khi người dùng để trống (hợp lệ cho ô tùy chọn hoặc xóa số điện thoại).
+ */
+export function toPrefixedPhone(value) {
+  const national = formatNationalPhone(value);
+  return national ? `+84 ${national}` : '';
+}
+
 /** Định dạng ngay trong ô nhập và giữ con trỏ đứng trước đúng số lượng chữ số như cũ. */
 function formatInput(input) {
   const formatted = formatPhone(input.value);

@@ -299,14 +299,14 @@ describe('auth and account pages', () => {
     profile = { ...PROFILE, fullName: 'Tên Mới', phone: '0911111111' };
     await refetch();
     await waitFor(() => expect(name).toHaveValue('Tên Mới'));
-    expect(phone).toHaveValue('0911 111 111');
+    expect(phone).toHaveValue('911 111 111');
     expect(save).toBeDisabled();
 
     await user.clear(name);
     await user.type(name, 'Đang Sửa');
     profile = { ...PROFILE, fullName: 'Tên Khác', phone: '0922222222' };
     await refetch();
-    await waitFor(() => expect(phone).toHaveValue('0922 222 222'));
+    await waitFor(() => expect(phone).toHaveValue('922 222 222'));
     expect(name).toHaveValue('Đang Sửa');
     expect(save).toBeEnabled();
   });
