@@ -220,8 +220,12 @@ export function createBookingsService({
   async function releaseFailedBooking(bookingId) {
     try {
       await db.transaction(async (trx) => {
-        await trx('bookings').where({ id: bookingId, status: 'pending_payment' }).update({ status: 'expired' });
-        await trx('booking_seats').where({ booking_id: bookingId, is_active: true }).update({ is_active: false });
+        const updatedRows = await trx('bookings')
+          .where({ id: bookingId, status: 'pending_payment' })
+          .update({ status: 'expired' });
+        if (updatedRows > 0) {
+          await trx('booking_seats').where({ booking_id: bookingId, is_active: true }).update({ is_active: false });
+        }
       });
     } catch (rollbackErr) {
       getLogger(logger)?.error(

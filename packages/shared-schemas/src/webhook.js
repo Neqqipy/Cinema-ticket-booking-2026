@@ -42,7 +42,7 @@ export const PaymentWebhookPayloadSchema = z
       .min(0, 'Số tiền không được âm')
       .max(PAYMENT_MAX_AMOUNT_VND, 'Số tiền vượt giới hạn cho phép')
       .openapi({ example: 190000 }),
-    providerRef: z.string().trim().min(1).max(100).nullable().openapi({ example: 'MOCK-A1B2C3D4E5F6' }),
+    providerRef: z.string().trim().min(1).max(128).nullable().openapi({ example: 'MOCK-A1B2C3D4E5F6' }),
     occurredAt: z.iso.datetime({ offset: true, error: 'Thời điểm phát sinh phải là ISO-8601 có múi giờ' }).openapi({
       example: '2026-12-23T10:00:00.000Z',
     }),

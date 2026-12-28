@@ -271,8 +271,14 @@ export function createSeatHoldsService({
           );
         }
 
-        // Chặn 1 tài khoản tạo nhiều phiên (bỏ trống holdToken) để giữ vượt quá giới hạn ghế trên cùng suất chiếu
+        // Chặn 1 tài khoản tạo nhiều phiên song song (bỏ trống holdToken) để giữ vượt quá giới hạn ghế trên cùng suất chiếu
         if (userId) {
+          if (typeof trx.raw === 'function') {
+            await trx.raw('SELECT pg_advisory_xact_lock(hashtext(?), hashtext(?))', [
+              String(userId),
+              String(showtimeId),
+            ]);
+          }
           const [{ count: otherUserHoldsCount }] = await trx('seat_holds')
             .where({ showtime_id: showtimeId, user_id: userId })
             .andWhere('expires_at', '>', currentTime)
