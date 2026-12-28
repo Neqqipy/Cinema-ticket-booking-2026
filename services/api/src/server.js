@@ -204,9 +204,23 @@ seatRealtimeHub.attachToServer(server, {
   isAllowedOrigin: createOriginMatcher(env.CORS_ORIGIN),
 });
 
+/** Trả ghế của các đơn quá hạn thanh toán: chạy ngay khi khởi động (Render Free có thể đã ngủ) rồi lặp lại mỗi phút. */
+async function expireUnpaidBookings() {
+  try {
+    const count = await bookingsService.expireUnpaidBookings();
+    if (count > 0) logger.info({ count }, 'Đã trả ghế của các đơn quá hạn thanh toán');
+  } catch (err) {
+    logger.warn({ err: err?.message }, 'Lỗi chu kỳ quét đơn quá hạn thanh toán');
+  }
+}
+void expireUnpaidBookings();
+const unpaidBookingTimer = setInterval(expireUnpaidBookings, 60_000);
+unpaidBookingTimer.unref();
+
 /** Dừng nhận request mới rồi đóng pool CSDL khi `docker compose stop` gửi SIGTERM. */
 function shutdown(signal) {
   logger.info({ signal }, 'đang dừng dịch vụ');
+  clearInterval(unpaidBookingTimer);
   seatRealtimeHub.close();
   server.close(() => db.destroy().finally(() => process.exit(0)));
 }

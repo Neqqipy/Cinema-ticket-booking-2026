@@ -8,6 +8,7 @@
 - Mỗi lần `/auth/refresh` thu hồi token cũ và cấp token mới cùng họ (`family_id`). Gửi lại token đã thu hồi bị coi là token bị đánh cắp: thu hồi cả họ, kể cả phiên mới nhất, và ghi log cảnh báo.
 - Gọi dịch vụ nội bộ qua `src/clients` (`notification-client.js`, `payment-client.js`): mỗi lời gọi kèm API key và Service Token Ed25519 mới, hạn 60 giây.
 - Bảo mật HTTP (Issue #39): header `helmet` (CSP, HSTS, nosniff, chống nhúng iframe), CORS whitelist kèm `credentials`, `/auth/refresh` và `/auth/logout` trả `403 ORIGIN_NOT_ALLOWED` với origin lạ, body tối đa 100kb (`413`). Rate limit (`429` kèm `Retry-After`) đếm trong bộ nhớ của từng tiến trình: 600 request/phút/IP cho toàn API và giới hạn riêng ở bảng dưới. Kết quả kiểm thử: [`docs/security-checklist.md`](../../docs/security-checklist.md).
+- Đơn `pending_payment` quá 20 phút chưa thanh toán tự chuyển sang `expired` và trả ghế: quét khi khởi động và mỗi phút một lần. Tiền về sau đó được hoàn tự động (`LATE_PAYMENT_BOOKING_EXPIRED`).
 - Admin đổi `role` hoặc `cinemaId` của một người dùng sẽ thu hồi mọi refresh token còn hiệu lực của người đó. Access Token đã cấp vẫn dùng được tới khi hết hạn (tối đa 15 phút).
 - Khi khởi động, kiểm chứng biến môi trường bằng Zod (`src/config/env.js`); thiếu/sai biến sẽ in danh sách lỗi và thoát với mã 1.
 - Ghi log JSON bằng `pino` (`@cinema/observability`): mọi phản hồi có header `x-request-id`, log của cùng một request có chung `requestId`, token/mật khẩu bị che.

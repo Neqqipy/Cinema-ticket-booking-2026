@@ -5,7 +5,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { createApp } from '../src/app.js';
 import { createDb } from '../src/db/knex.js';
 import { createAccessTokenService } from '../src/modules/auth/tokens.js';
-import { createBookingsService } from '../src/modules/bookings/bookings.service.js';
+import { UNPAID_BOOKING_TTL_MS, createBookingsService } from '../src/modules/bookings/bookings.service.js';
 import { verifyQrTicketSignature } from '../src/modules/check-in/qr-signature.js';
 import { createSeatHoldsService } from '../src/modules/seat-holds/seat-holds.service.js';
 import { createPaymentWebhookService } from '../src/modules/webhooks/payment-webhook.service.js';
@@ -16,6 +16,7 @@ import { createPaymentWebhookService } from '../src/modules/webhooks/payment-web
  * - Guest Checkout (user_id = null) với ghế đôi (couple - FB-008) và bỏ qua giá giả từ client.
  * - Chặn đặt ghế người khác giữ, hold hết hạn, và race condition 2 request checkout cùng lúc.
  * - Rollback bù trừ khi Payment Service lỗi (502 -> nhả ghế ngay).
+ * - Đơn bỏ ngang quá hạn thanh toán tự chuyển sang expired và trả ghế.
  * - Webhook payment.succeeded xác nhận đơn + sinh QR HMAC không chứa PII; Late Payment tự động gọi refund().
  */
 const DB_URL = process.env.TEST_CORE_DATABASE_URL;
@@ -106,6 +107,7 @@ describe.skipIf(!DB_URL)('Bookings Checkout & Late Payment (PostgreSQL 17)', () 
     onBookingConfirmed,
     onLatePaymentRefunded,
     generateCode,
+    onSeatsChanged,
   } = {}) {
     const paymentClient = {
       createSession: vi.fn(async ({ bookingCode, amountVnd }) => ({
@@ -120,7 +122,13 @@ describe.skipIf(!DB_URL)('Bookings Checkout & Late Payment (PostgreSQL 17)', () 
     };
 
     const seatHoldsService = createSeatHoldsService({ db, ttlSeconds: 420, maxSeatsPerSession: 8 });
-    const bookingsService = createBookingsService({ db, paymentClient, maxSeatsPerSession: 8, generateCode });
+    const bookingsService = createBookingsService({
+      db,
+      paymentClient,
+      maxSeatsPerSession: 8,
+      generateCode,
+      onSeatsChanged,
+    });
     const paymentWebhookService = createPaymentWebhookService({
       db,
       secret: WEBHOOK_SECRET,
@@ -141,7 +149,7 @@ describe.skipIf(!DB_URL)('Bookings Checkout & Late Payment (PostgreSQL 17)', () 
       bookingRateLimitMax: 100,
     });
 
-    return { app, paymentClient };
+    return { app, paymentClient, bookingsService };
   }
 
   it('Customer đặt vé kèm combo bắp nước: tự gắn user_id, tự tính giá từ DB và chốt confirmed + QR HMAC qua Webhook', async () => {
@@ -329,6 +337,75 @@ describe.skipIf(!DB_URL)('Bookings Checkout & Late Payment (PostgreSQL 17)', () 
         refunded: true,
       }),
     );
+  });
+
+  describe('đơn tạo xong nhưng không thanh toán', () => {
+    const holdSeats = (app, seatIds) =>
+      request(app).post('/api/v1/holds').send({ showtimeId: onSaleShowtime.id, seatIds });
+
+    async function createUnpaidBooking(app, { ageMs, seatIds = [standardSeats[0].id] }) {
+      const holdRes = await holdSeats(app, seatIds);
+      const res = await request(app)
+        .post('/api/v1/bookings')
+        .set('X-Hold-Token', holdRes.body.data.holdToken)
+        .send({ showtimeId: onSaleShowtime.id, customer: { name: 'Khách Bỏ Ngang', email: 'unpaid@example.com' } });
+      expect(res.status).toBe(201);
+      const { id } = res.body.data;
+      await db('bookings')
+        .where({ id })
+        .update({ created_at: new Date(Date.now() - ageMs) });
+      return id;
+    }
+
+    const statusOf = async (id) => (await db('bookings').where({ id }).first('status')).status;
+
+    it('quá hạn thì chuyển sang expired, báo realtime và người khác giữ lại được ghế', async () => {
+      const onSeatsChanged = vi.fn();
+      const { app, bookingsService } = buildTestStack({ onSeatsChanged });
+      const id = await createUnpaidBooking(app, { ageMs: UNPAID_BOOKING_TTL_MS + 1000 });
+      expect((await holdSeats(app, [standardSeats[0].id])).status).toBe(409);
+      onSeatsChanged.mockClear();
+
+      expect(await bookingsService.expireUnpaidBookings()).toBe(1);
+
+      expect(await statusOf(id)).toBe('expired');
+      expect(onSeatsChanged).toHaveBeenCalledExactlyOnceWith({
+        showtimeId: onSaleShowtime.id,
+        reason: 'booking_released',
+      });
+      expect((await holdSeats(app, [standardSeats[0].id])).status).toBe(201);
+      expect(await bookingsService.expireUnpaidBookings()).toBe(0);
+    });
+
+    it('giữ nguyên đơn còn hạn và đơn đã thanh toán', async () => {
+      const { app, bookingsService } = buildTestStack();
+      const recentId = await createUnpaidBooking(app, { ageMs: UNPAID_BOOKING_TTL_MS - 60_000 });
+      const paidId = await createUnpaidBooking(app, {
+        ageMs: UNPAID_BOOKING_TTL_MS + 1000,
+        seatIds: [standardSeats[1].id],
+      });
+      await db('bookings').where({ id: paidId }).update({ status: 'confirmed' });
+
+      expect(await bookingsService.expireUnpaidBookings()).toBe(0);
+
+      expect(await statusOf(recentId)).toBe('pending_payment');
+      expect(await statusOf(paidId)).toBe('confirmed');
+      expect(await db('booking_seats').where({ is_active: true })).toHaveLength(2);
+    });
+
+    it('bỏ qua đơn đang được webhook thanh toán khóa để không hủy nhầm đơn vừa trả tiền', async () => {
+      const { app, bookingsService } = buildTestStack();
+      const id = await createUnpaidBooking(app, { ageMs: UNPAID_BOOKING_TTL_MS + 1000 });
+
+      await db.transaction(async (trx) => {
+        await trx('bookings').where({ id }).forUpdate().first('id');
+        expect(await bookingsService.expireUnpaidBookings()).toBe(0);
+        await trx('bookings').where({ id }).update({ status: 'confirmed' });
+      });
+
+      expect(await bookingsService.expireUnpaidBookings()).toBe(0);
+      expect(await statusOf(id)).toBe('confirmed');
+    });
   });
 
   it('chặn đặt ghế đang bị người khác giữ và chặn phiên giữ ghế đã hết hạn (409 HOLD_EXPIRED_OR_INVALID)', async () => {
