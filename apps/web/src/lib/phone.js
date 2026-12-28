@@ -20,17 +20,23 @@ export function formatPhone(value) {
 }
 
 /**
- * Định dạng phần số quốc gia (không gồm `+84` và số `0` đầu) để hiển thị sau tiền tố `+84` cứng.
- * Ví dụ: `0901234567`, `+84 901 234 567`, `84901234567` -> `901 234 567`.
+ * Tiền tố mã quốc gia rõ ràng (`+84` hoặc `0084`, có thể bị lặp hoặc kèm số `0` đầu).
+ * Không tự cắt `84` trần để tránh cắt nhầm đầu số di động `084` khi người dùng lỡ gõ dư chữ số.
+ */
+const EXPLICIT_VN_PREFIX_PATTERN = /^(?:\+84|0084)(?:\+?84(?=\d{9,10}$))?0*(\d*)$/;
+
+/**
+ * Định dạng phần số quốc gia (không gồm `+84`/`0084` và số `0` đầu) để hiển thị sau tiền tố `+84` cứng.
+ * Ví dụ: `0901234567`, `+84 901 234 567`, `0084901234567` -> `901 234 567`.
  */
 export function formatNationalPhone(value) {
   const raw = String(value ?? '').trim();
-  let digits = raw.replace(/\D/g, '');
-  if ((raw.startsWith('+84') && digits.startsWith('84')) || (digits.startsWith('84') && digits.length >= 11)) {
-    digits = digits.slice(2);
-  }
-  digits = digits.replace(/^0+/, '');
-  return group(digits, 3).join(' ');
+  const digits = raw.replace(/\D/g, '');
+  const compact = raw.startsWith('+') ? `+${digits}` : digits;
+
+  const prefixMatch = EXPLICIT_VN_PREFIX_PATTERN.exec(compact);
+  const national = (prefixMatch ? prefixMatch[1] : compact).replace(/^0+/, '');
+  return group(national, 3).join(' ');
 }
 
 /**
