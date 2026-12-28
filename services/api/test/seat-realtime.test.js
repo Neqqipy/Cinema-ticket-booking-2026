@@ -81,8 +81,12 @@ describe('Seat Realtime WebSocket Hub (#120)', () => {
     await new Promise((resolve) => server.close(resolve));
   });
 
-  it('kiểm chứng đường dẫn WebSocket hợp lệ và từ chối UUID sai hoặc route lạ', () => {
+  it('kiểm chứng đường dẫn WebSocket hợp lệ, chuẩn hóa UUID chữ thường và từ chối UUID sai hoặc route lạ', () => {
     expect(parseShowtimeSeatsWsPath(`/api/v1/ws/showtimes/${SHOWTIME_A}/seats`)).toEqual({
+      matched: true,
+      showtimeId: SHOWTIME_A,
+    });
+    expect(parseShowtimeSeatsWsPath(`/api/v1/ws/showtimes/${SHOWTIME_A.toUpperCase()}/seats`)).toEqual({
       matched: true,
       showtimeId: SHOWTIME_A,
     });

@@ -63,6 +63,7 @@ export function subscribeShowtimeSeatsRealtime({
   let socket = null;
   let reconnectTimer = null;
   let attempt = 0;
+  let hasConnectedBefore = false;
 
   function clearReconnectTimer() {
     if (reconnectTimer !== null) {
@@ -102,8 +103,13 @@ export function subscribeShowtimeSeatsRealtime({
 
     ws.onopen = () => {
       if (disposed || socket !== ws) return;
+      const wasReconnect = hasConnectedBefore || attempt > 0;
+      hasConnectedBefore = true;
       attempt = 0;
       onStatusChange?.('connected');
+      if (wasReconnect) {
+        onUpdate?.({ type: 'seats.reconnected', showtimeId });
+      }
     };
 
     ws.onmessage = (event) => {

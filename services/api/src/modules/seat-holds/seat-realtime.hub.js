@@ -40,6 +40,10 @@ function rejectUpgrade(socket, statusCode, reasonText) {
  *
  * @param {string | undefined} rawUrl
  */
+function normalizeShowtimeId(showtimeId) {
+  return typeof showtimeId === 'string' ? showtimeId.trim().toLowerCase() : '';
+}
+
 export function parseShowtimeSeatsWsPath(rawUrl) {
   if (typeof rawUrl !== 'string') {
     return { matched: false, status: 404 };
@@ -50,7 +54,7 @@ export function parseShowtimeSeatsWsPath(rawUrl) {
   }
   const match = SHOWTIME_SEATS_WS_REGEX.exec(pathname);
   if (match) {
-    return { matched: true, showtimeId: match[1] };
+    return { matched: true, showtimeId: match[1].toLowerCase() };
   }
   if (pathname.startsWith(SHOWTIME_SEATS_WS_PREFIX)) {
     return { matched: false, status: 400 };
@@ -118,16 +122,17 @@ export function createSeatRealtimeHub({
    * @param {{ reason?: string, seatIds?: string[] }} [meta]
    */
   function notifySeatsUpdated(showtimeId, { reason = 'updated', seatIds } = {}) {
-    if (closed || !showtimeId) {
+    const normalizedId = normalizeShowtimeId(showtimeId);
+    if (closed || !normalizedId) {
       return 0;
     }
-    const room = rooms.get(showtimeId);
+    const room = rooms.get(normalizedId);
     if (!room || room.size === 0) {
       return 0;
     }
     const payload = {
       type: 'seats.updated',
-      showtimeId,
+      showtimeId: normalizedId,
       reason,
       timestamp: new Date(now()).toISOString(),
     };
@@ -152,14 +157,15 @@ export function createSeatRealtimeHub({
    * @param {string | Date} expiresAt
    */
   function scheduleHoldExpiry(showtimeId, expiresAt) {
-    if (closed || !showtimeId || !expiresAt) {
+    const normalizedId = normalizeShowtimeId(showtimeId);
+    if (closed || !normalizedId || !expiresAt) {
       return;
     }
     const targetMs = expiresAt instanceof Date ? expiresAt.getTime() : new Date(expiresAt).getTime();
     if (!Number.isFinite(targetMs)) {
       return;
     }
-    const bucketKey = `${showtimeId}:${Math.ceil(targetMs / 1000)}`;
+    const bucketKey = `${normalizedId}:${Math.ceil(targetMs / 1000)}`;
     if (expiryTimers.has(bucketKey)) {
       return;
     }
@@ -173,7 +179,7 @@ export function createSeatRealtimeHub({
     const delayMs = Math.max(0, targetMs - now()) + expiryLeadMs;
     const timer = setTimeout(() => {
       expiryTimers.delete(bucketKey);
-      notifySeatsUpdated(showtimeId, { reason: 'hold_expired' });
+      notifySeatsUpdated(normalizedId, { reason: 'hold_expired' });
     }, delayMs);
     timer.unref?.();
     expiryTimers.set(bucketKey, timer);
@@ -304,7 +310,7 @@ export function createSeatRealtimeHub({
     notifySeatsUpdated,
     scheduleHoldExpiry,
     handleSeatsChanged,
-    getRoomSize: (showtimeId) => rooms.get(showtimeId)?.size ?? 0,
+    getRoomSize: (showtimeId) => rooms.get(normalizeShowtimeId(showtimeId))?.size ?? 0,
     getTotalConnections: () => totalConnections,
     close,
   };

@@ -189,4 +189,44 @@ describe('WebSocket Realtime sơ đồ ghế & fallback polling (#120)', () => {
       expect(screen.getByRole('button', { name: /Ghế A1, Ghế thường, Đã bán/i })).toBeInTheDocument();
     });
   });
+
+  it('tự động đồng bộ lại danh sách ghế ngay khi WebSocket reconnect thành công', async () => {
+    let seatStatus = 'available';
+    const fetchMock = vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      text: async () => JSON.stringify(createSeatsPayload(seatStatus)),
+    }));
+    const { MockWebSocket, instances } = createMockWebSocketClass();
+
+    renderSeatPage({ fetchImpl: fetchMock, pollIntervalMs: 0, webSocketImpl: MockWebSocket });
+    expect(await screen.findByRole('button', { name: /Ghế A1, Ghế thường, Còn trống/i })).toBeInTheDocument();
+
+    act(() => {
+      instances[0].open();
+    });
+    expect(await screen.findByText('Trực tuyến')).toBeInTheDocument();
+
+    // Rớt kết nối -> trong lúc mất mạng ghế A1 bị đặt -> khi WS reconnect tự resync ngay dù pollIntervalMs=0
+    seatStatus = 'booked';
+    act(() => {
+      instances[0].disconnect();
+    });
+
+    await waitFor(
+      () => {
+        expect(instances.length).toBeGreaterThanOrEqual(2);
+      },
+      { timeout: 2500 },
+    );
+
+    act(() => {
+      instances[1].open();
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText('Trực tuyến')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Ghế A1, Ghế thường, Đã bán/i })).toBeInTheDocument();
+    });
+  });
 });
