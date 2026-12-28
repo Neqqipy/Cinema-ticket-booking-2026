@@ -2,9 +2,23 @@ import { NGUYEN_VAN_CU_SLUG } from './02_cinemas_auditoriums_seats.js';
 
 const DEFAULT_CLEANING_MINUTES = 15;
 const MINUTE_MS = 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
- * Dữ liệu mẫu đề xuất (demo) cho lịch chiếu tại 3 cụm rạp CinemaVN.
+ * Chọn ngày Thứ Ba gần nhất trong tương lai (cách hiện tại 1-7 ngày) để dữ liệu seed mẫu luôn là
+ * ngày thường tương lai (`on_sale` chưa qua giờ chiếu, ổn định bảng giá ngày thường).
+ */
+export function resolveDemoShowtimeDate(reference = new Date()) {
+  const utcDay = reference.getUTCDay();
+  const daysUntilNextTuesday = (2 - utcDay + 7) % 7 || 7;
+  const target = new Date(reference.getTime() + daysUntilNextTuesday * DAY_MS);
+  return target.toISOString().slice(0, 10);
+}
+
+const DEMO_DATE = resolveDemoShowtimeDate();
+
+/**
+ * Dữ liệu mẫu đề xuất (demo) cho lịch chiếu tại 3 cụm rạp CineVN.
  * Mọi thời điểm lưu chuẩn UTC (`Z`), tương ứng khung giờ chiều/tối tại `Asia/Ho_Chi_Minh` (UTC+7).
  */
 export const DEMO_SHOWTIMES = [
@@ -12,42 +26,42 @@ export const DEMO_SHOWTIMES = [
     cinemaSlug: NGUYEN_VAN_CU_SLUG,
     auditoriumName: 'Phòng 1 - 2D',
     movieSlug: 'dat-rung-phuong-nam',
-    startsAt: '2026-12-22T07:00:00.000Z',
+    startsAt: `${DEMO_DATE}T07:00:00.000Z`,
     status: 'on_sale',
   },
   {
     cinemaSlug: NGUYEN_VAN_CU_SLUG,
     auditoriumName: 'Phòng 1 - 2D',
     movieSlug: 'lat-mat-chuyen-tau-dem',
-    startsAt: '2026-12-22T10:00:00.000Z',
+    startsAt: `${DEMO_DATE}T10:00:00.000Z`,
     status: 'on_sale',
   },
   {
     cinemaSlug: NGUYEN_VAN_CU_SLUG,
     auditoriumName: 'Phòng 2 - 3D',
     movieSlug: 'meo-con-du-ky',
-    startsAt: '2026-12-22T08:00:00.000Z',
+    startsAt: `${DEMO_DATE}T08:00:00.000Z`,
     status: 'draft',
   },
   {
     cinemaSlug: NGUYEN_VAN_CU_SLUG,
     auditoriumName: 'Phòng 3 - IMAX',
     movieSlug: 'biet-doi-khong-gian-chan-troi-moi',
-    startsAt: '2026-12-22T12:00:00.000Z',
+    startsAt: `${DEMO_DATE}T12:00:00.000Z`,
     status: 'on_sale',
   },
   {
     cinemaSlug: 'cinemavn-thao-dien',
     auditoriumName: 'Phòng 1 - 2D',
     movieSlug: 'ngoi-nha-tren-doi-suong',
-    startsAt: '2026-12-22T13:00:00.000Z',
+    startsAt: `${DEMO_DATE}T13:00:00.000Z`,
     status: 'on_sale',
   },
   {
     cinemaSlug: 'cinemavn-ba-trieu',
     auditoriumName: 'Phòng 1 - 2D',
     movieSlug: 'dat-rung-phuong-nam',
-    startsAt: '2026-12-22T11:30:00.000Z',
+    startsAt: `${DEMO_DATE}T11:30:00.000Z`,
     status: 'draft',
   },
 ];

@@ -47,7 +47,7 @@ test.describe('Nền tảng UI, Data Router Guards và Responsive 6 mốc', () =
     }
 
     await navigateSpa(page, '/admin/cinemas');
-    await expect(page.getByText('403 · Forbidden')).toBeVisible();
+    await expect(page.getByText('403 · Không có quyền truy cập')).toBeVisible();
     await expect(page.getByText('Bạn không có quyền truy cập khu vực này')).toBeVisible();
 
     await page.getByRole('link', { name: 'Về trang chủ' }).click();

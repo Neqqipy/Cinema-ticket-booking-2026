@@ -52,7 +52,7 @@ export async function completeMockPaymentFromResultCard(page) {
 
   try {
     await paymentPage.waitForLoadState('domcontentloaded');
-    await expect(paymentPage.getByRole('heading', { name: 'Cổng thanh toán giả lập CinemaVN' })).toBeVisible();
+    await expect(paymentPage.getByRole('heading', { name: 'Cổng thanh toán giả lập CineVN' })).toBeVisible();
 
     const confirmPromise = paymentPage.waitForResponse(
       (res) => res.url().includes('/confirm') && res.request().method() === 'POST',

@@ -210,7 +210,7 @@ export function createWebhookDispatcher({
       .whereNull('d.delivered_at')
       .andWhere('d.attempts', '<', maxTotalAttempts)
       .andWhere((qb) => qb.whereNull('d.http_status').orWhere('d.http_status', '>=', 500))
-      .orderBy('d.last_attempt_at', 'asc')
+      .orderByRaw('d.last_attempt_at ASC NULLS FIRST, d.created_at ASC')
       .limit(limit)
       .select('d.event_type', 't.id', 't.booking_code', 't.amount_vnd', 't.provider_ref');
 

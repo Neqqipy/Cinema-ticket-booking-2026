@@ -12,6 +12,7 @@ const PAYMENT_COLUMNS = [
   'amount_vnd',
   'status',
   'provider_ref',
+  'refund_idempotency_key',
   'paid_at',
   'refunded_at',
   'created_at',
@@ -45,7 +46,6 @@ export function createPaymentService({
   generateProviderRef = defaultProviderRef,
   webhookDispatcher,
 }) {
-  const refundIdempotencyKeys = new Map();
   async function notifyWebhookSafely(transactionDto, eventType) {
     if (!webhookDispatcher) return;
     try {
@@ -176,7 +176,7 @@ export function createPaymentService({
           throw paymentNotFound();
         }
         if (existing.status === 'refunded') {
-          if (normalizedKey && refundIdempotencyKeys.get(id) === normalizedKey) {
+          if (normalizedKey && existing.refund_idempotency_key === normalizedKey) {
             return existing;
           }
           throw new HttpError(409, 'PAYMENT_ALREADY_REFUNDED', 'Giao dịch này đã được hoàn tiền trước đó');
@@ -191,11 +191,12 @@ export function createPaymentService({
 
         const [row] = await trx('payment_transactions')
           .where({ id })
-          .update({ status: 'refunded', refunded_at: now() })
+          .update({
+            status: 'refunded',
+            refunded_at: now(),
+            ...(normalizedKey ? { refund_idempotency_key: normalizedKey } : {}),
+          })
           .returning(PAYMENT_COLUMNS);
-        if (normalizedKey) {
-          refundIdempotencyKeys.set(id, normalizedKey);
-        }
         return row;
       });
 
