@@ -89,7 +89,15 @@ function PricingRulesTab({ onEditRule, onDeleteRule }) {
         render: (row) => (
           <div className="flex flex-col gap-0.5">
             <span className="font-semibold text-foreground">{formatPricingRuleDisplayName(row.name)}</span>
-            <span className="font-mono text-xs text-muted-foreground">{row.timeSlot}</span>
+            <span className="text-xs text-muted-foreground">
+              {{
+                morning: 'Buổi sáng',
+                afternoon: 'Buổi chiều',
+                evening: 'Buổi tối',
+                late: 'Suất khuya',
+                all: 'Cả ngày',
+              }[row.timeSlot] ?? row.timeSlot}
+            </span>
           </div>
         ),
       },

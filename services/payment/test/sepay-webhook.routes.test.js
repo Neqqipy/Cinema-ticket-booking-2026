@@ -148,7 +148,7 @@ describe('SePay VietQR checkout, return URL và Webhook routes', () => {
     const res = await request(app).get(`/checkout/${BASE_PAYMENT.id}`).query({ token });
 
     expect(res.status).toBe(200);
-    expect(res.text).toContain('Cổng thanh toán giả lập CinemaVN');
+    expect(res.text).toContain('Cổng thanh toán giả lập CineVN');
     expect(res.text).not.toContain('qr.sepay.vn');
   });
 

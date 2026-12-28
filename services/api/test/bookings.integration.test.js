@@ -318,7 +318,10 @@ describe.skipIf(!DB_URL)('Bookings Checkout & Late Payment (PostgreSQL 17)', () 
       .send(lateBody);
 
     expect(whRes.status).toBe(200);
-    expect(paymentClient.refund).toHaveBeenCalledWith(lateTxId, { reason: 'LATE_PAYMENT_BOOKING_EXPIRED' });
+    expect(paymentClient.refund).toHaveBeenCalledWith(lateTxId, {
+      reason: 'LATE_PAYMENT_BOOKING_EXPIRED',
+      idempotencyKey: 'late-refund:evt_late_payment_01',
+    });
     expect(onLatePaymentRefunded).toHaveBeenCalledWith(
       expect.objectContaining({
         bookingCode: expiredBooking.booking_code,

@@ -45,12 +45,25 @@ export const envSchema = z
       .default(5000),
     /** Nhà cung cấp thanh toán: mock (mặc định, giữ nguyên CI/test) | sepay (SePay Test Mode VietQR + Webhook) */
     PAYMENT_PROVIDER: z.enum(['mock', 'sepay'], { error: 'PAYMENT_PROVIDER phải là mock hoặc sepay' }).default('mock'),
+    /** Bật trang thanh toán giả lập `/checkout/:id` khi dùng `mock` (mặc định tắt ở production để tránh lộ cổng giả lập) */
+    ENABLE_MOCK_CHECKOUT: z
+      .enum(['true', 'false'])
+      .transform((value) => value === 'true')
+      .optional(),
     /** URL công khai của ứng dụng SPA (bắt buộc khi PAYMENT_PROVIDER=sepay để nút tra cứu/trang chủ không trỏ về localhost) */
     WEB_APP_URL: z
       .string()
       .trim()
       .default('')
-      .refine((value) => value === '' || URL.canParse(value), 'WEB_APP_URL phải là URL hợp lệ'),
+      .refine((value) => {
+        if (value === '') return true;
+        try {
+          const parsed = new URL(value);
+          return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+        } catch {
+          return false;
+        }
+      }, 'WEB_APP_URL phải là URL http:// hoặc https:// hợp lệ'),
     /** Mã ngân hàng VietQR (ví dụ VCB, MBBank, ACB) */
     SEPAY_BANK_CODE: z.string().trim().default('VCB'),
     /** Số tài khoản nhận chuyển khoản VietQR (bắt buộc khi PAYMENT_PROVIDER=sepay) */

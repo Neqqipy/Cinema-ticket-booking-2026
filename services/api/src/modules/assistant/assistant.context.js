@@ -59,7 +59,7 @@ export function createAssistantContextLoader({ db }) {
         .groupBy('m.id')
         .orderBy([
           { column: 'm.status', order: 'desc' },
-          { column: 'm.release_date', order: 'desc' },
+          { column: 'm.release_date', order: 'desc', nulls: 'last' },
           { column: 'm.id', order: 'asc' },
         ])
         .limit(MAX_MOVIES)

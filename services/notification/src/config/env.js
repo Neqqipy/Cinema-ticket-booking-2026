@@ -64,6 +64,7 @@ const gmailApiEnvSchema = z.object({
  * Khi chạy trên Cloud (Render), `NOTIFICATION_PORT` lấy theo `PORT` do nền tảng cấp nếu chưa khai báo.
  */
 export function loadEnv(source = process.env) {
-  const schema = source.MAIL_TRANSPORT === 'gmail-api' ? gmailApiEnvSchema : smtpEnvSchema;
+  const transport = typeof source.MAIL_TRANSPORT === 'string' ? source.MAIL_TRANSPORT.trim().toLowerCase() : '';
+  const schema = transport === 'gmail-api' ? gmailApiEnvSchema : smtpEnvSchema;
   return parseEnv(SERVICE_NAME, schema, withPlatformPort(source, 'NOTIFICATION_PORT'));
 }

@@ -9,21 +9,6 @@ export const CUSTOMER_NAV_ITEMS = Object.freeze([
 ]);
 
 export const OPS_NAV_ITEMS = Object.freeze([
-  { id: 'staff-checkin', label: 'Soát vé QR', to: PATHS.staffCheckIn, icon: QrCode, roles: AREA_ROLES.staff },
-  {
-    id: 'manager-showtimes',
-    label: 'Quản lý suất chiếu',
-    to: PATHS.managerShowtimes,
-    icon: CalendarClock,
-    roles: AREA_ROLES.manager,
-  },
-  {
-    id: 'manager-bookings',
-    label: 'Đặt chỗ cụm rạp',
-    to: PATHS.managerBookings,
-    icon: Ticket,
-    roles: AREA_ROLES.manager,
-  },
   {
     id: 'admin-dashboard',
     label: 'Báo cáo & Thống kê',
@@ -48,6 +33,21 @@ export const OPS_NAV_ITEMS = Object.freeze([
   { id: 'admin-movies', label: 'Phim & thể loại', to: PATHS.adminMovies, icon: Clapperboard, roles: AREA_ROLES.admin },
   { id: 'admin-pricing', label: 'Bảng giá & combo', to: PATHS.adminPricing, icon: Tags, roles: AREA_ROLES.admin },
   { id: 'admin-users', label: 'Người dùng', to: PATHS.adminUsers, icon: Users, roles: AREA_ROLES.admin },
+  {
+    id: 'manager-showtimes',
+    label: 'Quản lý suất chiếu',
+    to: PATHS.managerShowtimes,
+    icon: CalendarClock,
+    roles: AREA_ROLES.manager,
+  },
+  {
+    id: 'manager-bookings',
+    label: 'Đặt chỗ cụm rạp',
+    to: PATHS.managerBookings,
+    icon: Ticket,
+    roles: AREA_ROLES.manager,
+  },
+  { id: 'staff-checkin', label: 'Soát vé QR', to: PATHS.staffCheckIn, icon: QrCode, roles: AREA_ROLES.staff },
 ]);
 
 /** Chỉ hiển thị mục điều hướng mà vai trò hiện tại được phép mở, tránh dẫn người dùng tới trang 403. */

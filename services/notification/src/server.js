@@ -44,7 +44,7 @@ const serviceAuth = createServiceAuthenticator({
 });
 
 // Production (Cloud) không công khai /openapi.json của dịch vụ nội bộ.
-createApp({ logger, mailer, serviceAuth, exposeOpenApi: env.NODE_ENV !== 'production' }).listen(
+const server = createApp({ logger, mailer, serviceAuth, exposeOpenApi: env.NODE_ENV !== 'production' }).listen(
   env.NOTIFICATION_PORT,
   (err) => {
     if (err) throw err;
@@ -54,3 +54,10 @@ createApp({ logger, mailer, serviceAuth, exposeOpenApi: env.NODE_ENV !== 'produc
     );
   },
 );
+
+function shutdown(signal) {
+  logger.info({ signal }, 'đang dừng dịch vụ');
+  server.close(() => process.exit(0));
+}
+process.once('SIGTERM', shutdown);
+process.once('SIGINT', shutdown);

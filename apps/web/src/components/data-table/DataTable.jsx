@@ -162,6 +162,14 @@ export function DataTable({
     if (!isInteractiveRow) {
       return;
     }
+    const target = event.target;
+    if (
+      target instanceof Element &&
+      target !== event.currentTarget &&
+      target.closest('button, a, input, select, textarea, [role="button"], [role="link"]')
+    ) {
+      return;
+    }
     if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault();
       onRowClick(row);

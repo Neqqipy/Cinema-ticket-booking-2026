@@ -199,6 +199,7 @@ erDiagram
         int amount_vnd
         varchar status
         varchar provider_ref
+        varchar refund_idempotency_key "#143"
         timestamptz paid_at
         timestamptz refunded_at
     }

@@ -139,6 +139,9 @@ services:
       # Nhà cung cấp thanh toán: mock (mặc định) | sepay (SePay Test Mode VietQR + Webhook)
       - key: PAYMENT_PROVIDER
         value: mock
+      # Bật tường minh trang thanh toán giả lập cho bản demo đồ án (mã nguồn vẫn mặc định tắt ở production)
+      - key: ENABLE_MOCK_CHECKOUT
+        value: 'true'
       - key: SEPAY_BANK_CODE
         value: VCB
       - key: SEPAY_ACCOUNT_NUMBER

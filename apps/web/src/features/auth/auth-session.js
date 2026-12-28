@@ -78,7 +78,8 @@ function createAuthSession(store) {
   function startSession({ user, accessToken, expiresIn }) {
     store.setSession({ user, accessToken });
     stopTimer();
-    const delay = Math.max(expiresIn * 1000 - REFRESH_AHEAD_MS, 10_000);
+    const safeExpiresIn = Number.isFinite(expiresIn) && expiresIn > 0 ? expiresIn : 900;
+    const delay = Math.max(safeExpiresIn * 1000 - REFRESH_AHEAD_MS, 10_000);
     refreshAt = Date.now() + delay;
     refreshTimer = setTimeout(() => refresh().catch(() => {}), delay);
   }

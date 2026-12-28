@@ -51,7 +51,7 @@ describe('check-in-feedback helpers', () => {
       const missingSig = buildCheckInRequestPayload(JSON.stringify({ bookingCode: 'CVN-20261225-ABCD' }));
       expect(missingSig).toEqual({
         ok: false,
-        message: 'Mã QR thiếu chữ ký xác thực HMAC.',
+        message: 'Mã QR thiếu chữ ký xác thực hợp lệ.',
       });
     });
   });

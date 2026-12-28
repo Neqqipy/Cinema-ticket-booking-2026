@@ -52,7 +52,7 @@ export function PublicShell() {
       <BookingProvider user={user}>
         <Outlet />
       </BookingProvider>
-      <AssistantWidget />
+      <AssistantWidget key={user?.id ?? 'guest'} />
     </CustomerLayout>
   );
 }

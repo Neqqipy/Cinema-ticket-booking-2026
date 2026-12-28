@@ -196,7 +196,7 @@ export function formatCountdownSeconds(totalSeconds) {
 export function getVisualAisleAfterSeats(format, totalSeatsInRow) {
   const fmt = String(format || '2D').toUpperCase();
   if (fmt === 'IMAX' && totalSeatsInRow >= 12) {
-    return new Set([2, 10]);
+    return new Set([2, totalSeatsInRow - 2]);
   }
   if (fmt === '3D' && totalSeatsInRow >= 9) {
     return new Set([2, totalSeatsInRow - 2]);

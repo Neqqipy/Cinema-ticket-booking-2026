@@ -201,8 +201,8 @@ export function ManagerBookingsPage() {
       if (item.status === 'confirmed') {
         confirmedCount += 1;
         totalAmountVnd += item.totalAmountVnd ?? 0;
+        totalSeats += item.seatCount ?? 0;
       }
-      totalSeats += item.seatCount ?? 0;
     }
     return { confirmedCount, totalAmountVnd, totalSeats };
   }, [bookings]);
@@ -317,9 +317,7 @@ export function ManagerBookingsPage() {
 
           {showtimeIdParam ? (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary/30 bg-accent/50 px-3.5 py-2.5 text-xs">
-              <span className="font-medium text-foreground">
-                Đang lọc theo mã suất chiếu: <strong className="font-mono">{showtimeIdParam}</strong>
-              </span>
+              <span className="font-medium text-foreground">Đang lọc theo suất chiếu đã chọn</span>
               <Button
                 type="button"
                 variant="ghost"
@@ -424,7 +422,7 @@ export function ManagerBookingsPage() {
             search={{
               value: tableState.state.search,
               onChange: tableState.setSearch,
-              placeholder: 'Tìm tiền tố mã đặt chỗ (CNM-...)',
+              placeholder: 'Tìm tiền tố mã đặt chỗ (CVN-...)',
               label: 'Tìm theo mã đặt chỗ',
               debounceMs: 250,
             }}

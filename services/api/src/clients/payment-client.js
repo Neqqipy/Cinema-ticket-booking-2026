@@ -23,8 +23,9 @@ export class PaymentServiceError extends Error {
  * @param {number} [options.timeoutMs]
  */
 export function createPaymentClient({ baseUrl, credentials, fetch = fetchWithRequestId, timeoutMs = 5000 }) {
+  const normalizedBase = String(baseUrl).replace(/\/+$/, '');
   async function call(method, path, scope, body, extraHeaders) {
-    const res = await fetch(new URL(`${PAYMENTS_PATH}${path}`, baseUrl), {
+    const res = await fetch(new URL(`${normalizedBase}${PAYMENTS_PATH}${path}`), {
       method,
       headers: {
         ...(await credentials.headers({ audience: S2S_AUDIENCES.PAYMENT, scope })),

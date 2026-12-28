@@ -122,11 +122,13 @@ export function createApp({
     res.json({ status: 'ok', service: SERVICE_NAME });
   });
 
+  const isWebhookPath = (pathname) => /^\/api\/v1\/webhooks(?:\/|$)/i.test(String(pathname ?? '').split('?')[0]);
+
   app.use(
     createRateLimiter({
       max: rateLimitMax,
       // Webhook đã xác thực bằng HMAC và đến từ một IP duy nhất (payment): chặn nhầm sẽ làm trễ xác nhận thanh toán.
-      skip: (req) => req.path.startsWith('/api/v1/webhooks/'),
+      skip: (req) => isWebhookPath(req.path),
     }),
   );
   app.use(compression({ threshold: 1024 }));
@@ -134,7 +136,7 @@ export function createApp({
     express.json({
       limit: '100kb',
       verify: (req, _res, buf) => {
-        if (req.originalUrl.startsWith('/api/v1/webhooks')) {
+        if (isWebhookPath(req.originalUrl)) {
           req.rawBody = buf;
         }
       },

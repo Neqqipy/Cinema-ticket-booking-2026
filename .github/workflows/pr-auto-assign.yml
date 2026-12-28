@@ -6,6 +6,7 @@ on:
 
 permissions:
   pull-requests: write
+  issues: write
 
 jobs:
   assign:
@@ -38,7 +39,7 @@ jobs:
             }
 
             if (!reviewer) {
-              core.notice(`Không có cặp review cho ${author} – hãy chọn người review thủ công.`);
+              core.notice(`Không có cặp review cho ${author} - hãy chọn người review thủ công.`);
               return;
             }
             if (pr.requested_reviewers.some((r) => r.login === reviewer)) {

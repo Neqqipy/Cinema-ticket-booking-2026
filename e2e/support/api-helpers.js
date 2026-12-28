@@ -195,19 +195,43 @@ export async function provisionIsolatedShowtime(
       }
     }
     if (movie?.id) {
-      await request
+      const delMovie = await request
         .delete(`${E2E_API_URL}/movies/${encodeURIComponent(movie.id)}`, { headers: cleanupHeaders })
-        .catch(() => {});
+        .catch(() => null);
+      if (!delMovie || !delMovie.ok()) {
+        await request
+          .patch(`${E2E_API_URL}/movies/${encodeURIComponent(movie.id)}`, {
+            headers: cleanupHeaders,
+            data: { status: 'ended' },
+          })
+          .catch(() => {});
+      }
     }
     if (auditorium?.id) {
-      await request
+      const delAud = await request
         .delete(`${E2E_API_URL}/auditoriums/${encodeURIComponent(auditorium.id)}`, { headers: cleanupHeaders })
-        .catch(() => {});
+        .catch(() => null);
+      if (!delAud || !delAud.ok()) {
+        await request
+          .patch(`${E2E_API_URL}/auditoriums/${encodeURIComponent(auditorium.id)}`, {
+            headers: cleanupHeaders,
+            data: { isActive: false },
+          })
+          .catch(() => {});
+      }
     }
     if (ownsCinema && cinema?.id) {
-      await request
+      const delCinema = await request
         .delete(`${E2E_API_URL}/cinemas/${encodeURIComponent(cinema.id)}`, { headers: cleanupHeaders })
-        .catch(() => {});
+        .catch(() => null);
+      if (!delCinema || !delCinema.ok()) {
+        await request
+          .patch(`${E2E_API_URL}/cinemas/${encodeURIComponent(cinema.id)}`, {
+            headers: cleanupHeaders,
+            data: { isActive: false },
+          })
+          .catch(() => {});
+      }
     }
   }
 

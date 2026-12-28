@@ -12,7 +12,11 @@ describe('createDb (cấu hình SSL)', () => {
   ])('DB_SSL=%s -> ssl %j (không mở kết nối khi chưa truy vấn)', async (ssl, expected) => {
     const db = createDb(URL, ssl ? { ssl } : {});
     try {
-      expect(db.client.config.connection).toEqual({ connectionString: URL, ssl: expected });
+      expect(db.client.config.connection).toEqual({
+        connectionString: URL,
+        ssl: expected,
+        options: '-c statement_timeout=5000',
+      });
     } finally {
       await db.destroy();
     }

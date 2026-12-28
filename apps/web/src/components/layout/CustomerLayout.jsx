@@ -107,10 +107,9 @@ export function CustomerLayout({
             <Link
               to="/"
               aria-label="Trang chủ CineVN"
-              onClick={(event) => {
+              onClick={() => {
                 if (window.location.pathname === '/') {
-                  event.preventDefault();
-                  window.location.assign('/');
+                  window.scrollTo({ top: 0 });
                 }
               }}
               className={cn('inline-flex shrink-0 items-center rounded-lg', focusRing)}
@@ -141,7 +140,7 @@ export function CustomerLayout({
           </div>
 
           <div className="flex items-center gap-2">
-            <div className="relative hidden w-52 xl:block">
+            <div className="relative hidden w-44 lg:block xl:w-52">
               <Search
                 className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
                 aria-hidden="true"

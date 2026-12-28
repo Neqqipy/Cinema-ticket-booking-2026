@@ -341,9 +341,20 @@ export function SeatLayoutEditor({ auditorium, onDirtyChange }) {
                       const aisleAfterSeats = getVisualAisleAfterSeats(auditorium.format, row.seats.length);
                       return (
                         <div key={row.rowLabel} className="flex items-center gap-1 sm:gap-1.5">
-                          {row.seats.map((seat) => {
+                          {row.seats.map((seat, idx) => {
                             const code = `${seat.rowLabel}${seat.seatNumber}`;
-                            const needsVisualAisle = aisleAfterSeats.has(seat.seatNumber);
+                            const nextSeat = row.seats[idx + 1];
+                            const prevSeat = row.seats[idx - 1];
+                            const isCoupleStart =
+                              seat.seatType === 'couple' &&
+                              Boolean(seat.coupleGroup) &&
+                              nextSeat?.coupleGroup === seat.coupleGroup;
+                            const isCoupleEnd =
+                              seat.seatType === 'couple' &&
+                              Boolean(seat.coupleGroup) &&
+                              prevSeat?.coupleGroup === seat.coupleGroup;
+                            // Không cắt lối đi vào giữa một cặp ghế đôi
+                            const needsVisualAisle = !isCoupleStart && aisleAfterSeats.has(seat.seatNumber);
                             return (
                               <button
                                 key={code}
@@ -354,6 +365,8 @@ export function SeatLayoutEditor({ auditorium, onDirtyChange }) {
                                 className={cn(
                                   'inline-flex h-8 min-w-8 items-center justify-center rounded-md border px-1 text-[11px] font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-w-9 sm:px-1.5 sm:text-xs',
                                   getSeatButtonStyle(seat),
+                                  isCoupleStart && '-mr-1 rounded-r-none border-r-0 sm:-mr-1.5',
+                                  isCoupleEnd && 'rounded-l-none',
                                   needsVisualAisle && 'mr-3 sm:mr-5',
                                 )}
                               >
@@ -364,6 +377,17 @@ export function SeatLayoutEditor({ auditorium, onDirtyChange }) {
                         </div>
                       );
                     })}
+                  </div>
+
+                  <div aria-hidden="true" className="flex flex-col gap-2 border-l border-border/80 pl-2 sm:pl-2.5">
+                    {rows.map((row) => (
+                      <span
+                        key={row.rowLabel}
+                        className="inline-flex size-8 shrink-0 items-center justify-center text-xs font-bold text-muted-foreground"
+                      >
+                        {row.rowLabel}
+                      </span>
+                    ))}
                   </div>
                 </div>
               </div>

@@ -61,6 +61,8 @@ export function createShareService({ db, moviesService, timeoutMs = DEFAULT_TIME
             .join('auditoriums as a', 'a.id', 's.auditorium_id')
             .where('s.movie_id', movie.id)
             .andWhere('s.status', 'on_sale')
+            .andWhere('c.is_active', true)
+            .andWhere('a.is_active', true)
             .andWhere('s.starts_at', '>=', db.fn.now())
             .orderBy('s.starts_at', 'asc')
             .limit(6)

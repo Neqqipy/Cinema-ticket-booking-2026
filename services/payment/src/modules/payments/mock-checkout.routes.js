@@ -55,7 +55,7 @@ export function renderMockCheckoutHtml(payment, { nonce = '' } = {}) {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Cổng thanh toán giả lập CinemaVN - ${safeBookingCode}</title>
+<title>Cổng thanh toán giả lập CineVN - ${safeBookingCode}</title>
 <style nonce="${nonce}">
   body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: #0f172a; color: #f8fafc; min-height: 100vh; display: grid; place-items: center; padding: 16px; }
   .card { width: 100%; max-width: 440px; background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 24px; }
@@ -75,7 +75,7 @@ export function renderMockCheckoutHtml(payment, { nonce = '' } = {}) {
 </head>
 <body>
   <main class="card">
-    <h1>Cổng thanh toán giả lập CinemaVN</h1>
+    <h1>Cổng thanh toán giả lập CineVN</h1>
     <p class="sub">Dùng để xác nhận kết quả thanh toán trong môi trường phát triển và demo.</p>
     <dl>
       <dt>Mã đặt chỗ</dt><dd>${safeBookingCode}</dd>

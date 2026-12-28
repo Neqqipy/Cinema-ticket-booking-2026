@@ -39,12 +39,16 @@ export function BookingResultCard({ booking: initialBooking, showtime, onStartNe
   const [copied, setCopied] = useState(false);
   const [qrModalOpen, setQrModalOpen] = useState(false);
   const copyTimerRef = useRef(null);
+  const inFlightRef = useRef(false);
+  const mountedRef = useRef(true);
 
   const booking =
     polledBooking && polledBooking.bookingCode === initialBooking?.bookingCode ? polledBooking : initialBooking;
 
   useEffect(() => {
+    mountedRef.current = true;
     return () => {
+      mountedRef.current = false;
       if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
     };
   }, []);
@@ -62,7 +66,8 @@ export function BookingResultCard({ booking: initialBooking, showtime, onStartNe
 
   const checkPaymentStatus = useCallback(
     async ({ silent = false } = {}) => {
-      if (!bookingCode || !customerEmail) return;
+      if (!bookingCode || !customerEmail || inFlightRef.current) return;
+      inFlightRef.current = true;
       if (!silent) {
         setIsCheckingStatus(true);
         setCheckError('');
@@ -73,6 +78,7 @@ export function BookingResultCard({ booking: initialBooking, showtime, onStartNe
           method: 'POST',
           body: { bookingCode, email: customerEmail },
         });
+        if (!mountedRef.current) return;
         setCheckError('');
         const updated = res?.data;
         if (updated?.status && updated.status !== 'pending_payment') {
@@ -85,14 +91,16 @@ export function BookingResultCard({ booking: initialBooking, showtime, onStartNe
           });
         }
       } catch (err) {
+        if (!mountedRef.current) return;
         if (err?.status === 429) {
           setPollingPaused(true);
         }
         if (!silent) {
-          setCheckError('Chưa kiểm tra được trạng thái thanh toán, bạn thử lại sau ít phút nhé.');
+          setCheckError('Chưa kiểm tra được trạng thái thanh toán, vui lòng thử lại sau ít phút.');
         }
       } finally {
-        if (!silent) setIsCheckingStatus(false);
+        inFlightRef.current = false;
+        if (!silent && mountedRef.current) setIsCheckingStatus(false);
       }
     },
     [bookingCode, customerEmail, initialBooking],
@@ -120,8 +128,7 @@ export function BookingResultCard({ booking: initialBooking, showtime, onStartNe
         }, PAYMENT_POLL_INTERVAL_MS);
 
     const handleVisibilityChange = () => {
-      if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
-        setPollingPaused(false);
+      if (typeof document !== 'undefined' && document.visibilityState === 'visible' && !pollingPaused) {
         checkPaymentStatus({ silent: true });
       }
     };
@@ -139,7 +146,9 @@ export function BookingResultCard({ booking: initialBooking, showtime, onStartNe
 
   useEffect(() => {
     let active = true;
-    if (!qrContent) return undefined;
+    if (!qrContent) {
+      return undefined;
+    }
 
     import('qrcode')
       .then((mod) => {
@@ -383,9 +392,19 @@ export function BookingResultCard({ booking: initialBooking, showtime, onStartNe
           <DialogHeader className="items-center pr-0 text-center">
             <Badge
               variant="secondary"
-              className="mb-1 border-emerald-500/30 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+              className={
+                isClosed
+                  ? 'mb-1 border-destructive/40 bg-destructive/15 text-destructive dark:text-red-300'
+                  : 'mb-1 border-emerald-500/30 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+              }
             >
-              {booking.status === 'confirmed' ? 'Vé hợp lệ' : 'Chờ hoàn tất thanh toán'}
+              {booking.status === 'confirmed'
+                ? 'Vé hợp lệ'
+                : booking.status === 'expired'
+                  ? 'Đơn đã hết hạn'
+                  : booking.status === 'cancelled'
+                    ? 'Đơn đã hủy'
+                    : 'Chờ hoàn tất thanh toán'}
             </Badge>
             <DialogTitle>{showtime?.movieTitle || 'Vé điện tử CineVN'}</DialogTitle>
             {showtime?.startsAt ? (
@@ -397,7 +416,7 @@ export function BookingResultCard({ booking: initialBooking, showtime, onStartNe
 
           <div className="flex flex-col items-center gap-3 py-2">
             <div className="rounded-2xl border-2 border-dashed border-primary/40 bg-white p-4 shadow-xs">
-              {qrDataUrl ? (
+              {qrContent && qrDataUrl ? (
                 <img
                   src={qrDataUrl}
                   alt={`Mã QR phóng to ${bookingCode}`}

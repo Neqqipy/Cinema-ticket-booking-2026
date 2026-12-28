@@ -170,14 +170,14 @@ export function renderSepayReturnHtml({ payment, returnStatus = '', retryCheckou
     heading = 'Giao dịch đã được hoàn tiền';
     description = 'Giao dịch này đã được xử lý hoàn tiền trước đó.';
     tone = 'info';
+  } else if (payment.status === 'failed' || returnStatus === 'error') {
+    heading = 'Thanh toán không thành công';
+    description = 'Giao dịch thất bại hoặc đã hết hạn thanh toán. Vui lòng quay lại để đặt vé mới.';
+    tone = 'danger';
   } else if (returnStatus === 'cancel') {
     heading = 'Bạn đã hủy thanh toán';
     description = 'Giao dịch vẫn đang chờ thanh toán. Bạn có thể quay lại thanh toán ngay hoặc để ghế tự giải phóng.';
     tone = 'warning';
-  } else if (returnStatus === 'error' || payment.status === 'failed') {
-    heading = 'Thanh toán không thành công';
-    description = 'Giao dịch thất bại hoặc đã hết hạn thanh toán. Vui lòng quay lại để đặt vé mới.';
-    tone = 'danger';
   } else if (returnStatus === 'success' && payment.status === 'pending') {
     heading = 'Đang chờ xác nhận thanh toán';
     description = 'Hệ thống vẫn đang xử lý xác nhận chuyển khoản của bạn. Vui lòng kiểm tra lại sau vài giây.';

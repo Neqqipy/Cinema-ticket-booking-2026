@@ -29,8 +29,12 @@ function normalizeSpaces(text) {
   return text.replace(/\u00a0/g, ' ');
 }
 
+function isBlankInput(value) {
+  return value === null || value === undefined || (typeof value === 'string' && value.trim() === '');
+}
+
 function toValidDate(value) {
-  if (value === null || value === undefined || value === '') {
+  if (isBlankInput(value)) {
     return null;
   }
   const date = value instanceof Date ? value : new Date(value);
@@ -41,7 +45,7 @@ function toValidDate(value) {
  * Format VND currency in Vietnamese standard: e.g. 95000 -> "95.000 ₫"
  */
 export function formatCurrency(amount) {
-  if (amount === null || amount === undefined || amount === '') {
+  if (isBlankInput(amount)) {
     return '';
   }
   const numeric = typeof amount === 'number' ? amount : Number(amount);
@@ -88,7 +92,7 @@ export function formatDateTime(value) {
  * Format integer/decimal number with Vietnamese separators: e.g. 1250 -> "1.250"
  */
 export function formatNumber(value, maximumFractionDigits = 0) {
-  if (value === null || value === undefined || value === '') {
+  if (isBlankInput(value)) {
     return '';
   }
   const numeric = typeof value === 'number' ? value : Number(value);
@@ -105,7 +109,7 @@ export function formatNumber(value, maximumFractionDigits = 0) {
  * Format percentage value (0-100 scale) with Vietnamese comma decimal: e.g. 18.4 -> "18,4%"
  */
 export function formatPercent(value, maximumFractionDigits = 1) {
-  if (value === null || value === undefined || value === '') {
+  if (isBlankInput(value)) {
     return '';
   }
   const numeric = typeof value === 'number' ? value : Number(value);

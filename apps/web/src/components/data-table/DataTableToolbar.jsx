@@ -22,11 +22,14 @@ export function DataTableToolbar({
   const externalValue = search?.value ?? '';
   const [draftSearch, setDraftSearch] = useState(externalValue);
   const [prevExternalValue, setPrevExternalValue] = useState(externalValue);
+  const [isDebouncing, setIsDebouncing] = useState(false);
   const timerRef = useRef(null);
 
   if (externalValue !== prevExternalValue) {
     setPrevExternalValue(externalValue);
-    setDraftSearch(externalValue);
+    if (!isDebouncing) {
+      setDraftSearch(externalValue);
+    }
   }
 
   useEffect(() => {
@@ -49,12 +52,26 @@ export function DataTableToolbar({
     }
 
     if (debounceMs > 0) {
+      setIsDebouncing(true);
       timerRef.current = setTimeout(() => {
+        timerRef.current = null;
+        setIsDebouncing(false);
         search.onChange(nextValue);
       }, debounceMs);
     } else {
+      setIsDebouncing(false);
       search.onChange(nextValue);
     }
+  }
+
+  function handleResetFiltersClick() {
+    if (timerRef.current) {
+      clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+    setIsDebouncing(false);
+    setDraftSearch('');
+    onResetFilters?.();
   }
 
   function handleClearSearch() {
@@ -62,6 +79,7 @@ export function DataTableToolbar({
       clearTimeout(timerRef.current);
       timerRef.current = null;
     }
+    setIsDebouncing(false);
     setDraftSearch('');
     search.onChange('');
   }
@@ -141,7 +159,13 @@ export function DataTableToolbar({
           : null}
 
         {hasReset ? (
-          <Button type="button" variant="ghost" size="sm" onClick={onResetFilters} className="w-full sm:w-auto">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={handleResetFiltersClick}
+            className="w-full sm:w-auto"
+          >
             <RotateCcw aria-hidden="true" className="size-3.5" />
             Xóa bộ lọc
           </Button>

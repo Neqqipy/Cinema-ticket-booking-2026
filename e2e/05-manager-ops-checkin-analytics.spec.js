@@ -130,12 +130,28 @@ test.describe('Luồng 5 - Manager vận hành vòng đời suất chiếu, Báo
       await expect(page.locator('main').getByRole('heading', { level: 1 })).toBeVisible();
       await expect(page.getByRole('table')).toBeVisible();
     } finally {
-      await request
+      const delMovie = await request
         .delete(`${E2E_API_URL}/movies/${encodeURIComponent(movie.id)}`, { headers: adminHeaders })
-        .catch(() => {});
-      await request
+        .catch(() => null);
+      if (!delMovie || !delMovie.ok()) {
+        await request
+          .patch(`${E2E_API_URL}/movies/${encodeURIComponent(movie.id)}`, {
+            headers: adminHeaders,
+            data: { status: 'ended' },
+          })
+          .catch(() => {});
+      }
+      const delAud = await request
         .delete(`${E2E_API_URL}/auditoriums/${encodeURIComponent(auditorium.id)}`, { headers: adminHeaders })
-        .catch(() => {});
+        .catch(() => null);
+      if (!delAud || !delAud.ok()) {
+        await request
+          .patch(`${E2E_API_URL}/auditoriums/${encodeURIComponent(auditorium.id)}`, {
+            headers: adminHeaders,
+            data: { isActive: false },
+          })
+          .catch(() => {});
+      }
     }
   });
 

@@ -35,7 +35,7 @@ export function BookingSummaryCard({
             <span>Tóm tắt đơn đặt vé</span>
           </CardTitle>
           {!isHoldExpired && remainingSeconds > 0 ? (
-            <Badge variant="default" className="gap-1 font-mono text-xs" aria-live="polite">
+            <Badge variant="default" className="gap-1 font-mono text-xs">
               <Clock className="h-3 w-3" aria-hidden="true" />
               <span>{formatCountdownSeconds(remainingSeconds)}</span>
             </Badge>
@@ -96,7 +96,7 @@ export function BookingSummaryCard({
             <span className="tabular-nums">{formatCurrency(concessionsTotalVnd)}</span>
           </div>
           <div className="flex items-center justify-between gap-2 pt-2 text-base font-bold text-foreground">
-            <span>Thành tiền:</span>
+            <span>Thành tiền</span>
             <span className="text-right text-lg text-primary tabular-nums dark:text-rose-400">
               {!isPricingReady
                 ? 'Đang tính...'

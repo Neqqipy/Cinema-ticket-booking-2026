@@ -1,4 +1,4 @@
-import { useMemo, useRef } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { Filter } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -43,6 +43,7 @@ function buildQuickDates() {
 
 export function ShowtimesDiscoveryPage() {
   const [searchParams, setSearchParams] = useSearchParams();
+  const [mountNowMs] = useState(() => Date.now());
   const filters = useMemo(() => parseDiscoveryFilters(searchParams), [searchParams]);
   const quickDates = useMemo(() => buildQuickDates(), []);
 
@@ -74,6 +75,10 @@ export function ShowtimesDiscoveryPage() {
   const filteredShowtimes = useMemo(() => {
     const raw = showtimesQuery.data?.data ?? [];
     return raw.filter((st) => {
+      const startsAtMs = new Date(st.startsAt).getTime();
+      if (!Number.isFinite(startsAtMs) || startsAtMs <= mountNowMs) {
+        return false;
+      }
       if (!matchesTimeSlotVn(st.startsAt, filters.timeSlot)) {
         return false;
       }
@@ -82,7 +87,7 @@ export function ShowtimesDiscoveryPage() {
       }
       return true;
     });
-  }, [showtimesQuery.data, filters.timeSlot, moviesQuery.isSuccess, movieById]);
+  }, [showtimesQuery.data, filters.timeSlot, moviesQuery.isSuccess, movieById, mountNowMs]);
 
   const showtimesByMovieId = useMemo(() => {
     const map = new Map();
@@ -305,7 +310,6 @@ export function ShowtimesDiscoveryPage() {
                       index={index}
                       priority={index < 2}
                       showtimes={movieShowtimes}
-                      actionHref={movieShowtimes.length > 0 ? '#matching-showtimes-heading' : undefined}
                       actionLabel="Chọn suất chiếu"
                     />
                   </div>
