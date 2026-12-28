@@ -10,6 +10,7 @@ import { FormAlert } from '@/features/auth/FormAlert';
 import { ResendVerificationButton } from '@/features/auth/ResendVerification';
 import { SubmitButton } from '@/features/auth/SubmitButton';
 import { TextField } from '@/features/auth/TextField';
+import { phoneRegistration } from '@/lib/phone';
 
 const registerFormSchema = registerBodySchema
   .extend({ confirmPassword: z.string().min(1, 'Vui lòng nhập lại mật khẩu') })
@@ -89,10 +90,10 @@ export function RegisterForm() {
         icon={Phone}
         type="tel"
         autoComplete="tel"
-        placeholder="0901234567"
-        hint="Ví dụ: 0901234567 hoặc +84901234567."
+        placeholder="0901 234 567"
+        hint="Ví dụ: 0901 234 567 hoặc +84 901 234 567."
         error={errors.phone}
-        registration={register('phone')}
+        registration={phoneRegistration(register('phone'))}
       />
       <TextField
         id="register-password"
