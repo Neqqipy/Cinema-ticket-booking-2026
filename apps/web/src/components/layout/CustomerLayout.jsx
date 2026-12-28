@@ -22,6 +22,7 @@ const focusRing =
 function HeaderSearchInput({ searchQuery, onSearchChange, ariaLabel, className }) {
   const [prevSearchQuery, setPrevSearchQuery] = useState(searchQuery);
   const [draftValue, setDraftValue] = useState(searchQuery);
+  // Giữ song song state (đọc trong render để đạt rule react-hooks/refs) và ref (đọc tức thời trong onChange).
   const [isComposing, setIsComposing] = useState(false);
   const isComposingRef = useRef(false);
 
@@ -45,7 +46,9 @@ function HeaderSearchInput({ searchQuery, onSearchChange, ariaLabel, className }
         setIsComposing(false);
         const nextValue = event.currentTarget.value;
         setDraftValue(nextValue);
-        onSearchChange?.(nextValue);
+        if (nextValue !== searchQuery) {
+          onSearchChange?.(nextValue);
+        }
       }}
       onChange={(event) => {
         const nextValue = event.target.value;
