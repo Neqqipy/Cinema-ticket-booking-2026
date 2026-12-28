@@ -1,10 +1,13 @@
 import { Router } from 'express';
 import {
+  changePasswordBodySchema,
+  deleteAccountBodySchema,
   googleLoginBodySchema,
   loginBodySchema,
   refreshTokenSchema,
   registerBodySchema,
   resendVerificationBodySchema,
+  updateAvatarBodySchema,
   updateProfileBodySchema,
   verifyEmailBodySchema,
 } from '@cinema/shared-schemas/auth';
@@ -21,7 +24,8 @@ export const REFRESH_COOKIE_PATH = '/api/v1/auth';
 /**
  * Giới hạn tần suất mặc định theo IP. `loginEmail` đếm theo email đăng nhập, không phụ thuộc IP, để đổi IP hoặc
  * giả mạo `X-Forwarded-For` vẫn không dò được mật khẩu của một tài khoản. `register` siết chặt vì `409` cho biết
- * email đã đăng ký. `resendVerificationEmail` đếm theo email nhận để không ai dùng API làm ngập hộp thư người khác.
+ * email đã đăng ký. `reauth` đếm theo tài khoản, dùng chung cho đổi mật khẩu và xóa tài khoản để Access Token bị lộ
+ * không dò được mật khẩu. `resendVerificationEmail` đếm theo email nhận để không ai dùng API làm ngập hộp thư người khác.
  */
 export const AUTH_RATE_LIMITS = Object.freeze({
   login: { max: 10, windowMs: 60_000 },
@@ -31,6 +35,8 @@ export const AUTH_RATE_LIMITS = Object.freeze({
   resendVerification: { max: 5, windowMs: 15 * 60_000 },
   resendVerificationEmail: { max: 3, windowMs: 15 * 60_000 },
   refresh: { max: 60, windowMs: 60_000 },
+  reauth: { max: 10, windowMs: 15 * 60_000 },
+  avatar: { max: 20, windowMs: 15 * 60_000 },
 });
 
 const RESEND_LIMIT_MESSAGE = 'Bạn yêu cầu gửi lại email quá nhiều lần, vui lòng thử lại sau ít phút';
@@ -43,6 +49,8 @@ const RATE_LIMIT_ERRORS = {
   resendVerification: ['RESEND_VERIFICATION_RATE_LIMITED', RESEND_LIMIT_MESSAGE],
   resendVerificationEmail: ['RESEND_VERIFICATION_RATE_LIMITED', RESEND_LIMIT_MESSAGE],
   refresh: ['REFRESH_RATE_LIMITED', 'Bạn làm mới phiên quá nhiều lần, vui lòng thử lại sau ít phút'],
+  reauth: ['REAUTH_RATE_LIMITED', 'Bạn thử quá nhiều lần, vui lòng thử lại sau ít phút'],
+  avatar: ['AVATAR_RATE_LIMITED', 'Bạn đổi ảnh quá nhiều lần, vui lòng thử lại sau ít phút'],
 };
 
 /** Đọc một cookie từ header `Cookie` (Express 5 không tự phân tích cookie). */
@@ -172,6 +180,49 @@ export function createAuthRouter({ authService, refreshCookieSecure = true, trus
     res.set('Cache-Control', 'no-store');
     res.json({ data: await authService.updateProfile(req.auth.userId, req.body) });
   });
+
+  const byUser = (req) => req.auth.userId;
+  const avatarLimiter = limitBy('avatar', byUser);
+  const reauthLimiter = limitBy('reauth', byUser);
+
+  router.put('/me/avatar', requireAuth, avatarLimiter, validateBody(updateAvatarBodySchema), async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    res.json({ data: await authService.updateAvatar(req.auth.userId, req.body.image) });
+  });
+
+  router.delete('/me/avatar', requireAuth, avatarLimiter, async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    res.json({ data: await authService.updateAvatar(req.auth.userId, null) });
+  });
+
+  router.put(
+    '/me/password',
+    trustedOrigin,
+    requireAuth,
+    validateBody(changePasswordBodySchema),
+    reauthLimiter,
+    async (req, res) => {
+      res.set('Cache-Control', 'no-store');
+      res.json({ data: await authService.changePassword(req.auth.userId, req.body, refreshTokenFrom(req)) });
+    },
+  );
+
+  router.post('/logout-others', trustedOrigin, requireAuth, async (req, res) => {
+    res.json({ data: await authService.logoutOthers(req.auth.userId, refreshTokenFrom(req)) });
+  });
+
+  router.delete(
+    '/me',
+    trustedOrigin,
+    requireAuth,
+    validateBody(deleteAccountBodySchema),
+    reauthLimiter,
+    async (req, res) => {
+      await authService.deleteAccount(req.auth.userId, req.body);
+      clearRefreshCookie(res);
+      res.status(204).end();
+    },
+  );
 
   return router;
 }

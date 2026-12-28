@@ -1,10 +1,13 @@
 import {
   ErrorResponseSchema,
   USER_ROLES,
+  changePasswordBodySchema,
+  deleteAccountBodySchema,
   googleLoginBodySchema,
   loginBodySchema,
   registerBodySchema,
   resendVerificationBodySchema,
+  updateAvatarBodySchema,
   updateProfileBodySchema,
   verifyEmailBodySchema,
 } from '@cinema/shared-schemas';
@@ -29,6 +32,19 @@ export const UserSchema = z
 
 export const UserResponseSchema = z.object({ data: UserSchema }).openapi('UserResponse');
 
+/** Người dùng trong phiên đăng nhập (khớp `toSessionUserDto`). */
+export const SessionUserSchema = UserSchema.extend({
+  avatarUrl: z.string().nullable().openapi({ description: 'Data URL của ảnh đại diện' }),
+}).openapi('SessionUser');
+
+/** Tài khoản của chính người dùng (khớp `toAccountDto`). */
+export const AccountSchema = SessionUserSchema.extend({
+  hasPassword: z.boolean(),
+  googleLinked: z.boolean(),
+}).openapi('Account');
+
+export const AccountResponseSchema = z.object({ data: AccountSchema }).openapi('AccountResponse');
+
 export const ResendVerificationResponseSchema = z
   .object({ data: z.object({ message: z.string() }) })
   .openapi('ResendVerificationResponse');
@@ -40,7 +56,7 @@ export const AuthSessionResponseSchema = z
       accessToken: z.string().openapi({ description: 'JWT HS256, giữ trong bộ nhớ (không lưu localStorage)' }),
       tokenType: z.literal('Bearer'),
       expiresIn: z.number().int().openapi({ example: 900, description: 'Số giây còn hiệu lực (15 phút)' }),
-      user: UserSchema,
+      user: SessionUserSchema,
     }),
   })
   .openapi('AuthSessionResponse');
@@ -207,7 +223,7 @@ openApiRegistry.registerPath({
   tags: ['Auth'],
   summary: 'Hồ sơ người dùng đang đăng nhập',
   responses: {
-    200: { description: 'Thông tin tài khoản', content: json(UserResponseSchema) },
+    200: { description: 'Thông tin tài khoản', content: json(AccountResponseSchema) },
     401: error(
       'Thiếu (`AUTH_REQUIRED`), sai (`ACCESS_TOKEN_INVALID`) hoặc hết hạn (`ACCESS_TOKEN_EXPIRED`) Access Token',
     ),
@@ -223,8 +239,96 @@ openApiRegistry.registerPath({
   description: 'Trường không gửi lên được giữ nguyên; `phone` rỗng hoặc `null` sẽ xóa số điện thoại đang lưu.',
   request: { body: { required: true, content: json(updateProfileBodySchema) } },
   responses: {
-    200: { description: 'Hồ sơ sau khi cập nhật', content: json(UserResponseSchema) },
+    200: { description: 'Hồ sơ sau khi cập nhật', content: json(AccountResponseSchema) },
     401: error('Thiếu, sai hoặc hết hạn Access Token'),
     422: error('Dữ liệu không hợp lệ hoặc không có trường nào để cập nhật'),
+  },
+});
+
+const unauthorized = error('Thiếu, sai hoặc hết hạn Access Token');
+
+openApiRegistry.registerPath({
+  method: 'put',
+  path: '/api/v1/auth/me/avatar',
+  operationId: 'updateCurrentUserAvatar',
+  tags: ['Auth'],
+  summary: 'Đổi ảnh đại diện',
+  description: 'Nhận data URL base64 của ảnh JPEG, PNG hoặc WebP, tối đa 80.000 ký tự.',
+  request: { body: { required: true, content: json(updateAvatarBodySchema) } },
+  responses: {
+    200: { description: 'Tài khoản sau khi cập nhật', content: json(AccountResponseSchema) },
+    401: unauthorized,
+    422: error('Ảnh sai định dạng hoặc quá lớn'),
+    429: rateLimited,
+  },
+});
+
+openApiRegistry.registerPath({
+  method: 'delete',
+  path: '/api/v1/auth/me/avatar',
+  operationId: 'deleteCurrentUserAvatar',
+  tags: ['Auth'],
+  summary: 'Xóa ảnh đại diện',
+  responses: {
+    200: { description: 'Tài khoản sau khi cập nhật', content: json(AccountResponseSchema) },
+    401: unauthorized,
+    429: rateLimited,
+  },
+});
+
+openApiRegistry.registerPath({
+  method: 'put',
+  path: '/api/v1/auth/me/password',
+  operationId: 'changeCurrentUserPassword',
+  tags: ['Auth'],
+  summary: 'Đổi mật khẩu hoặc đặt mật khẩu lần đầu',
+  description:
+    'Xác nhận bằng `currentPassword`, hoặc `googleCode` với tài khoản đã liên kết Google. Thu hồi mọi phiên khác, giữ phiên hiện tại.',
+  request: { ...refreshCookieParam, body: { required: true, content: json(changePasswordBodySchema) } },
+  responses: {
+    200: { description: 'Đã đổi mật khẩu', content: json(AccountResponseSchema) },
+    401: unauthorized,
+    403: error('Origin lạ (`ORIGIN_NOT_ALLOWED`) hoặc sai tài khoản Google (`GOOGLE_REAUTH_FAILED`)'),
+    409: error('Tài khoản vừa được thay đổi ở nơi khác (`ACCOUNT_CHANGED`)'),
+    422: error('Mật khẩu hiện tại sai (`PASSWORD_INCORRECT`) hoặc mật khẩu mới không hợp lệ'),
+    429: rateLimited,
+    503: error('Không xác nhận được qua Google'),
+  },
+});
+
+openApiRegistry.registerPath({
+  method: 'post',
+  path: '/api/v1/auth/logout-others',
+  operationId: 'logoutOtherSessions',
+  tags: ['Auth'],
+  summary: 'Đăng xuất khỏi mọi thiết bị khác',
+  request: refreshCookieParam,
+  responses: {
+    200: {
+      description: 'Số phiên đã thu hồi',
+      content: json(z.object({ data: z.object({ revokedSessions: z.number().int() }) })),
+    },
+    401: error('Thiếu Access Token hoặc không nhận ra phiên hiện tại (`REFRESH_TOKEN_INVALID`)'),
+    403: originNotAllowed,
+  },
+});
+
+openApiRegistry.registerPath({
+  method: 'delete',
+  path: '/api/v1/auth/me',
+  operationId: 'deleteCurrentUser',
+  tags: ['Auth'],
+  summary: 'Xóa tài khoản khách hàng',
+  description:
+    'Ẩn danh dữ liệu cá nhân, thu hồi mọi phiên và xóa cookie. Đơn đặt vé cũ được giữ và vẫn tra cứu được bằng mã đặt chỗ.',
+  request: { body: { required: true, content: json(deleteAccountBodySchema) } },
+  responses: {
+    204: { description: 'Đã xóa tài khoản', headers: clearRefreshCookie },
+    401: unauthorized,
+    403: error('Origin lạ, sai tài khoản Google hoặc tài khoản nội bộ (`ACCOUNT_DELETE_FORBIDDEN`)'),
+    409: error('Tài khoản vừa được thay đổi ở nơi khác (`ACCOUNT_CHANGED`)'),
+    422: error('Thiếu hoặc sai mật khẩu (`PASSWORD_INCORRECT`)'),
+    429: rateLimited,
+    503: error('Không xác nhận được qua Google'),
   },
 });
