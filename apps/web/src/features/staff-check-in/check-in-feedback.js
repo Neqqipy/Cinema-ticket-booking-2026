@@ -39,7 +39,7 @@ export function buildCheckInRequestPayload(rawInput) {
 
   const looksLikeSignedPayload = trimmed.startsWith('{') || trimmed.includes('.');
   if (looksLikeSignedPayload && !parsed.signature) {
-    return { ok: false, message: 'Mã QR thiếu chữ ký xác thực HMAC.' };
+    return { ok: false, message: 'Mã QR thiếu chữ ký xác thực hợp lệ.' };
   }
 
   if (parsed.signature) {

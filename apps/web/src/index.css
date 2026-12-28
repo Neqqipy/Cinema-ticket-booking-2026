@@ -103,7 +103,12 @@
 
   html {
     font-family: var(--font-sans);
-    scroll-behavior: smooth;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    html {
+      scroll-behavior: smooth;
+    }
   }
 
   body {

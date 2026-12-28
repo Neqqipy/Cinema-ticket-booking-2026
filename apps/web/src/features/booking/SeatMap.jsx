@@ -25,13 +25,13 @@ const LEGEND_ITEMS = Object.freeze([
     key: 'vip',
     label: 'Ghế VIP',
     swatchClass:
-      'bg-amber-50 border-amber-600 text-amber-950 dark:bg-amber-950/70 dark:border-amber-400 dark:text-amber-100',
+      'bg-amber-50 border-2 border-amber-600 text-amber-950 dark:bg-amber-950/75 dark:border-amber-400 dark:text-amber-100',
   },
   {
     key: 'couple',
     label: 'Ghế đôi',
     swatchClass:
-      'bg-fuchsia-50 border-fuchsia-600 text-fuchsia-950 dark:bg-fuchsia-950/70 dark:border-fuchsia-400 dark:text-fuchsia-100',
+      'bg-fuchsia-50 border-2 border-fuchsia-600 text-fuchsia-950 dark:bg-fuchsia-950/75 dark:border-fuchsia-400 dark:text-fuchsia-100',
   },
   {
     key: 'selected',
@@ -42,7 +42,7 @@ const LEGEND_ITEMS = Object.freeze([
     key: 'held',
     label: 'Đang giữ',
     swatchClass:
-      'bg-amber-200 border-amber-700 text-amber-950 dark:bg-amber-900/75 dark:border-amber-400 dark:text-amber-100',
+      'bg-sky-100 border-dashed border-2 border-sky-700 text-sky-950 dark:bg-sky-950/80 dark:border-sky-400 dark:text-sky-100',
   },
   {
     key: 'booked',
@@ -61,13 +61,13 @@ const LEGEND_ITEMS = Object.freeze([
 const SEAT_STATE_STYLES = Object.freeze({
   standard:
     'bg-card border-slate-400 text-slate-900 hover:border-primary hover:bg-accent dark:bg-zinc-900 dark:border-zinc-500 dark:text-zinc-100 dark:hover:border-primary dark:hover:bg-accent',
-  vip: 'bg-amber-50 border-amber-600 text-amber-950 hover:bg-amber-100 dark:bg-amber-950/70 dark:border-amber-400 dark:text-amber-100 dark:hover:bg-amber-900/70',
+  vip: 'bg-amber-50 border-2 border-amber-600 text-amber-950 hover:bg-amber-100 dark:bg-amber-950/75 dark:border-amber-400 dark:text-amber-100 dark:hover:bg-amber-900/75',
   couple:
-    'bg-fuchsia-50 border-fuchsia-600 text-fuchsia-950 hover:bg-fuchsia-100 dark:bg-fuchsia-950/70 dark:border-fuchsia-400 dark:text-fuchsia-100 dark:hover:bg-fuchsia-900/70',
+    'bg-fuchsia-50 border-2 border-fuchsia-600 text-fuchsia-950 hover:bg-fuchsia-100 dark:bg-fuchsia-950/75 dark:border-fuchsia-400 dark:text-fuchsia-100 dark:hover:bg-fuchsia-900/75',
   selected: 'bg-primary border-primary text-primary-foreground shadow-sm ring-2 ring-primary/35',
-  held: 'bg-amber-200 border-amber-700 text-amber-950 cursor-not-allowed dark:bg-amber-900/75 dark:border-amber-400 dark:text-amber-100',
+  held: 'bg-sky-100 border-dashed border-2 border-sky-700 text-sky-950 cursor-not-allowed dark:bg-sky-950/80 dark:border-sky-400 dark:text-sky-100',
   booked:
-    'bg-slate-300 border-slate-500 text-slate-800 cursor-not-allowed dark:bg-zinc-800 dark:border-zinc-600 dark:text-zinc-400',
+    'bg-slate-300 border-slate-500 text-slate-800 line-through cursor-not-allowed dark:bg-zinc-800 dark:border-zinc-600 dark:text-zinc-400',
   unavailable:
     'bg-slate-200 border-dashed border-slate-500 text-slate-700 cursor-not-allowed dark:bg-zinc-900 dark:border-zinc-700 dark:text-zinc-400',
 });

@@ -160,7 +160,8 @@ export function BookingLookupPage() {
                       className="h-3.5 w-3.5 shrink-0 text-emerald-700 dark:text-emerald-400"
                       aria-hidden="true"
                     />
-                    Email chỉ gửi qua POST để đối chiếu, không đưa lên URL và không lưu trên trình duyệt.
+                    Email chỉ dùng để đối chiếu bảo mật, không hiển thị trên địa chỉ trình duyệt và không lưu trên thiết
+                    bị.
                   </p>
 
                   <Button type="submit" disabled={isLoading} className="cta-glow w-full shrink-0 sm:w-auto">

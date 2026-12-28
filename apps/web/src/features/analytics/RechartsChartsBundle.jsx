@@ -196,8 +196,7 @@ function WrappedXAxisTick({ x, y, payload, fill, maxLineChars = 10 }) {
 }
 
 export default function RechartsChartsBundle({ byTime = [], byMovie = [], byCinema = [], groupBy = 'day' }) {
-  const { resolvedTheme } = useTheme();
-  const isDark = resolvedTheme === 'dark';
+  const { isDark } = useTheme();
   const palette = useMemo(() => getChartPalette(isDark), [isDark]);
 
   const [revenueMetric, setRevenueMetric] = useState('revenueVnd');

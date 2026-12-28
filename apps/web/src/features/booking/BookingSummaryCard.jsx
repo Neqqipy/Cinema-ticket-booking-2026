@@ -35,7 +35,7 @@ export function BookingSummaryCard({
             <span>Tóm tắt đơn đặt vé</span>
           </CardTitle>
           {!isHoldExpired && remainingSeconds > 0 ? (
-            <Badge variant="default" className="gap-1 font-mono text-xs" aria-live="polite">
+            <Badge variant="default" className="gap-1 font-mono text-xs">
               <Clock className="h-3 w-3" aria-hidden="true" />
               <span>{formatCountdownSeconds(remainingSeconds)}</span>
             </Badge>

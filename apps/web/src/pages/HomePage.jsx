@@ -412,7 +412,7 @@ export function HomePage() {
           >
             <div className="flex items-center gap-2">
               <AlertCircle className="size-4 shrink-0 text-warning" aria-hidden="true" />
-              <span>Không thể kết nối máy chủ API — đang hiển thị danh sách phim mẫu để tham khảo.</span>
+              <span>Không thể kết nối máy chủ - đang hiển thị danh sách phim mẫu để tham khảo.</span>
             </div>
             <Button type="button" variant="outline" size="sm" onClick={() => moviesQuery.refetch()}>
               Thử lại

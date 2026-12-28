@@ -221,7 +221,7 @@ export function AdminUsersPage() {
                 <Building2 className="mt-0.5 size-3.5 shrink-0 text-primary" aria-hidden="true" />
                 <div className="min-w-0">
                   <p className="text-sm font-medium text-foreground whitespace-nowrap">
-                    {cinema ? cinema.name : `Cụm rạp ${row.cinemaId.slice(0, 8)}`}
+                    {cinema ? cinema.name : 'Cụm rạp đã gán'}
                   </p>
                   {cinema?.city ? (
                     <p className="text-xs text-muted-foreground whitespace-nowrap">{cinema.city}</p>

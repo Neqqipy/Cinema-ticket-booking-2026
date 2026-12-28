@@ -274,13 +274,21 @@ export function BookingCheckoutPage({ showtimeId: propShowtimeId }) {
   }
 
   if (!hasValidHoldSession) {
+    const isPaymentUnavailable = submitError?.code === 'PAYMENT_SERVICE_UNAVAILABLE' || submitError?.status === 502;
+    const emptyTitle = isPaymentUnavailable
+      ? 'Không thể kết nối cổng thanh toán'
+      : 'Phiên giữ ghế đã hết hạn hoặc bị làm mới';
     return (
       <div className="mx-auto w-full max-w-2xl px-3 py-10 sm:px-6">
         <Card>
           <CardHeader>
             <h1 className="flex items-center gap-2 text-lg leading-snug font-bold tracking-tight text-balance text-card-foreground">
-              <Clock className="h-5 w-5 text-amber-700 dark:text-amber-400" aria-hidden="true" />
-              <span>Phiên giữ ghế đã hết hạn hoặc bị làm mới</span>
+              {isPaymentUnavailable ? (
+                <AlertCircle className="h-5 w-5 text-destructive" aria-hidden="true" />
+              ) : (
+                <Clock className="h-5 w-5 text-amber-700 dark:text-amber-400" aria-hidden="true" />
+              )}
+              <span>{emptyTitle}</span>
             </h1>
             <CardDescription role={submitError ? 'alert' : undefined}>
               {submitError?.message ||
