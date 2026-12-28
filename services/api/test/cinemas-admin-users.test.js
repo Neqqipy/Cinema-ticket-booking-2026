@@ -394,6 +394,7 @@ describe('Issue #12 — API CRUD Cụm rạp và Quản lý người dùng (Supe
     const dbMock = vi.fn(() => ({
       select: vi.fn().mockReturnThis(),
       where: vi.fn().mockReturnThis(),
+      whereNull: vi.fn().mockReturnThis(),
       forUpdate: vi.fn().mockReturnThis(),
       first: vi.fn().mockResolvedValue(firstRow),
       update: vi.fn().mockReturnThis(),

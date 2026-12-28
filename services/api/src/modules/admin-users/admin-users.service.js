@@ -34,7 +34,7 @@ export function createAdminUsersService({ db }) {
     async list({ page = 1, pageSize = 20, role, cinemaId, emailVerified, q, sort } = {}) {
       const { column, direction } = resolveSort(sort, ADMIN_USER_SORT_COLUMNS, DEFAULT_SORT);
 
-      const baseQuery = db('users');
+      const baseQuery = db('users').whereNull('deleted_at');
       if (role) {
         baseQuery.where('role', role);
       }
@@ -71,7 +71,7 @@ export function createAdminUsersService({ db }) {
     },
 
     async getById(id) {
-      const row = await db('users').select(USER_SAFE_COLUMNS).where({ id }).first();
+      const row = await db('users').select(USER_SAFE_COLUMNS).where({ id }).whereNull('deleted_at').first();
       if (!row) {
         throw new HttpError(404, 'USER_NOT_FOUND', 'Không tìm thấy người dùng');
       }
@@ -86,7 +86,12 @@ export function createAdminUsersService({ db }) {
       return db.transaction(async (trx) => {
         // Khóa dòng người dùng trước rồi mới tới token, cùng thứ tự với `refresh()`: phiên đang làm mới phải
         // chờ hoặc đã commit xong, nên không token mới nào lọt qua lệnh thu hồi bên dưới.
-        const existing = await trx('users').select(USER_SAFE_COLUMNS).where({ id }).forUpdate().first();
+        const existing = await trx('users')
+          .select(USER_SAFE_COLUMNS)
+          .where({ id })
+          .whereNull('deleted_at')
+          .forUpdate()
+          .first();
         if (!existing) {
           throw new HttpError(404, 'USER_NOT_FOUND', 'Không tìm thấy người dùng');
         }
