@@ -98,15 +98,15 @@ Mật khẩu chung: `CinemaVN@2026` (chỉ dùng cho môi trường demo). Mọi
 | [docs/coverage-responsive-wcag-audit.md](./docs/coverage-responsive-wcag-audit.md) | Báo cáo Coverage (`services/api` >= 60%), Responsive 6 mốc và WCAG AA   |
 | [docs/deploy-cloud.md](./docs/deploy-cloud.md)                                     | Hướng dẫn triển khai Vercel, Render Free (Docker) và Supabase           |
 
-| Tài liệu                                                                               | Nội dung chính                                                          |
-| -------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| [docs/erd.md](./docs/erd.md)                                                           | Sơ đồ ERD, khóa ngoại, chính sách `ON DELETE` và chỉ mục PostgreSQL 17  |
-| [docs/security-checklist.md](./docs/security-checklist.md)                             | Kết quả kiểm thử 9 hạng mục bảo mật mục 3.1 và cơ chế S2S               |
-| [docs/db-performance-explain-analyze.md](./docs/db-performance-explain-analyze.md)     | Đo đạc `EXPLAIN (ANALYZE, BUFFERS)` và tối ưu truy vấn CSDL             |
-| [docs/frontend-performance-report.md](./docs/frontend-performance-report.md)           | Báo cáo tối ưu bundle React SPA và kết quả đo Lighthouse                |
-| [docs/csr-vs-ssr-comparison.md](./docs/csr-vs-ssr-comparison.md)                       | So sánh kiến trúc CSR (React SPA) và SSR (trang chia sẻ phim OpenGraph) |
-| [docs/coverage-responsive-wcag-audit.md](./docs/coverage-responsive-wcag-audit.md)     | Báo cáo Coverage (`services/api` >= 60%), Responsive 6 mốc và WCAG AA   |
-| [docs/deploy-cloud.md](./docs/deploy-cloud.md)                                         | Hướng dẫn triển khai Vercel, Render Free (Docker) và Supabase           |
+| Tài liệu                                                                           | Nội dung chính                                                          |
+| ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| [docs/erd.md](./docs/erd.md)                                                       | Sơ đồ ERD, khóa ngoại, chính sách `ON DELETE` và chỉ mục PostgreSQL 17  |
+| [docs/security-checklist.md](./docs/security-checklist.md)                         | Kết quả kiểm thử 9 hạng mục bảo mật mục 3.1 và cơ chế S2S               |
+| [docs/db-performance-explain-analyze.md](./docs/db-performance-explain-analyze.md) | Đo đạc `EXPLAIN (ANALYZE, BUFFERS)` và tối ưu truy vấn CSDL             |
+| [docs/frontend-performance-report.md](./docs/frontend-performance-report.md)       | Báo cáo tối ưu bundle React SPA và kết quả đo Lighthouse                |
+| [docs/csr-vs-ssr-comparison.md](./docs/csr-vs-ssr-comparison.md)                   | So sánh kiến trúc CSR (React SPA) và SSR (trang chia sẻ phim OpenGraph) |
+| [docs/coverage-responsive-wcag-audit.md](./docs/coverage-responsive-wcag-audit.md) | Báo cáo Coverage (`services/api` >= 60%), Responsive 6 mốc và WCAG AA   |
+| [docs/deploy-cloud.md](./docs/deploy-cloud.md)                                     | Hướng dẫn triển khai Vercel, Render Free (Docker) và Supabase           |
 
 ## Triển khai Cloud
 
