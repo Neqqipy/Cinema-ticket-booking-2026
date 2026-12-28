@@ -20,6 +20,16 @@ export const BOOKING_CREATE_RATE_LIMIT_WINDOW_MS = 60000;
 export const BOOKING_LOOKUP_RATE_LIMIT_MAX = 20;
 export const BOOKING_LOOKUP_RATE_LIMIT_WINDOW_MS = 60000;
 
+/** Ngưỡng thời gian tối thiểu trước giờ chiếu cho phép hủy vé (BR-05: mặc định 120 phút = 2 giờ). */
+export const BOOKING_CANCEL_MIN_MINUTES_DEFAULT = 120;
+
+/** Giới hạn tần suất mặc định cho API hủy vé (10 lượt / 60 giây). */
+export const BOOKING_CANCEL_RATE_LIMIT_MAX = 10;
+export const BOOKING_CANCEL_RATE_LIMIT_WINDOW_MS = 60000;
+
+/** Trạng thái xử lý hoàn tiền sau khi hủy vé. */
+export const BOOKING_REFUND_STATUSES = Object.freeze(['refunded', 'pending_reconciliation', 'not_applicable']);
+
 const optionalPhoneSchema = z.preprocess(
   (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
   phoneSchema.optional(),
@@ -242,3 +252,59 @@ export const MyBookingListResponseSchema = z
     meta: PaginationMetaSchema,
   })
   .openapi('MyBookingListResponse');
+
+const optionalEmailSchema = z.preprocess(
+  (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+  emailSchema.optional(),
+);
+
+const optionalCancelReasonSchema = z.preprocess(
+  (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+  z.string({ error: 'Lý do hủy vé phải là chuỗi ký tự' }).trim().max(255, 'Lý do hủy vé tối đa 255 ký tự').optional(),
+);
+
+/** Body của `POST /api/v1/bookings/cancel`: hủy vé cho cả Customer đăng nhập và Guest Checkout (Issue #43). */
+export const CancelBookingBodySchema = z
+  .object({
+    bookingCode: z
+      .string({ error: 'Mã đặt chỗ là bắt buộc' })
+      .trim()
+      .min(1, 'Vui lòng nhập mã đặt chỗ')
+      .max(64, 'Mã đặt chỗ quá dài')
+      .transform((value) => value.toUpperCase())
+      .openapi({
+        example: 'CVN-ABCD2345',
+        description: 'Mã đặt chỗ cần hủy (không phân biệt chữ hoa/thường)',
+      }),
+    email: optionalEmailSchema,
+    reason: optionalCancelReasonSchema,
+  })
+  .openapi('CancelBookingBody', {
+    description:
+      'Yêu cầu hủy vé theo chính sách (BR-05). Khách vãng lai bắt buộc truyền kèm email đặt vé; khách hàng đăng nhập xác thực qua Bearer token.',
+  });
+
+export const CancelBookingResultSchema = z
+  .object({
+    bookingCode: bookingCodeSchema,
+    status: z.literal('cancelled').openapi({ example: 'cancelled' }),
+    refundAmountVnd: z.number().int().min(0).openapi({ example: 279000 }),
+    refunded: z.boolean().openapi({
+      example: true,
+      description:
+        'true nếu Payment Service đã xác nhận hoàn tiền, false nếu đang chờ đối soát hoặc không có tiền hoàn',
+    }),
+    refundStatus: z.enum(BOOKING_REFUND_STATUSES).openapi({
+      example: 'refunded',
+      description: 'Trạng thái hoàn tiền: refunded | pending_reconciliation | not_applicable',
+    }),
+    releasedSeatCount: z.number().int().min(0).openapi({ example: 2 }),
+    cancelledAt: z.string().openapi({ example: '2026-12-26T10:00:00.000Z' }),
+  })
+  .openapi('CancelBookingResult');
+
+export const CancelBookingResponseSchema = z
+  .object({
+    data: CancelBookingResultSchema,
+  })
+  .openapi('CancelBookingResponse');

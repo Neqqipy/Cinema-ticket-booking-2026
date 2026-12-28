@@ -7,7 +7,7 @@ import { Separator } from '@/components/ui/separator';
 import { useAuth } from '@/features/auth/auth-context';
 import { isDevLoginEnabled } from '@/features/auth/dev-sessions';
 import { FormAlert } from '@/features/auth/FormAlert';
-import { GoogleSoonButton } from '@/features/auth/GoogleSoonButton';
+import { GoogleAuthButton } from '@/features/auth/GoogleAuthButton';
 import { resolvePostLoginPath } from '@/features/auth/login-route';
 import { LoginForm } from '@/features/auth/LoginForm';
 import { RegisterForm } from '@/features/auth/RegisterForm';
@@ -92,30 +92,48 @@ function OrDivider() {
   );
 }
 
+function AuthModeTabs({ isLogin, loginPath, registerPath }) {
+  const activeClass = 'rounded-md bg-primary py-2 text-primary-foreground shadow-sm transition-colors';
+  const inactiveClass =
+    'rounded-md py-2 text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none';
+
+  return (
+    <nav
+      aria-label="Đăng nhập hoặc đăng ký"
+      className="grid grid-cols-2 rounded-lg bg-secondary p-1 text-center text-xs font-bold"
+    >
+      {isLogin ? (
+        <span aria-current="page" className={activeClass}>
+          Đăng nhập
+        </span>
+      ) : (
+        <Link to={loginPath} replace className={inactiveClass}>
+          Đăng nhập
+        </Link>
+      )}
+      {isLogin ? (
+        <Link to={registerPath} replace className={inactiveClass}>
+          Đăng ký
+        </Link>
+      ) : (
+        <span aria-current="page" className={activeClass}>
+          Đăng ký
+        </span>
+      )}
+    </nav>
+  );
+}
+
 function LoginPanel({ registerPath }) {
   return (
     <>
       <h2 className="sr-only">Đăng nhập CineVN</h2>
-      <nav
-        aria-label="Đăng nhập hoặc đăng ký"
-        className="grid grid-cols-2 rounded-xl bg-secondary p-1 text-center text-xs font-bold"
-      >
-        <span aria-current="page" className="rounded-lg bg-card py-2 text-foreground shadow-sm">
-          Đăng nhập
-        </span>
-        <Link
-          to={registerPath}
-          replace
-          className="rounded-lg py-2 text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-        >
-          Đăng ký
-        </Link>
-      </nav>
+      <AuthModeTabs isLogin registerPath={registerPath} />
       <LoginForm />
       <OrDivider />
       <div className="space-y-2.5">
-        <GoogleSoonButton>Đăng nhập bằng Google</GoogleSoonButton>
-        <Button asChild variant="outline" className="w-full rounded-xl text-xs">
+        <GoogleAuthButton>Tiếp tục với Google</GoogleAuthButton>
+        <Button asChild variant="outline" className="w-full rounded-lg text-xs">
           <Link to={PATHS.showtimes}>Tiếp tục với tư cách khách</Link>
         </Button>
       </div>
@@ -127,18 +145,11 @@ function LoginPanel({ registerPath }) {
 function RegisterPanel({ loginPath }) {
   return (
     <>
-      <div className="space-y-1">
-        <h2 className="text-xl font-extrabold text-foreground">Đăng ký tài khoản</h2>
-        <p className="text-xs text-muted-foreground">
-          Đã có tài khoản?{' '}
-          <Link to={loginPath} replace className="font-bold text-primary hover:underline">
-            Đăng nhập
-          </Link>
-        </p>
-      </div>
+      <h2 className="sr-only">Đăng ký tài khoản CineVN</h2>
+      <AuthModeTabs isLogin={false} loginPath={loginPath} />
       <RegisterForm />
       <OrDivider />
-      <GoogleSoonButton>Đăng ký bằng Google</GoogleSoonButton>
+      <GoogleAuthButton>Tiếp tục với Google</GoogleAuthButton>
     </>
   );
 }
@@ -168,7 +179,7 @@ export function LoginPage({ mode = 'login' }) {
         <IntroNote isLogin={isLogin} />
       </div>
 
-      <Card className="w-full max-w-md justify-self-center rounded-2xl md:justify-self-end">
+      <Card className="w-full max-w-md justify-self-center rounded-xl md:justify-self-end">
         <CardContent className="space-y-5 p-5 sm:p-6">
           {isLogin ? (
             <LoginPanel registerPath={`${PATHS.register}${search}`} />

@@ -15,7 +15,7 @@ import {
   resolveToken,
 } from './bot-utils.mjs';
 
-const REVIEW_MILESTONES = REMINDER_MILESTONES.filter((m) => m.key === '1h' || m.key === '4h');
+const REVIEW_MILESTONES = REMINDER_MILESTONES.filter((m) => m.key === 'overdue' || m.key === '1h' || m.key === '4h');
 
 const BOT_MARKER = '<!-- bot:review-reminder -->';
 
@@ -43,7 +43,7 @@ const QUERY = `
           closingIssuesReferences(first: 5) {
             nodes { number body }
           }
-          comments(last: 25) {
+          comments(last: 100) {
             nodes { body createdAt }
           }
         }
@@ -133,7 +133,7 @@ async function main() {
     if (opts.prFilter && pr.number !== opts.prFilter) continue;
 
     const linkedIssue = pr.closingIssuesReferences?.nodes?.[0] || null;
-    const meta = linkedIssue ? extractIssueMeta(linkedIssue.body, now.year) : {};
+    const meta = linkedIssue ? extractIssueMeta(linkedIssue.body, now.year, now.utcMs) : {};
     const requestedReviewer = pr.reviewRequests?.nodes?.[0]?.requestedReviewer?.login || null;
     const authorLogin = pr.author?.login || meta.ownerLogin || null;
     const reviewerLogin = requestedReviewer || meta.reviewerLogin || null;

@@ -1,5 +1,6 @@
 import { Outlet, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { CustomerLayout } from '@/components/layout/CustomerLayout';
+import { AssistantWidget } from '@/features/assistant/AssistantWidget';
 import { useAuth } from '@/features/auth/auth-context';
 import { AREA_ROLES, hasAnyRole } from '@/features/auth/roles';
 import { useSignOut } from '@/features/auth/use-sign-out';
@@ -43,7 +44,7 @@ export function PublicShell() {
       onSearchChange={onSearchChange}
       user={user}
       isRestoring={isRestoring}
-      accountPath={hasAnyRole(user, AREA_ROLES.account) ? PATHS.accountProfile : undefined}
+      accountPath={hasAnyRole(user, AREA_ROLES.profile) ? PATHS.accountProfile : undefined}
       opsPath={hasAnyRole(user, AREA_ROLES.ops) ? getHomePathForRole(user.role) : undefined}
       loginPath={location.pathname === PATHS.login ? `${PATHS.login}${location.search}` : buildLoginPath(location)}
       onSignOut={signOut}
@@ -51,6 +52,7 @@ export function PublicShell() {
       <BookingProvider user={user}>
         <Outlet />
       </BookingProvider>
+      <AssistantWidget key={user?.id ?? 'guest'} />
     </CustomerLayout>
   );
 }

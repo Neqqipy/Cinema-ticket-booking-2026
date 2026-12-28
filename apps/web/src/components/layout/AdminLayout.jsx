@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, NavLink } from 'react-router';
-import { ArrowLeft, LogOut, Menu } from 'lucide-react';
+import { ArrowLeft, LogOut, Menu, User } from 'lucide-react';
 import { BrandLogo } from '@/components/layout/BrandLogo';
 import { ThemeToggle } from '@/components/theme/ThemeToggle';
 import { Button } from '@/components/ui/button';
@@ -8,16 +8,25 @@ import { Separator } from '@/components/ui/separator';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { cn } from '@/lib/utils';
 
-function SidebarContent({ navItems, backTo, onNavigate, user, roleLabel, onSignOut, showThemeToggle = false }) {
+function SidebarContent({
+  navItems,
+  backTo,
+  profileTo,
+  onNavigate,
+  user,
+  roleLabel,
+  onSignOut,
+  showThemeToggle = false,
+}) {
   return (
-    <div className="flex h-full flex-col justify-between gap-6">
-      <div className="space-y-6">
-        <div className="flex items-center justify-between gap-2">
+    <div className="flex h-full min-h-0 flex-col justify-between gap-6">
+      <div className="flex min-h-0 flex-1 flex-col gap-6">
+        <div className="flex shrink-0 items-center justify-between gap-2">
           <BrandLogo variant="ops" subtitle="Staff · Manager · Admin" />
           {showThemeToggle ? <ThemeToggle /> : null}
         </div>
 
-        <nav aria-label="Điều hướng quản trị" className="flex flex-col gap-1">
+        <nav aria-label="Điều hướng quản trị" className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto">
           {navItems.map((item) => {
             const Icon = item.icon;
             return (
@@ -42,13 +51,21 @@ function SidebarContent({ navItems, backTo, onNavigate, user, roleLabel, onSignO
         </nav>
       </div>
 
-      <div className="space-y-3">
+      <div className="shrink-0 space-y-3">
         <Separator />
         {user ? (
           <div className="min-w-0 px-1">
             <p className="truncate text-xs font-semibold text-foreground">{user.fullName}</p>
             {roleLabel ? <p className="truncate text-[11px] text-muted-foreground">{roleLabel}</p> : null}
           </div>
+        ) : null}
+        {profileTo && user ? (
+          <Button asChild variant="outline" size="sm" className="w-full justify-start">
+            <Link to={profileTo} onClick={onNavigate}>
+              <User className="size-3.5" aria-hidden="true" />
+              <span>Hồ sơ cá nhân</span>
+            </Link>
+          </Button>
         ) : null}
         {backTo ? (
           <Button asChild variant="outline" size="sm" className="w-full justify-start">
@@ -78,10 +95,10 @@ function SidebarContent({ navItems, backTo, onNavigate, user, roleLabel, onSignO
   );
 }
 
-export function AdminLayout({ children, navItems = [], backTo, user = null, roleLabel, onSignOut }) {
+export function AdminLayout({ children, navItems = [], backTo, profileTo, user = null, roleLabel, onSignOut }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const closeSidebar = () => setSidebarOpen(false);
-  const sidebarProps = { navItems, backTo, user, roleLabel, onSignOut };
+  const sidebarProps = { navItems, backTo, profileTo, user, roleLabel, onSignOut };
 
   return (
     <div className="flex min-h-screen flex-col bg-background text-foreground lg:flex-row">
@@ -93,7 +110,7 @@ export function AdminLayout({ children, navItems = [], backTo, user = null, role
       </a>
 
       {/* Desktop Sidebar */}
-      <aside className="hidden w-64 shrink-0 border-r border-border bg-card p-5 dark:bg-[#111015] lg:flex lg:flex-col">
+      <aside className="hidden w-64 shrink-0 border-r border-border bg-card p-5 dark:bg-[#111015] lg:sticky lg:top-0 lg:flex lg:h-screen lg:flex-col lg:overflow-hidden">
         <SidebarContent {...sidebarProps} showThemeToggle />
       </aside>
 

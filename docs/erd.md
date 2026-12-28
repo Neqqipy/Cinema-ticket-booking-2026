@@ -25,6 +25,9 @@ erDiagram
         varchar role
         uuid cinema_id FK "FK added in #6"
         timestamptz email_verified_at
+        varchar google_sub UK "#122"
+        text avatar_url "data URL (#133)"
+        timestamptz deleted_at "soft delete (#133)"
         timestamptz created_at
         timestamptz updated_at
     }
@@ -196,6 +199,7 @@ erDiagram
         int amount_vnd
         varchar status
         varchar provider_ref
+        varchar refund_idempotency_key "#143"
         timestamptz paid_at
         timestamptz refunded_at
     }

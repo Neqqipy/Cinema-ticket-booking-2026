@@ -1,5 +1,5 @@
 import { authStore } from '@/features/auth/auth-store';
-import { getCoreApiBaseUrl } from '@/lib/api-client';
+import { apiRequest, getCoreApiBaseUrl } from '@/lib/api-client';
 
 export { getCoreApiBaseUrl };
 
@@ -42,13 +42,39 @@ async function throwIfError(response) {
   });
 }
 
+function toSeatMapApiError(err) {
+  if (err instanceof SeatMapApiError) return err;
+  if (err && typeof err === 'object' && typeof err.status === 'number') {
+    return new SeatMapApiError({
+      status: err.status,
+      code: err.code,
+      message: err.message,
+      details: err.details,
+    });
+  }
+  return err;
+}
+
 /**
  * Lấy trạng thái sơ đồ ghế trực tiếp của một suất chiếu (`GET /api/v1/showtimes/:id/seats`).
  */
-export async function fetchShowtimeSeats(showtimeId, { holdToken, signal, fetchImpl = fetch } = {}) {
+export async function fetchShowtimeSeats(showtimeId, { holdToken, signal, fetchImpl } = {}) {
   const headers = { Accept: 'application/json' };
   if (holdToken) {
     headers['X-Hold-Token'] = holdToken;
+  }
+
+  if (!fetchImpl) {
+    try {
+      const payload = await apiRequest(`/showtimes/${encodeURIComponent(showtimeId)}/seats`, {
+        method: 'GET',
+        headers,
+        signal,
+      });
+      return payload?.data ?? null;
+    } catch (err) {
+      throw toSeatMapApiError(err);
+    }
   }
 
   const response = await fetchImpl(`${getCoreApiBaseUrl()}/showtimes/${encodeURIComponent(showtimeId)}/seats`, {
@@ -63,6 +89,23 @@ export async function fetchShowtimeSeats(showtimeId, { holdToken, signal, fetchI
 }
 
 async function postHoldOnce({ showtimeId, seatIds, holdToken, accessToken, fetchImpl }) {
+  const body = { showtimeId, seatIds };
+  if (holdToken) {
+    body.holdToken = holdToken;
+  }
+
+  if (!fetchImpl && accessToken === undefined) {
+    try {
+      const payload = await apiRequest('/holds', {
+        method: 'POST',
+        body,
+      });
+      return payload?.data ?? null;
+    } catch (err) {
+      throw toSeatMapApiError(err);
+    }
+  }
+
   const headers = {
     Accept: 'application/json',
     'Content-Type': 'application/json',
@@ -72,12 +115,8 @@ async function postHoldOnce({ showtimeId, seatIds, holdToken, accessToken, fetch
     headers.Authorization = `Bearer ${resolvedToken}`;
   }
 
-  const body = { showtimeId, seatIds };
-  if (holdToken) {
-    body.holdToken = holdToken;
-  }
-
-  const response = await fetchImpl(`${getCoreApiBaseUrl()}/holds`, {
+  const resolvedFetch = fetchImpl ?? fetch;
+  const response = await resolvedFetch(`${getCoreApiBaseUrl()}/holds`, {
     method: 'POST',
     headers,
     body: JSON.stringify(body),
@@ -93,7 +132,7 @@ async function postHoldOnce({ showtimeId, seatIds, holdToken, accessToken, fetch
  * Nếu `holdToken` cũ đã hết hạn hoặc không còn tồn tại (`409 HOLD_SESSION_NOT_FOUND`),
  * tự động bỏ `holdToken` và thử lại tối đa 1 lần để tạo phiên mới liền mạch.
  */
-export async function createSeatHold({ showtimeId, seatIds, holdToken, accessToken, fetchImpl = fetch }) {
+export async function createSeatHold({ showtimeId, seatIds, holdToken, accessToken, fetchImpl }) {
   try {
     return await postHoldOnce({ showtimeId, seatIds, holdToken, accessToken, fetchImpl });
   } catch (err) {
@@ -107,8 +146,21 @@ export async function createSeatHold({ showtimeId, seatIds, holdToken, accessTok
 /**
  * Nhả ghế tạm thời theo `holdToken` (`DELETE /api/v1/holds/:holdToken`).
  */
-export async function releaseSeatHold({ holdToken, showtimeId, accessToken, fetchImpl = fetch }) {
+export async function releaseSeatHold({ holdToken, showtimeId, accessToken, fetchImpl }) {
   if (!holdToken) return;
+
+  if (!fetchImpl && accessToken === undefined) {
+    try {
+      await apiRequest(`/holds/${encodeURIComponent(holdToken)}`, {
+        method: 'DELETE',
+        query: showtimeId ? { showtimeId } : undefined,
+      });
+      return;
+    } catch (err) {
+      throw toSeatMapApiError(err);
+    }
+  }
+
   const headers = { Accept: 'application/json' };
   const resolvedToken = resolveAccessToken(accessToken);
   if (resolvedToken) {
@@ -116,7 +168,8 @@ export async function releaseSeatHold({ holdToken, showtimeId, accessToken, fetc
   }
 
   const query = showtimeId ? `?${new URLSearchParams({ showtimeId })}` : '';
-  const response = await fetchImpl(`${getCoreApiBaseUrl()}/holds/${encodeURIComponent(holdToken)}${query}`, {
+  const resolvedFetch = fetchImpl ?? fetch;
+  const response = await resolvedFetch(`${getCoreApiBaseUrl()}/holds/${encodeURIComponent(holdToken)}${query}`, {
     method: 'DELETE',
     headers,
   });

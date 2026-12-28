@@ -48,6 +48,11 @@ export function vnDateTimeLocalToIsoUtc(localValue) {
     return null;
   }
   const [, datePart, hmPart, secPart] = match;
+  const [y, m, d] = datePart.split('-').map((n) => Number.parseInt(n, 10));
+  const calCheck = new Date(Date.UTC(y, m - 1, d));
+  if (calCheck.getUTCFullYear() !== y || calCheck.getUTCMonth() !== m - 1 || calCheck.getUTCDate() !== d) {
+    return null;
+  }
   const seconds = secPart ?? '00';
   const parsed = new Date(`${datePart}T${hmPart}:${seconds}+07:00`);
   if (Number.isNaN(parsed.getTime())) {

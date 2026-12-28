@@ -69,14 +69,24 @@ export function nowVietnam() {
 
 /**
  * Parse `DD/MM (HH:mm)` or `DD/MM/YYYY (HH:mm)` in UTC+7 into UTC ms timestamp.
+ * Khi không ghi năm cụ thể, nếu tháng mục tiêu là tháng 1-2 trong khi thời điểm tham chiếu là tháng 11-12,
+ * tự động cộng năm sang năm kế tiếp để tránh lỗi lùi năm.
  */
-export function parseVnDayTime(dayMonthRaw, timeRaw, defaultYear = 2026) {
+export function parseVnDayTime(dayMonthRaw, timeRaw, defaultYear = 2026, referenceUtcMs = null) {
   if (!dayMonthRaw) return null;
   const dm = dayMonthRaw.match(/(\d{1,2})\/(\d{1,2})(?:\/(\d{4}))?/);
   if (!dm) return null;
   const day = Number(dm[1]);
   const month = Number(dm[2]);
-  const year = dm[3] ? Number(dm[3]) : defaultYear;
+  let year = dm[3] ? Number(dm[3]) : defaultYear;
+
+  if (!dm[3] && typeof referenceUtcMs === 'number' && Number.isFinite(referenceUtcMs)) {
+    const refVn = new Date(referenceUtcMs + TZ_OFFSET_MS);
+    const refMonth = refVn.getUTCMonth() + 1;
+    if (refMonth >= 11 && month <= 2) {
+      year = refVn.getUTCFullYear() + 1;
+    }
+  }
 
   const tm = (timeRaw || '').match(/(\d{1,2}):(\d{2})/);
   const hh = tm ? Number(tm[1]) : 23;
@@ -89,6 +99,10 @@ export function parseVnDayTime(dayMonthRaw, timeRaw, defaultYear = 2026) {
   };
 }
 
+function escapeRegExp(str) {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 export function resolveMemberLogin(raw) {
   if (!raw) return null;
   const cleaned = raw
@@ -96,7 +110,9 @@ export function resolveMemberLogin(raw) {
     .trim()
     .toLowerCase();
   for (const [key, login] of MEMBER_LOGINS.entries()) {
-    if (cleaned === key || cleaned.includes(key)) return login;
+    if (cleaned === key) return login;
+    const boundaryRe = new RegExp(`(?:^|[^a-z0-9_-])${escapeRegExp(key)}(?:$|[^a-z0-9_-])`, 'i');
+    if (boundaryRe.test(cleaned)) return login;
   }
   return null;
 }
@@ -104,7 +120,7 @@ export function resolveMemberLogin(raw) {
 /**
  * Extract assignee, reviewer, dependencies, and 3-stage deadlines from issue body.
  */
-export function extractIssueMeta(body, defaultYear = 2026) {
+export function extractIssueMeta(body, defaultYear = 2026, referenceUtcMs = null) {
   const text = (body || '').replace(/\r\n/g, '\n');
 
   const ownerMatch = text.match(/Người phụ trách:\*\*\s*([^\n]+)/i) || text.match(/([@a-zA-Z0-9_-]+)\)?\s+làm\b/i);
@@ -123,7 +139,7 @@ export function extractIssueMeta(body, defaultYear = 2026) {
     text.match(/(?:merge\s+trước|Hạn\s+Done)\s+(\d{1,2}\/\d{1,2}(?:\/\d{4})?)\s+(\d{1,2}:\d{2})/i);
 
   const blockedByNumbers = [];
-  if (blockedMatch && !/^—|^-|không/i.test(blockedMatch[1].trim())) {
+  if (blockedMatch && !/^(?:—|-|không\b)/i.test(blockedMatch[1].trim())) {
     for (const m of blockedMatch[1].matchAll(/#(\d+)/g)) {
       blockedByNumbers.push(Number(m[1]));
     }
@@ -133,9 +149,9 @@ export function extractIssueMeta(body, defaultYear = 2026) {
     ownerLogin: resolveMemberLogin(ownerMatch?.[1]),
     reviewerLogin: resolveMemberLogin(reviewerMatch?.[1]),
     blockedByNumbers,
-    prDeadline: prMatch ? parseVnDayTime(prMatch[1], prMatch[2], defaultYear) : null,
-    reviewDeadline: reviewMatch ? parseVnDayTime(reviewMatch[1], reviewMatch[2], defaultYear) : null,
-    mergeDeadline: mergeMatch ? parseVnDayTime(mergeMatch[1], mergeMatch[2], defaultYear) : null,
+    prDeadline: prMatch ? parseVnDayTime(prMatch[1], prMatch[2], defaultYear, referenceUtcMs) : null,
+    reviewDeadline: reviewMatch ? parseVnDayTime(reviewMatch[1], reviewMatch[2], defaultYear, referenceUtcMs) : null,
+    mergeDeadline: mergeMatch ? parseVnDayTime(mergeMatch[1], mergeMatch[2], defaultYear, referenceUtcMs) : null,
   };
 }
 
@@ -189,9 +205,13 @@ export async function githubGraphql(token, query, variables = {}) {
     },
     body: JSON.stringify({ query, variables }),
   });
+  if (!res.ok) {
+    const text = await res.text();
+    throw new Error(`GitHub GraphQL HTTP ${res.status}: ${text}`);
+  }
   const payload = await res.json();
-  if (!res.ok || payload.errors?.length) {
-    throw new Error(`GitHub GraphQL error: ${JSON.stringify(payload.errors || payload)}`);
+  if (payload.errors?.length) {
+    throw new Error(`GitHub GraphQL error: ${JSON.stringify(payload.errors)}`);
   }
   return payload.data;
 }

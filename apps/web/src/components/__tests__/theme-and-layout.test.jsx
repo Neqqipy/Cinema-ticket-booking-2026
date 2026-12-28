@@ -62,10 +62,10 @@ describe('Theme system and responsive layouts', () => {
     expect(screen.getByText('19:30')).toBeInTheDocument();
     expect(screen.getByText('9,2')).toBeInTheDocument();
 
-    const adminLink = screen.getByRole('link', { name: /Quản trị/i });
+    const adminLink = screen.getByRole('link', { name: 'Quản trị' });
     await user.click(adminLink);
 
-    expect(await screen.findByRole('heading', { name: 'Bảng điều khiển' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Thống kê doanh thu và tỉ lệ lấp đầy' })).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Bộ lọc thống kê' })).toBeInTheDocument();
 
     const backLink = screen.getByRole('link', { name: /Về trang Khách hàng/i });

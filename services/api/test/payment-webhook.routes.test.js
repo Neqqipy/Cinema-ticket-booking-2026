@@ -370,12 +370,14 @@ describe('POST /api/v1/webhooks/payment routes & HMAC verification (Task #30)', 
     expect(res.status).toBe(200);
     expect(paymentClient.refund).toHaveBeenCalledWith(SAMPLE_PAYLOAD.transactionId, {
       reason: 'LATE_PAYMENT_BOOKING_EXPIRED',
+      idempotencyKey: `late-refund:${SAMPLE_PAYLOAD.eventId}`,
     });
     expect(onLatePaymentRefunded).toHaveBeenCalledWith(
       expect.objectContaining({
         bookingCode: SAMPLE_PAYLOAD.bookingCode,
         transactionId: SAMPLE_PAYLOAD.transactionId,
         refunded: true,
+        reconciliationRequired: false,
       }),
     );
   });

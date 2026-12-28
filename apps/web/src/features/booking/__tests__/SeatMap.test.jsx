@@ -139,9 +139,16 @@ function buildSampleSeats() {
   ];
 }
 
-function StatefulSeatMap({ seats = buildSampleSeats(), initialSelected = [] }) {
+function StatefulSeatMap({ seats = buildSampleSeats(), initialSelected = [], maxSeatsPerSelection }) {
   const [selected, setSelected] = useState(initialSelected);
-  return <SeatMap seats={seats} selectedSeatIds={selected} onSelectionChange={setSelected} />;
+  return (
+    <SeatMap
+      seats={seats}
+      selectedSeatIds={selected}
+      onSelectionChange={setSelected}
+      maxSeatsPerSelection={maxSeatsPerSelection}
+    />
+  );
 }
 
 function jsonResponse(body, status = 200) {
@@ -267,6 +274,28 @@ describe('SeatMap component (Task #23)', () => {
     await user.keyboard(' ');
     expect(a1).toHaveAttribute('aria-pressed', 'false');
   });
+
+  it('báo cảnh báo tiếng Việt trong role="alert" khi chọn vượt quá maxSeats và ẩn khi bỏ chọn bớt', async () => {
+    const user = userEvent.setup();
+    render(<StatefulSeatMap maxSeatsPerSelection={2} />);
+
+    const a1 = screen.getByRole('button', { name: 'Ghế A1, Ghế thường, Còn trống' });
+    const a2 = screen.getByRole('button', { name: 'Ghế A2, Ghế thường, Còn trống' });
+    const a3 = screen.getByRole('button', { name: 'Ghế A3, Ghế thường, Còn trống' });
+
+    await user.click(a1);
+    await user.click(a2);
+    await user.click(a3);
+
+    expect(a1).toHaveAttribute('aria-pressed', 'true');
+    expect(a2).toHaveAttribute('aria-pressed', 'true');
+    expect(a3).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('alert')).toHaveTextContent(/tối đa 2 ghế/i);
+
+    await user.click(a1);
+    expect(a1).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByRole('alert')).not.toHaveTextContent(/tối đa 2 ghế/i);
+  });
 });
 
 describe('SeatSelectionPage & seat-map-api (đồng bộ polling & giữ/nhả ghế)', () => {
@@ -315,7 +344,7 @@ describe('SeatSelectionPage & seat-map-api (đồng bộ polling & giữ/nhả g
             showtimeId: SHOWTIME_ID,
             auditoriumId: '22222222-2222-4222-8222-222222222201',
             format: '2D',
-            startsAt: '2026-12-25T12:00:00.000Z',
+            startsAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
             status: 'on_sale',
             summary: { total: 3, available: 3, held: 0, booked: 0, unavailable: 0 },
             seats: seatsState,
@@ -505,7 +534,7 @@ describe('SeatSelectionPage & seat-map-api (đồng bộ polling & giữ/nhả g
             showtimeId: SHOWTIME_ID,
             auditoriumId: '22222222-2222-4222-8222-222222222201',
             format: '2D',
-            startsAt: '2026-12-25T12:00:00.000Z',
+            startsAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
             status: 'on_sale',
             summary: { total: 4, available: 4, held: 0, booked: 0, unavailable: 0 },
             seats: baseSeats,
@@ -586,5 +615,77 @@ describe('SeatSelectionPage & seat-map-api (đồng bộ polling & giữ/nhả g
       ([url, init]) => init?.method === 'DELETE' && String(url).includes('/holds/'),
     );
     expect(deleteHoldCall?.[1]?.headers?.Authorization).toBe('Bearer jwt-customer-token-23');
+  });
+
+  it('hiển thị thông báo lỗi từ server (409 SEAT_ALREADY_HELD) trong role="alert" khi giữ ghế thất bại', async () => {
+    const user = userEvent.setup();
+    const fetchMock = vi.fn(async (url, init) => {
+      if (String(url).includes('/seats')) {
+        return jsonResponse({
+          data: {
+            showtimeId: SHOWTIME_ID,
+            auditoriumId: '22222222-2222-4222-8222-222222222201',
+            format: '2D',
+            startsAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
+            status: 'on_sale',
+            summary: { total: 2, available: 2, held: 0, booked: 0, unavailable: 0 },
+            seats: [
+              {
+                id: 'A1',
+                rowLabel: 'A',
+                seatNumber: 1,
+                seatType: 'standard',
+                coupleGroup: null,
+                isActive: true,
+                status: 'available',
+                heldByMe: false,
+                holdExpiresAt: null,
+              },
+              {
+                id: 'A2',
+                rowLabel: 'A',
+                seatNumber: 2,
+                seatType: 'standard',
+                coupleGroup: null,
+                isActive: true,
+                status: 'available',
+                heldByMe: false,
+                holdExpiresAt: null,
+              },
+            ],
+          },
+        });
+      }
+      if (init?.method === 'POST' && String(url).endsWith('/holds')) {
+        return jsonResponse(
+          { error: { code: 'SEAT_ALREADY_HELD', message: 'Ghế A1 vừa có khách khác giữ trước' } },
+          409,
+        );
+      }
+      return jsonResponse({ error: { code: 'NOT_FOUND', message: 'Not found' } }, 404);
+    });
+
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+
+    render(
+      <MemoryRouter initialEntries={[`/showtimes/${SHOWTIME_ID}/seats`]}>
+        <QueryClientProvider client={queryClient}>
+          <BookingProvider>
+            <SeatSelectionPage showtimeId={SHOWTIME_ID} pollIntervalMs={false} fetchImpl={fetchMock} />
+          </BookingProvider>
+        </QueryClientProvider>
+      </MemoryRouter>,
+    );
+
+    await user.click(await screen.findByRole('button', { name: 'Ghế A1, Ghế thường, Còn trống' }));
+    await user.click(screen.getByRole('button', { name: 'Ghế A2, Ghế thường, Còn trống' }));
+    await user.click(screen.getByRole('button', { name: /giữ ghế đã chọn/i }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent(/Ghế A1 vừa có khách khác giữ trước/i);
+    });
+    expect(screen.getByRole('button', { name: /giữ ghế đã chọn/i })).toBeEnabled();
   });
 });

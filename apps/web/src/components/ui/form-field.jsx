@@ -6,7 +6,7 @@ export function FormField({ id, label, required = false, error, hint, className,
       <label htmlFor={id} className="text-sm font-medium text-foreground">
         {label}
         {required ? (
-          <span className="ml-0.5 text-destructive" aria-hidden="true">
+          <span className="ml-0.5 text-destructive dark:text-red-400" aria-hidden="true">
             *
           </span>
         ) : null}
@@ -18,7 +18,7 @@ export function FormField({ id, label, required = false, error, hint, className,
         </p>
       ) : null}
       {error ? (
-        <p id={`${id}-error`} role="alert" className="text-xs font-medium text-destructive">
+        <p id={`${id}-error`} role="alert" className="text-xs font-medium text-destructive dark:text-red-400">
           {error}
         </p>
       ) : null}

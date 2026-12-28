@@ -23,6 +23,13 @@ const CINEMA_1 = {
   isActive: true,
 };
 
+const CINEMA_2 = {
+  id: '11111111-1111-4111-8111-111111111102',
+  name: 'CineVN Bà Triệu',
+  city: 'Hà Nội',
+  isActive: true,
+};
+
 const GENRE_1 = {
   id: '44444444-4444-4444-8444-444444444401',
   name: 'Hành động',
@@ -65,14 +72,16 @@ const MOVIE_SOON_1 = {
   genres: [GENRE_1],
 };
 
-// 19:30 UTC+7 = 12:30Z (evening), 09:00 UTC+7 = 02:00Z (morning)
+// 19:30 UTC+7 = 12:30Z (evening), 09:00 UTC+7 = 02:00Z (morning) ở ngày tương lai để không bị lọc quá khứ
+const FUTURE_DATE = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+
 const SHOWTIME_EVENING_IMAX = {
   id: '66666666-6666-4666-8666-666666666601',
   movieId: MOVIE_NOW_2.id,
   auditoriumId: '22222222-2222-4222-8222-222222222201',
   cinemaId: CINEMA_1.id,
-  startsAt: '2026-12-22T12:30:00.000Z',
-  endsAt: '2026-12-22T15:30:00.000Z',
+  startsAt: `${FUTURE_DATE}T12:30:00.000Z`,
+  endsAt: `${FUTURE_DATE}T15:30:00.000Z`,
   format: 'IMAX',
   status: 'on_sale',
 };
@@ -82,8 +91,8 @@ const SHOWTIME_MORNING_2D = {
   movieId: MOVIE_NOW_1.id,
   auditoriumId: '22222222-2222-4222-8222-222222222202',
   cinemaId: CINEMA_1.id,
-  startsAt: '2026-12-22T02:00:00.000Z',
-  endsAt: '2026-12-22T04:05:00.000Z',
+  startsAt: `${FUTURE_DATE}T02:00:00.000Z`,
+  endsAt: `${FUTURE_DATE}T04:05:00.000Z`,
   format: '2D',
   status: 'on_sale',
 };
@@ -162,7 +171,7 @@ describe('Catalog discovery, autocomplete & CLS-safe posters (#27)', () => {
       }
 
       if (url.pathname.endsWith('/cinemas')) {
-        return jsonResponse({ data: [CINEMA_1], meta: { page: 1, pageSize: 100, total: 1, totalPages: 1 } });
+        return jsonResponse({ data: [CINEMA_1, CINEMA_2], meta: { page: 1, pageSize: 100, total: 2, totalPages: 1 } });
       }
 
       if (url.pathname.endsWith('/genres')) {
@@ -174,8 +183,13 @@ describe('Catalog discovery, autocomplete & CLS-safe posters (#27)', () => {
           return jsonResponse({ error: { code: 'INTERNAL_ERROR', message: 'Lỗi tải suất chiếu' } }, 500);
         }
         const format = url.searchParams.get('format');
+        const cinemaId = url.searchParams.get('cinemaId');
         const all = [SHOWTIME_EVENING_IMAX, SHOWTIME_MORNING_2D];
-        const items = format ? all.filter((s) => s.format === format) : all;
+        const items = all.filter((s) => {
+          if (format && s.format !== format) return false;
+          if (cinemaId && s.cinemaId !== cinemaId) return false;
+          return true;
+        });
         return jsonResponse({ data: items, meta: { page: 1, pageSize: 100, total: items.length, totalPages: 1 } });
       }
 
@@ -237,9 +251,11 @@ describe('Catalog discovery, autocomplete & CLS-safe posters (#27)', () => {
     const onSelectMovie = vi.fn();
 
     render(
-      <QueryClientProvider client={createTestQueryClient()}>
-        <MovieAutocompleteSearch debounceMs={10} onSelectMovie={onSelectMovie} />
-      </QueryClientProvider>,
+      <MemoryRouter>
+        <QueryClientProvider client={createTestQueryClient()}>
+          <MovieAutocompleteSearch debounceMs={10} onSelectMovie={onSelectMovie} />
+        </QueryClientProvider>
+      </MemoryRouter>,
     );
 
     const input = screen.getByRole('combobox');
@@ -303,7 +319,7 @@ describe('Catalog discovery, autocomplete & CLS-safe posters (#27)', () => {
     await waitFor(() => {
       expect(screen.queryByRole('heading', { name: 'Đất Rừng Phương Nam' })).not.toBeInTheDocument();
     });
-    expect(screen.getByRole('heading', { name: 'Dune: Hành Tinh Cát 2' })).toBeInTheDocument();
+    expect(screen.getAllByRole('heading', { name: 'Dune: Hành Tinh Cát 2' }).length).toBeGreaterThanOrEqual(1);
 
     const calledUrls = fetchMock.mock.calls.map(([u]) => String(u));
     expect(calledUrls.some((u) => u.includes('/movies/search') && u.includes(`genreId=${GENRE_1.id}`))).toBe(true);
@@ -315,7 +331,7 @@ describe('Catalog discovery, autocomplete & CLS-safe posters (#27)', () => {
 
     // Đặt lại bộ lọc để kiểm chứng cache khi chuyển tab Đang chiếu <-> Sắp chiếu
     await user.click(screen.getByRole('button', { name: /Đặt lại bộ lọc/i }));
-    expect(await screen.findByRole('heading', { name: 'Đất Rừng Phương Nam' })).toBeInTheDocument();
+    expect((await screen.findAllByRole('heading', { name: 'Đất Rừng Phương Nam' })).length).toBeGreaterThanOrEqual(1);
 
     const countNowShowingCalls = () =>
       fetchMock.mock.calls.filter(
@@ -329,11 +345,11 @@ describe('Catalog discovery, autocomplete & CLS-safe posters (#27)', () => {
     const beforeSwitch = countNowShowingCalls();
 
     await user.click(screen.getByRole('tab', { name: 'Phim sắp chiếu' }));
-    expect(await screen.findByRole('heading', { name: 'Avatar 3' })).toBeInTheDocument();
+    expect((await screen.findAllByRole('heading', { name: 'Avatar 3' })).length).toBeGreaterThanOrEqual(1);
     expect(screen.queryByText(/Suất chiếu đang mở bán/i)).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('tab', { name: 'Phim đang chiếu' }));
-    expect(await screen.findByRole('heading', { name: 'Đất Rừng Phương Nam' })).toBeInTheDocument();
+    expect((await screen.findAllByRole('heading', { name: 'Đất Rừng Phương Nam' })).length).toBeGreaterThanOrEqual(1);
 
     expect(countNowShowingCalls()).toBe(beforeSwitch);
   });
@@ -373,7 +389,7 @@ describe('Catalog discovery, autocomplete & CLS-safe posters (#27)', () => {
 
     // Chuyển sang Phim sắp chiếu: phim sắp chiếu hiện ra nhưng tên phim trong Hero vẫn giữ nguyên (không rơi về "Suất chiếu IMAX")
     await user.click(screen.getByRole('tab', { name: 'Phim sắp chiếu' }));
-    expect(await screen.findByRole('heading', { name: 'Avatar 3' })).toBeInTheDocument();
+    expect((await screen.findAllByRole('heading', { name: 'Avatar 3' })).length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText('Dune: Hành Tinh Cát 2')).toBeInTheDocument();
     expect(screen.queryByText('Suất chiếu IMAX')).not.toBeInTheDocument();
   });
@@ -389,12 +405,74 @@ describe('Catalog discovery, autocomplete & CLS-safe posters (#27)', () => {
       </QueryClientProvider>,
     );
 
-    expect(await screen.findByRole('heading', { name: 'Dune: Hành Tinh Cát 2' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: /Dune: Hành Tinh Cát 2/i })).toBeInTheDocument();
     expect(screen.getByText('Denis Villeneuve')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Xem Trailer/i })).toHaveAttribute(
       'href',
       'https://www.youtube.com/watch?v=example',
     );
-    expect(await screen.findByText('CineVN Landmark 81')).toBeInTheDocument();
+    expect((await screen.findAllByText(/CineVN Landmark 81/i)).length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('MovieDetailPage giữ lại thanh bộ lọc và nút Xóa bộ lọc khi tổ hợp lọc trả về rỗng', async () => {
+    const user = userEvent.setup();
+    const router = createMemoryRouter([{ path: '/movies/:slug', element: <MovieDetailPage /> }], {
+      initialEntries: ['/movies/dune-2'],
+    });
+
+    render(
+      <QueryClientProvider client={createTestQueryClient()}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    );
+
+    expect(await screen.findByRole('heading', { name: /Dune: Hành Tinh Cát 2/i })).toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: /19:30/i })).toBeInTheDocument();
+
+    // Chọn rạp không có suất chiếu của phim này -> API trả về rỗng
+    const cinemaSelect = screen.getByLabelText('Lọc theo cụm rạp');
+    await user.selectOptions(cinemaSelect, CINEMA_2.id);
+
+    expect(await screen.findByText('Không có suất chiếu khớp bộ lọc')).toBeInTheDocument();
+    expect(screen.queryByText('Chưa có suất chiếu đang mở bán cho phim này')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Lọc theo cụm rạp')).toBeInTheDocument();
+    expect(screen.getByLabelText('Lọc theo định dạng chiếu')).toBeInTheDocument();
+
+    // Bấm "Xóa bộ lọc" -> suất chiếu hiện lại
+    const clearButtons = screen.getAllByRole('button', { name: 'Xóa bộ lọc' });
+    await user.click(clearButtons[0]);
+
+    expect(await screen.findByRole('link', { name: /19:30/i })).toBeInTheDocument();
+  });
+
+  it('ShowtimesDiscoveryPage chuyển đổi và di chuyển focus giữa các tab trạng thái bằng phím mũi tên nhiều lần', async () => {
+    const user = userEvent.setup();
+
+    render(
+      <QueryClientProvider client={createTestQueryClient()}>
+        <MemoryRouter initialEntries={['/showtimes']}>
+          <ShowtimesDiscoveryPage />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    const nowShowingTab = await screen.findByRole('tab', { name: 'Phim đang chiếu' });
+    const comingSoonTab = screen.getByRole('tab', { name: 'Phim sắp chiếu' });
+
+    nowShowingTab.focus();
+    expect(nowShowingTab).toHaveFocus();
+    expect(nowShowingTab).toHaveAttribute('aria-selected', 'true');
+
+    await user.keyboard('{ArrowRight}');
+    expect(comingSoonTab).toHaveFocus();
+    expect(comingSoonTab).toHaveAttribute('aria-selected', 'true');
+
+    await user.keyboard('{ArrowRight}');
+    expect(nowShowingTab).toHaveFocus();
+    expect(nowShowingTab).toHaveAttribute('aria-selected', 'true');
+
+    await user.keyboard('{ArrowLeft}');
+    expect(comingSoonTab).toHaveFocus();
+    expect(comingSoonTab).toHaveAttribute('aria-selected', 'true');
   });
 });

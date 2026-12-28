@@ -9,6 +9,7 @@ import { createRateLimiter } from './http/rate-limit.js';
 import { corsForSpa, requireTrustedOrigin, securityHeaders, sharePageCsp, swaggerCsp } from './http/security.js';
 import { createAdminUsersRouter } from './modules/admin-users/admin-users.routes.js';
 import { createAnalyticsRouter } from './modules/analytics/analytics.routes.js';
+import { createAssistantRouter } from './modules/assistant/assistant.routes.js';
 import { createAuditoriumsRouter } from './modules/auditoriums/auditoriums.routes.js';
 import { createAuthRouter } from './modules/auth/auth.routes.js';
 import { createBookingsRouter } from './modules/bookings/bookings.routes.js';
@@ -55,6 +56,8 @@ import { generateOpenApiDocument } from './openapi/document.js';
  * @param {ReturnType<import('./modules/analytics/analytics.service.js').createAnalyticsService>} [options.analyticsService]
  * @param {import('express').RequestHandler | import('express').RequestHandler[]} [options.analyticsGuard]
  *   Middleware xác thực/phân quyền tiêm vào `/api/v1/analytics/*` (bỏ trống sẽ fail-closed 401/403).
+ * @param {ReturnType<import('./modules/assistant/assistant.service.js').createAssistantService>} [options.assistantService]
+ * @param {number} [options.assistantRateLimitMax]
  * @param {ReturnType<import('./modules/share/share.service.js').createShareService>} [options.shareService]
  * @param {string} [options.webAppUrl]
  * @param {boolean | number} [options.trustProxy=false]
@@ -86,12 +89,16 @@ export function createApp({
   bookingRateLimitWindowMs,
   bookingLookupRateLimitMax,
   bookingLookupRateLimitWindowMs,
+  bookingCancelRateLimitMax,
+  bookingCancelRateLimitWindowMs,
   checkInService,
   staffCheckInGuard,
   checkInRateLimitMax,
   checkInRateLimitWindowMs,
   analyticsService,
   analyticsGuard,
+  assistantService,
+  assistantRateLimitMax,
   shareService,
   webAppUrl = '',
   trustProxy = false,
@@ -115,11 +122,13 @@ export function createApp({
     res.json({ status: 'ok', service: SERVICE_NAME });
   });
 
+  const isWebhookPath = (pathname) => /^\/api\/v1\/webhooks(?:\/|$)/i.test(String(pathname ?? '').split('?')[0]);
+
   app.use(
     createRateLimiter({
       max: rateLimitMax,
       // Webhook đã xác thực bằng HMAC và đến từ một IP duy nhất (payment): chặn nhầm sẽ làm trễ xác nhận thanh toán.
-      skip: (req) => req.path.startsWith('/api/v1/webhooks/'),
+      skip: (req) => isWebhookPath(req.path),
     }),
   );
   app.use(compression({ threshold: 1024 }));
@@ -127,7 +136,7 @@ export function createApp({
     express.json({
       limit: '100kb',
       verify: (req, _res, buf) => {
-        if (req.originalUrl.startsWith('/api/v1/webhooks')) {
+        if (isWebhookPath(req.originalUrl)) {
           req.rawBody = buf;
         }
       },
@@ -198,6 +207,8 @@ export function createApp({
         rateLimitWindowMs: bookingRateLimitWindowMs,
         lookupRateLimitMax: bookingLookupRateLimitMax,
         lookupRateLimitWindowMs: bookingLookupRateLimitWindowMs,
+        cancelRateLimitMax: bookingCancelRateLimitMax,
+        cancelRateLimitWindowMs: bookingCancelRateLimitWindowMs,
       }),
     );
   }
@@ -220,6 +231,9 @@ export function createApp({
   }
   if (analyticsService) {
     app.use('/api/v1/analytics', createAnalyticsRouter({ analyticsService, guard: analyticsGuard }));
+  }
+  if (assistantService) {
+    app.use('/api/v1/assistant', createAssistantRouter({ assistantService, rateLimitMax: assistantRateLimitMax }));
   }
   if (paymentWebhookService) {
     app.use('/api/v1/webhooks', createPaymentWebhookRouter({ paymentWebhookService }));

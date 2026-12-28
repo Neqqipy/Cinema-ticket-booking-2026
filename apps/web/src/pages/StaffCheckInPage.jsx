@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Calendar, Check, RefreshCw, ShieldAlert, Users } from 'lucide-react';
+import { Check, RefreshCw, ShieldAlert, Users } from 'lucide-react';
 import { DataTable, useDataTableUrlState } from '@/components/data-table';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -28,7 +28,7 @@ import { formatCurrency, formatDateTime, formatTime } from '@/lib/intl';
 import { cn } from '@/lib/utils';
 
 const ATTENDEE_SORTABLE_COLUMNS = ['createdAt', 'checkedInAt', 'bookingCode', 'customerName'];
-const ATTENDEE_PAGE_SIZE_OPTIONS = [10, 20, 50];
+const ATTENDEE_PAGE_SIZE_OPTIONS = [5, 10, 20, 50];
 
 const ATTENDEE_FILTER_DEFINITIONS = {
   checkedIn: { defaultValue: '', allowedValues: ['true', 'false'] },
@@ -80,6 +80,7 @@ export function StaffCheckInPage() {
   const [selectedDate, setSelectedDate] = useState(() => getTodayVnDate());
   const [adminCinemaId, setAdminCinemaId] = useState('');
   const [selectedShowtimeId, setSelectedShowtimeId] = useState('');
+  const [showAllShowtimes, setShowAllShowtimes] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [feedback, setFeedback] = useState(null);
   const [recentScans, setRecentScans] = useState([]);
@@ -133,8 +134,32 @@ export function StaffCheckInPage() {
 
   const activeShowtimeId = activeShowtime?.id ?? '';
 
+  const INITIAL_VISIBLE_SHOWTIMES = 6;
+  const hasMoreShowtimes = showtimesOfDay.length > INITIAL_VISIBLE_SHOWTIMES;
+  const visibleShowtimes = useMemo(() => {
+    if (showAllShowtimes || !hasMoreShowtimes) {
+      return showtimesOfDay;
+    }
+    const initial = showtimesOfDay.slice(0, INITIAL_VISIBLE_SHOWTIMES);
+    if (activeShowtimeId && !initial.some((item) => item.id === activeShowtimeId)) {
+      const selectedItem = showtimesOfDay.find((item) => item.id === activeShowtimeId);
+      if (selectedItem) {
+        return [...initial.slice(0, INITIAL_VISIBLE_SHOWTIMES - 1), selectedItem];
+      }
+    }
+    return initial;
+  }, [showtimesOfDay, showAllShowtimes, hasMoreShowtimes, activeShowtimeId]);
+
+  const formatShowtimeRoom = (auditoriumName, format) => {
+    const baseName = auditoriumName ?? 'Phòng chiếu';
+    if (!format || baseName.toUpperCase().includes(format.toUpperCase())) {
+      return baseName;
+    }
+    return `${baseName} · ${format}`;
+  };
+
   const attendeeTableState = useDataTableUrlState({
-    defaultPageSize: 10,
+    defaultPageSize: 5,
     pageSizeOptions: ATTENDEE_PAGE_SIZE_OPTIONS,
     sortableColumns: ATTENDEE_SORTABLE_COLUMNS,
     defaultSort: { key: 'createdAt', direction: 'desc' },
@@ -269,7 +294,9 @@ export function StaffCheckInPage() {
         key: 'totalAmountVnd',
         header: 'Tổng tiền',
         align: 'right',
-        render: (row) => <span className="font-medium whitespace-nowrap">{formatCurrency(row.totalAmountVnd)}</span>,
+        render: (row) => (
+          <span className="font-medium tabular-nums whitespace-nowrap">{formatCurrency(row.totalAmountVnd)}</span>
+        ),
       },
       {
         key: 'checkedInAt',
@@ -337,12 +364,12 @@ export function StaffCheckInPage() {
     <div className="flex flex-col gap-5">
       <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="text-2xl font-black tracking-tight text-foreground sm:text-3xl">
+          <h1 className="text-2xl font-black tracking-tight text-balance text-foreground sm:text-3xl">
             Soát vé QR và danh sách khán giả
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
             {assignedCinemaName
-              ? `Phạm vi cụm rạp: ${assignedCinemaName} · Giờ Việt Nam (Asia/Ho_Chi_Minh)`
+              ? `Phạm vi cụm rạp: ${assignedCinemaName}`
               : 'Quét mã QR hoặc nhập mã đặt chỗ và tra cứu nhanh danh sách khán giả theo suất chiếu.'}
           </p>
         </div>
@@ -362,7 +389,7 @@ export function StaffCheckInPage() {
                   setSelectedShowtimeId('');
                   attendeeTableState.setPage(1);
                 }}
-                className="h-11 w-full rounded-lg border border-input bg-card px-3 py-2 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:w-56"
+                className="h-11 w-full truncate rounded-lg border border-input bg-card py-2 pr-8 pl-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:w-56"
               >
                 <option value="">Tất cả cụm rạp</option>
                 {cinemas.map((cinema) => (
@@ -374,11 +401,10 @@ export function StaffCheckInPage() {
             </div>
           ) : null}
 
-          <div className="relative flex w-full items-center sm:w-44">
+          <div className="w-full sm:w-40">
             <label htmlFor="staff-showtime-date" className="sr-only">
               Ngày chiếu
             </label>
-            <Calendar aria-hidden="true" className="pointer-events-none absolute left-3 size-4 text-muted-foreground" />
             <Input
               id="staff-showtime-date"
               type="date"
@@ -391,7 +417,7 @@ export function StaffCheckInPage() {
                   attendeeTableState.setPage(1);
                 }
               }}
-              className="h-11 w-full pl-9"
+              className="h-11 w-full bg-card tabular-nums"
             />
           </div>
 
@@ -449,7 +475,7 @@ export function StaffCheckInPage() {
               </div>
 
               {showtimesOfDay.length > 0 ? (
-                <div className="w-full sm:w-80">
+                <div className="w-full shrink-0 sm:w-[26rem] sm:max-w-full">
                   <label htmlFor="staff-showtime-select" className="sr-only">
                     Chọn suất chiếu
                   </label>
@@ -461,14 +487,14 @@ export function StaffCheckInPage() {
                       setSelectedShowtimeId(event.target.value);
                       attendeeTableState.setPage(1);
                     }}
-                    className="h-10 w-full rounded-lg border border-input bg-card px-3 py-2 text-sm font-medium text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="h-10 w-full truncate rounded-lg border border-input bg-card py-2 pr-8 pl-3 text-sm font-medium text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     {showtimesOfDay.map((st) => {
                       const movieTitle = movieTitleById.get(st.movieId) ?? 'Suất chiếu';
-                      const auditoriumName = auditoriumById.get(st.auditoriumId)?.name ?? 'Phòng chiếu';
+                      const roomLabel = formatShowtimeRoom(auditoriumById.get(st.auditoriumId)?.name, st.format);
                       return (
                         <option key={st.id} value={st.id}>
-                          {formatTime(st.startsAt)} · {movieTitle} ({auditoriumName} - {st.format})
+                          {formatTime(st.startsAt)} · {movieTitle} ({roomLabel})
                         </option>
                       );
                     })}
@@ -500,11 +526,11 @@ export function StaffCheckInPage() {
               ) : (
                 <>
                   <div
-                    role="listbox"
+                    role="group"
                     aria-label="Chọn nhanh suất chiếu trong ngày"
                     className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3"
                   >
-                    {showtimesOfDay.map((st) => {
+                    {visibleShowtimes.map((st) => {
                       const isSelected = st.id === activeShowtimeId;
                       const movieTitle = movieTitleById.get(st.movieId) ?? 'Phim đang chiếu';
                       const auditorium = auditoriumById.get(st.auditoriumId);
@@ -515,8 +541,7 @@ export function StaffCheckInPage() {
                         <button
                           key={st.id}
                           type="button"
-                          role="option"
-                          aria-selected={isSelected}
+                          aria-pressed={isSelected}
                           onClick={() => {
                             setSelectedShowtimeId(st.id);
                             attendeeTableState.setPage(1);
@@ -536,13 +561,28 @@ export function StaffCheckInPage() {
                           </div>
                           <p className="truncate text-sm font-bold text-foreground">{movieTitle}</p>
                           <p className="truncate text-xs text-muted-foreground">
-                            {auditorium?.name ?? 'Phòng chiếu'} · {st.format}
+                            {formatShowtimeRoom(auditorium?.name, st.format)}
                             {isAdmin && cinemaName ? ` · ${cinemaName}` : ''}
                           </p>
                         </button>
                       );
                     })}
                   </div>
+
+                  {hasMoreShowtimes ? (
+                    <div className="flex justify-center pt-1">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setShowAllShowtimes((prev) => !prev)}
+                      >
+                        {showAllShowtimes
+                          ? 'Thu gọn danh sách suất'
+                          : `Xem thêm (${showtimesOfDay.length - visibleShowtimes.length} suất)`}
+                      </Button>
+                    </div>
+                  ) : null}
 
                   <AttendeeProgressCards summary={attendeesSummary} isLoading={attendeesQuery.isLoading} />
 

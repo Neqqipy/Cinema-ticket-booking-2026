@@ -71,7 +71,9 @@ export function ShowtimeScheduleList({
           <span>Suất chiếu đang mở bán</span>
         </h2>
         <Card className="border-destructive/30 bg-destructive/5 p-6 text-center">
-          <CardTitle className="text-base text-destructive">Không thể tải danh sách suất chiếu</CardTitle>
+          <CardTitle className="text-base text-destructive dark:text-red-400">
+            Không thể tải danh sách suất chiếu
+          </CardTitle>
           <CardDescription className="mt-1">
             {errorMessage || 'Đã xảy ra lỗi khi tải suất chiếu. Vui lòng thử lại.'}
           </CardDescription>
@@ -153,10 +155,7 @@ export function ShowtimeScheduleList({
                     <p className="truncate text-sm font-extrabold tracking-tight text-foreground uppercase sm:text-base">
                       {movieTitle}
                     </p>
-                    <Badge
-                      variant="accent"
-                      className="rounded-md bg-primary/15 px-2 py-0.5 text-[11px] font-bold text-primary"
-                    >
+                    <Badge variant="accent" className="rounded-md px-2 py-0.5 text-[11px] font-bold">
                       {st.format}
                     </Badge>
                   </div>

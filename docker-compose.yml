@@ -7,10 +7,6 @@ name: cinema-booking
 x-node-service: &node-service
   init: true # tini làm PID 1: chuyển tiếp tín hiệu, dọn tiến trình zombie
   restart: unless-stopped
-  env_file:
-    - path: .env.example
-    - path: .env
-      required: false
 
 services:
   postgres:
@@ -51,17 +47,55 @@ services:
       context: .
       dockerfile: services/api/Dockerfile
     environment:
+      NODE_ENV: ${NODE_ENV:-development}
+      TZ: ${TZ:-Asia/Ho_Chi_Minh}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
       API_PORT: 3000
       CORE_DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres_dev_only}@postgres:5432/cinema_core
+      DB_SSL: ${DB_SSL:-disable}
       DB_POOL_MIN: ${DB_POOL_MIN:-2}
       DB_POOL_MAX: ${DB_POOL_MAX:-10}
       DB_STATEMENT_TIMEOUT_MS: ${DB_STATEMENT_TIMEOUT_MS:-5000}
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:5173}
+      RATE_LIMIT_MAX: ${RATE_LIMIT_MAX:-600}
+      LOGIN_RATE_LIMIT_MAX: ${LOGIN_RATE_LIMIT_MAX:-10}
+      REGISTER_RATE_LIMIT_MAX: ${REGISTER_RATE_LIMIT_MAX:-10}
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-change_me_at_least_32_bytes_random_secret_key_for_access_jwt}
+      JWT_ISSUER: ${JWT_ISSUER:-cinema-core-api}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-cinema-web-client}
+      REFRESH_COOKIE_SECURE: ${REFRESH_COOKIE_SECURE:-false}
+      BCRYPT_ROUNDS: ${BCRYPT_ROUNDS:-12}
+      SHOWTIME_CLEANING_MINUTES: ${SHOWTIME_CLEANING_MINUTES:-15}
+      SEAT_HOLD_TTL_SECONDS: ${SEAT_HOLD_TTL_SECONDS:-420}
+      SEAT_HOLD_MAX_SEATS: ${SEAT_HOLD_MAX_SEATS:-8}
+      SEAT_HOLD_RATE_LIMIT_MAX: ${SEAT_HOLD_RATE_LIMIT_MAX:-20}
+      SEAT_HOLD_RATE_LIMIT_WINDOW_MS: ${SEAT_HOLD_RATE_LIMIT_WINDOW_MS:-60000}
+      BOOKING_LOOKUP_RATE_LIMIT_MAX: ${BOOKING_LOOKUP_RATE_LIMIT_MAX:-20}
+      BOOKING_LOOKUP_RATE_LIMIT_WINDOW_MS: ${BOOKING_LOOKUP_RATE_LIMIT_WINDOW_MS:-60000}
+      BOOKING_CANCEL_MIN_MINUTES_BEFORE_SHOWTIME: ${BOOKING_CANCEL_MIN_MINUTES_BEFORE_SHOWTIME:-120}
+      CHECK_IN_RATE_LIMIT_MAX: ${CHECK_IN_RATE_LIMIT_MAX:-60}
+      CHECK_IN_RATE_LIMIT_WINDOW_MS: ${CHECK_IN_RATE_LIMIT_WINDOW_MS:-60000}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash-lite}
+      GEMINI_TIMEOUT_MS: ${GEMINI_TIMEOUT_MS:-20000}
+      ASSISTANT_RATE_LIMIT_MAX: ${ASSISTANT_RATE_LIMIT_MAX:-10}
+      TRUST_PROXY: ${TRUST_PROXY:-false}
       NOTIFICATION_SERVICE_URL: http://notification:3002
       NOTIFICATION_TIMEOUT_MS: ${NOTIFICATION_TIMEOUT_MS:-5000}
       PAYMENT_SERVICE_URL: http://payment:3001
       PAYMENT_TIMEOUT_MS: ${PAYMENT_TIMEOUT_MS:-5000}
+      WEB_APP_URL: ${WEB_APP_URL:-http://localhost:5173}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:-change_me_constant_time_internal_api_key_32_chars}
+      PAYMENT_WEBHOOK_HMAC_SECRET: ${PAYMENT_WEBHOOK_HMAC_SECRET:-change_me_hmac_sha256_webhook_secret_key_32_chars}
+      QR_TICKET_HMAC_SECRET: ${QR_TICKET_HMAC_SECRET:-change_me_hmac_sha256_qr_ticket_secret_key_32_chars}
+      WEBHOOK_TOLERANCE_SECONDS: ${WEBHOOK_TOLERANCE_SECONDS:-300}
+      SERVICE_TOKEN_ED25519_PRIVATE_KEY_BASE64: ${SERVICE_TOKEN_ED25519_PRIVATE_KEY_BASE64:-MC4CAQAwBQYDK2VwBCIEICnnfCmsK63cez6C/ZpLlGi94GwAy0uMGZd/IgJixuBk}
+      SERVICE_TOKEN_ED25519_PUBLIC_KEY_BASE64: ${SERVICE_TOKEN_ED25519_PUBLIC_KEY_BASE64:-MCowBQYDK2VwAyEAYg8ubmEdNOYgNuQYl/0+4OPuhHbeEWPHlDA2TwRWgv4=}
       DB_MIGRATE_ON_START: 'true'
       DB_SEED_ON_START: 'true'
+      DB_SEED_RICH: ${DB_SEED_RICH:-true}
     ports:
       - '${API_PORT:-3000}:3000'
     depends_on:
@@ -86,12 +120,26 @@ services:
       context: .
       dockerfile: services/payment/Dockerfile
     environment:
+      NODE_ENV: ${NODE_ENV:-development}
+      TZ: ${TZ:-Asia/Ho_Chi_Minh}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
       PAYMENT_PORT: 3001
-      SERVICE_TOKEN_ED25519_PRIVATE_KEY_BASE64: '' # khóa riêng chỉ dành cho api
       PAYMENT_DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres_dev_only}@postgres:5432/cinema_payment
+      DB_SSL: ${DB_SSL:-disable}
+      PAYMENT_WEBHOOK_HMAC_SECRET: ${PAYMENT_WEBHOOK_HMAC_SECRET:-change_me_hmac_sha256_webhook_secret_key_32_chars}
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:-change_me_constant_time_internal_api_key_32_chars}
+      SERVICE_TOKEN_ED25519_PUBLIC_KEY_BASE64: ${SERVICE_TOKEN_ED25519_PUBLIC_KEY_BASE64:-MCowBQYDK2VwAyEAYg8ubmEdNOYgNuQYl/0+4OPuhHbeEWPHlDA2TwRWgv4=}
+      CHECKOUT_TOKEN_SECRET: ${CHECKOUT_TOKEN_SECRET:-change_me_checkout_token_secret_key_at_least_32_bytes}
       CORE_WEBHOOK_URL: http://api:3000/api/v1/webhooks/payment
+      WEBHOOK_TIMEOUT_MS: ${WEBHOOK_TIMEOUT_MS:-5000}
+      PAYMENT_PROVIDER: ${PAYMENT_PROVIDER:-mock}
+      ENABLE_MOCK_CHECKOUT: ${ENABLE_MOCK_CHECKOUT:-true}
+      WEB_APP_URL: ${WEB_APP_URL:-http://localhost:5173}
+      SEPAY_BANK_CODE: ${SEPAY_BANK_CODE:-VCB}
+      SEPAY_ACCOUNT_NUMBER: ${SEPAY_ACCOUNT_NUMBER:-}
+      SEPAY_ACCOUNT_NAME: ${SEPAY_ACCOUNT_NAME:-}
+      SEPAY_API_KEY: ${SEPAY_API_KEY:-}
       DB_MIGRATE_ON_START: 'true'
-      DB_SEED_ON_START: 'true'
     ports:
       - '${PAYMENT_PORT:-3001}:3001'
     depends_on:
@@ -116,10 +164,22 @@ services:
       context: .
       dockerfile: services/notification/Dockerfile
     environment:
+      NODE_ENV: ${NODE_ENV:-development}
+      TZ: ${TZ:-Asia/Ho_Chi_Minh}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
       NOTIFICATION_PORT: 3002
-      SERVICE_TOKEN_ED25519_PRIVATE_KEY_BASE64: '' # khóa riêng chỉ dành cho api
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:-change_me_constant_time_internal_api_key_32_chars}
+      SERVICE_TOKEN_ED25519_PUBLIC_KEY_BASE64: ${SERVICE_TOKEN_ED25519_PUBLIC_KEY_BASE64:-MCowBQYDK2VwAyEAYg8ubmEdNOYgNuQYl/0+4OPuhHbeEWPHlDA2TwRWgv4=}
+      MAIL_TRANSPORT: ${MAIL_TRANSPORT:-smtp}
       SMTP_HOST: mailpit
       SMTP_PORT: 1025
+      SMTP_SECURE: ${SMTP_SECURE:-false}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      GMAIL_CLIENT_ID: ${GMAIL_CLIENT_ID:-}
+      GMAIL_CLIENT_SECRET: ${GMAIL_CLIENT_SECRET:-}
+      GMAIL_REFRESH_TOKEN: ${GMAIL_REFRESH_TOKEN:-}
+      MAIL_FROM: ${MAIL_FROM:-CinemaVN Ticket <no-reply@cinemavn.demo>}
     ports:
       - '${NOTIFICATION_PORT:-3002}:3002'
     depends_on:
@@ -145,6 +205,7 @@ services:
       args:
         VITE_CORE_API_URL: ${VITE_CORE_API_URL:-http://localhost:3000/api/v1}
         VITE_PAYMENT_PUBLIC_URL: ${VITE_PAYMENT_PUBLIC_URL:-http://localhost:3001}
+        VITE_GOOGLE_CLIENT_ID: ${VITE_GOOGLE_CLIENT_ID:-}
     restart: unless-stopped
     ports:
       - '${WEB_PORT:-5173}:80'

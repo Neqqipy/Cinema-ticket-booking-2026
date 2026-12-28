@@ -1,32 +1,43 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useBlocker } from 'react-router';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { MailCheck, Phone, User } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
+import { User } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import { updateProfileBodySchema } from '@cinema/shared-schemas/auth';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { PhoneField } from '@/components/ui/phone-field';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useToast } from '@/components/ui/toast-context';
 import { AccountPageHeader } from '@/features/account/AccountPageHeader';
+import { DeleteAccountCard } from '@/features/account/DeleteAccountCard';
 import { LoadError } from '@/features/account/LoadError';
+import { ProfileSummary } from '@/features/account/ProfileSummary';
+import { SecurityCard } from '@/features/account/SecurityCard';
+import { PROFILE_QUERY_KEY, useAccountUpdate } from '@/features/account/use-account-update';
 import { fetchProfile, updateProfile } from '@/features/auth/auth-api';
-import { useAuth } from '@/features/auth/auth-context';
 import { applyFieldErrors } from '@/features/auth/form-errors';
 import { FormAlert } from '@/features/auth/FormAlert';
 import { TextField } from '@/features/auth/TextField';
-import { formatDate } from '@/lib/intl';
+import { toPrefixedPhone } from '@/lib/phone';
 
-const PROFILE_QUERY_KEY = ['account', 'profile'];
-const toFormValues = (profile) => ({ fullName: profile.fullName, phone: profile.phone ?? '' });
+const toFormValues = (profile) => ({ fullName: profile.fullName, phone: toPrefixedPhone(profile.phone) });
 
 function ProfileForm({ profile }) {
-  const { updateUser } = useAuth();
-  const queryClient = useQueryClient();
+  const applyAccount = useAccountUpdate();
   const toast = useToast();
   const [failure, setFailure] = useState('');
   const {
+    control,
     register,
     handleSubmit,
     reset,
@@ -40,13 +51,33 @@ function ProfileForm({ profile }) {
     resetOptions: { keepDirtyValues: true, keepDirty: true, keepErrors: true },
   });
 
+  const shouldBlockNavigation = isDirty && !isSubmitting;
+  const blocker = useBlocker(
+    ({ currentLocation, nextLocation }) => shouldBlockNavigation && currentLocation.pathname !== nextLocation.pathname,
+  );
+
+  useEffect(() => {
+    if (!shouldBlockNavigation) return undefined;
+    const handleBeforeUnload = (event) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [shouldBlockNavigation]);
+
+  function handleReset() {
+    setFailure('');
+    reset(toFormValues(profile), { keepDirtyValues: false, keepDirty: false, keepErrors: false });
+  }
+
   async function onSubmit(values) {
     setFailure('');
     try {
       const updated = await updateProfile(values);
-      if (!updateUser(updated)) return;
-      queryClient.setQueryData(PROFILE_QUERY_KEY, updated);
-      reset(toFormValues(updated));
+      if (!applyAccount(updated)) return;
+      // `reset` tự gộp `resetOptions` ở trên; phải tắt lại để ô nhập nhận giá trị server đã chuẩn hóa.
+      reset(toFormValues(updated), { keepDirtyValues: false, keepDirty: false });
       toast.success('Đã lưu hồ sơ');
     } catch (error) {
       if (!applyFieldErrors(error, setError, ['fullName', 'phone'])) setFailure(error.message);
@@ -54,62 +85,89 @@ function ProfileForm({ profile }) {
   }
 
   return (
-    <form noValidate className="space-y-4" onSubmit={handleSubmit(onSubmit)}>
-      {failure ? <FormAlert>{failure}</FormAlert> : null}
-      <TextField id="profile-email" label="Email" value={profile.email} disabled readOnly hint="Không thể đổi email." />
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+    <>
+      <form noValidate className="space-y-4" onSubmit={handleSubmit(onSubmit)}>
+        {failure ? <FormAlert>{failure}</FormAlert> : null}
         <TextField
-          id="profile-full-name"
-          label="Họ và tên"
-          autoComplete="name"
-          required
-          error={errors.fullName}
-          registration={register('fullName')}
+          id="profile-email"
+          label="Email"
+          value={profile.email}
+          disabled
+          readOnly
+          hint="Không thể đổi email."
         />
-        <TextField
-          id="profile-phone"
-          label="Số điện thoại"
-          icon={Phone}
-          type="tel"
-          autoComplete="tel"
-          placeholder="0901234567"
-          hint="Để trống nếu muốn xóa số."
-          error={errors.phone}
-          registration={register('phone')}
-        />
-      </div>
-      <Button type="submit" className="w-full rounded-xl sm:w-auto" disabled={!isDirty || isSubmitting}>
-        {isSubmitting ? 'Đang lưu...' : 'Lưu thay đổi'}
-      </Button>
-    </form>
-  );
-}
-
-function ProfileSummary({ profile }) {
-  return (
-    <Card className="rounded-2xl">
-      <CardContent className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex min-w-0 items-center gap-4">
-          <span
-            aria-hidden="true"
-            className="inline-flex size-14 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-rose-600 to-amber-500 text-xl font-extrabold text-white"
-          >
-            {profile.fullName.trim().charAt(0).toUpperCase()}
-          </span>
-          <div className="min-w-0 space-y-1">
-            <p className="text-lg leading-snug font-extrabold break-words text-foreground">{profile.fullName}</p>
-            <p className="text-sm break-all text-muted-foreground">{profile.email}</p>
-            <p className="text-xs text-muted-foreground">Thành viên từ {formatDate(profile.createdAt)}</p>
-          </div>
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          <TextField
+            id="profile-full-name"
+            label="Họ và tên"
+            autoComplete="name"
+            required
+            error={errors.fullName}
+            registration={register('fullName')}
+          />
+          <PhoneField
+            id="profile-phone"
+            control={control}
+            label="Số điện thoại"
+            placeholder="901 234 567"
+            hint="Nhập số sau mã +84, ví dụ: 901 234 567. Để trống nếu muốn xóa số."
+            error={errors.phone}
+          />
         </div>
-        {profile.emailVerified ? (
-          <Badge variant="success" className="self-start sm:self-center">
-            <MailCheck className="size-3.5" aria-hidden="true" />
-            Email đã xác thực
-          </Badge>
-        ) : null}
-      </CardContent>
-    </Card>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button type="submit" className="w-full rounded-xl sm:w-auto" disabled={!isDirty || isSubmitting}>
+            {isSubmitting ? 'Đang lưu...' : 'Lưu thay đổi'}
+          </Button>
+          {isDirty ? (
+            <Button
+              type="button"
+              variant="outline"
+              className="w-full rounded-xl sm:w-auto"
+              disabled={isSubmitting}
+              onClick={handleReset}
+            >
+              Hủy
+            </Button>
+          ) : null}
+        </div>
+      </form>
+
+      <Dialog
+        open={blocker.state === 'blocked'}
+        onOpenChange={(open) => {
+          if (!open && blocker.state === 'blocked') blocker.reset();
+        }}
+      >
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Bỏ thay đổi chưa lưu?</DialogTitle>
+            <DialogDescription>
+              Bạn đang chỉnh sửa thông tin hồ sơ. Nếu rời khỏi trang này, các thay đổi chưa lưu sẽ bị mất.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2 sm:gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                if (blocker.state === 'blocked') blocker.reset();
+              }}
+            >
+              Ở lại tiếp tục sửa
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              onClick={() => {
+                if (blocker.state === 'blocked') blocker.proceed();
+              }}
+            >
+              Rời đi
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }
 
@@ -142,6 +200,8 @@ export function ProfilePage() {
               <ProfileForm profile={profile} />
             </CardContent>
           </Card>
+          <SecurityCard profile={profile} />
+          <DeleteAccountCard profile={profile} />
         </>
       ) : null}
     </div>

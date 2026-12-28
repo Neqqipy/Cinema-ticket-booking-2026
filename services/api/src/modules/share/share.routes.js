@@ -57,10 +57,11 @@ export function createShareRouter({ shareService, webAppUrl = '' }) {
         );
       }
 
-      const origin = buildRequestOrigin(req);
+      const origin = safeWebOrigin || buildRequestOrigin(req);
       const shareUrl = origin ? `${origin}/share/movies/${encodeURIComponent(data.movie.slug)}` : '';
       const spaUrl = buildSpaUrl(safeWebOrigin, `/movies/${encodeURIComponent(data.movie.slug)}`);
 
+      res.vary('Host');
       res.set('Cache-Control', 'public, max-age=60');
       return res.status(200).send(
         renderMovieShareHtml({

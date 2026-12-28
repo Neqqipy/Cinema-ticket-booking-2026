@@ -137,7 +137,7 @@ async function main() {
     if (issue.state !== 'OPEN') continue;
     if (opts.issueFilter && issue.number !== opts.issueFilter) continue;
 
-    const meta = extractIssueMeta(issue.body, now.year);
+    const meta = extractIssueMeta(issue.body, now.year, now.utcMs);
     const ownerLogin = meta.ownerLogin || issue.assignees?.nodes?.[0]?.login || null;
 
     // Skip issues still blocked by an open dependency unless --include-blocked is set.

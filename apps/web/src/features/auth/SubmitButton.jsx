@@ -6,7 +6,7 @@ export function SubmitButton({ children, ...props }) {
     <Button
       type="submit"
       size="lg"
-      className="cta-glow w-full rounded-xl bg-gradient-to-r from-rose-600 to-red-700 text-sm font-bold text-white transition hover:opacity-95"
+      className="cta-glow w-full rounded-lg bg-gradient-to-r from-rose-600 to-red-700 text-sm font-bold text-white transition hover:opacity-95"
       {...props}
     >
       {children}

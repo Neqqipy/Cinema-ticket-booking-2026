@@ -236,11 +236,11 @@ describe('AdminUsersPage (/admin/users)', () => {
     const firstCallHeaders = fetchMock.mock.calls[0][1].headers;
     expect(firstCallHeaders.get('Authorization')).toBe('Bearer test-admin-jwt');
 
-    // Hiển thị nhãn "Bạn", tên cụm rạp được gán, cảnh báo "Chưa gán cụm rạp" cho Staff chưa gán
+    // Hiển thị nhãn "Bạn", tên cụm rạp được gán, cảnh báo "Chưa gán" cho Staff chưa gán
     expect(screen.getByText('Bạn')).toBeInTheDocument();
     const table = screen.getByRole('table');
     expect(within(table).getByText('CinemaVN Landmark 81')).toBeInTheDocument();
-    expect(within(table).getByText('Chưa gán cụm rạp')).toBeInTheDocument();
+    expect(within(table).getByText('Chưa gán')).toBeInTheDocument();
     expect(within(table).getByText('Toàn hệ thống')).toBeInTheDocument();
 
     // Đảm bảo không có chức năng khóa/mở khóa tài khoản ngoài phạm vi
@@ -334,24 +334,12 @@ describe('AdminUsersPage (/admin/users)', () => {
     });
   });
 
-  it('hiển thị thông báo lỗi rõ ràng từ API khi Admin tự hạ quyền của chính mình', async () => {
-    const user = userEvent.setup();
+  it('ẩn nút Phân quyền trên dòng tài khoản Quản trị viên hiện tại để tránh tự hạ quyền', async () => {
     renderPage();
 
     expect(await screen.findByText('Quản trị hệ thống')).toBeInTheDocument();
-
-    await user.click(screen.getByRole('button', { name: 'Phân quyền người dùng Quản trị hệ thống' }));
-    const dialog = await screen.findByRole('dialog');
-
-    expect(within(dialog).getByText('Tài khoản của bạn')).toBeInTheDocument();
-
-    await user.selectOptions(within(dialog).getByLabelText(/Vai trò tài khoản/i), 'customer');
-    await user.click(within(dialog).getByRole('button', { name: 'Lưu phân quyền' }));
-
-    const alertBox = await within(dialog).findByRole('alert');
-    expect(alertBox).toHaveTextContent('Quản trị viên không thể tự hạ quyền của chính mình');
-    // Hộp thoại vẫn mở để Admin điều chỉnh lại
-    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Phân quyền người dùng Quản trị hệ thống' })).not.toBeInTheDocument();
+    expect(screen.getByText('Hiện tại')).toBeInTheDocument();
   });
 
   it('hiển thị đúng icon Clock cho tài khoản chưa xác thực email trong hộp thoại phân quyền', async () => {

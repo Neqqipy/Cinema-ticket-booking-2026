@@ -19,8 +19,8 @@ export function createMailer({ host, port, from, secure, user, pass, transport }
     nodemailer.createTransport({
       host,
       port,
-      // Cổng 465 dùng TLS ngay từ đầu; các cổng khác (Mailpit 1025, SMTP Cloud 2525) để Nodemailer tự STARTTLS nếu máy chủ hỗ trợ.
-      secure: secure || port === 465,
+      // Cổng 465 mặc định TLS ngay từ đầu, nhưng tôn trọng khi người dùng đặt rõ `secure: false`.
+      secure: secure ?? port === 465,
       ...(user ? { auth: { user, pass } } : {}),
       connectionTimeout: 10_000,
       greetingTimeout: 5_000,

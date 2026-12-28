@@ -54,7 +54,8 @@ export const openApiDocument = {
   servers: [{ url: 'http://localhost:3001', description: 'Local / Docker Compose' }],
   tags: [
     { name: 'System', description: 'Trạng thái dịch vụ' },
-    { name: 'Payments', description: 'Phiên thanh toán giả lập và hoàn tiền' },
+    { name: 'Payments', description: 'Phiên thanh toán giả lập, SePay Sandbox và hoàn tiền' },
+    { name: 'Webhooks', description: 'Endpoint nhận IPN từ cổng thanh toán ngoài' },
   ],
   paths: {
     '/health': {
@@ -66,6 +67,23 @@ export const openApiDocument = {
           200: {
             description: 'Dịch vụ hoạt động',
             content: { 'application/json': { schema: { $ref: '#/components/schemas/HealthResponse' } } },
+          },
+        },
+      },
+    },
+    '/health/db': {
+      get: {
+        tags: ['System'],
+        operationId: 'getPaymentDatabaseHealth',
+        summary: 'Kiểm tra kết nối CSDL cinema_payment',
+        responses: {
+          200: {
+            description: 'CSDL phản hồi bình thường',
+            content: { 'application/json': { schema: { $ref: '#/components/schemas/HealthResponse' } } },
+          },
+          503: {
+            description: 'Không kết nối được CSDL (`DATABASE_UNAVAILABLE`)',
+            content: { 'application/json': { schema: { $ref: '#/components/schemas/ErrorResponse' } } },
           },
         },
       },
@@ -188,6 +206,71 @@ export const openApiDocument = {
           404: errorResponse('Không tìm thấy giao dịch thanh toán'),
           409: errorResponse('Giao dịch chưa thành công hoặc đã hoàn tiền trước đó'),
           422: errorResponse('Dữ liệu đầu vào không hợp lệ'),
+        },
+      },
+    },
+    '/api/v1/webhooks/sepay': {
+      post: {
+        tags: ['Webhooks'],
+        operationId: 'receiveSepayWebhook',
+        summary: 'Nhận Webhook chuyển khoản ngân hàng từ SePay Test Mode',
+        description:
+          'Endpoint công khai chỉ bật khi `PAYMENT_PROVIDER=sepay`. Xác thực qua header `Authorization: Apikey <SEPAY_API_KEY>`, ' +
+          'kiểm tra khớp số tiền VND và xử lý idempotent theo khóa dòng CSDL.',
+        parameters: [
+          requestIdParam,
+          {
+            name: 'authorization',
+            in: 'header',
+            required: true,
+            description: 'Khóa xác thực dạng `Apikey <SEPAY_API_KEY>` cấu hình trên SePay Webhook',
+            schema: { type: 'string' },
+          },
+        ],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['id', 'transferType', 'transferAmount'],
+                properties: {
+                  id: { type: ['integer', 'string'], example: 92704 },
+                  gateway: { type: 'string', example: 'Vietcombank' },
+                  transactionDate: { type: 'string', example: '2026-12-27 09:50:00' },
+                  accountNumber: { type: 'string', example: '0123499999' },
+                  code: { type: ['string', 'null'] },
+                  content: { type: 'string', example: 'Thanh toan CVN-2026-0001' },
+                  transferType: { type: 'string', enum: ['in', 'out'] },
+                  transferAmount: { type: ['number', 'string'], example: 190000 },
+                  referenceCode: { type: ['string', 'null'], example: 'MBVCB.3278907687' },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          200: {
+            description: 'Đã tiếp nhận và xử lý (hoặc bỏ qua idempotent) Webhook hợp lệ',
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  required: ['success'],
+                  properties: {
+                    success: { type: 'boolean', example: true },
+                    idempotent: { type: 'boolean', example: false },
+                    ignored: { type: 'boolean', example: false },
+                  },
+                },
+              },
+            },
+          },
+          401: errorResponse('Thiếu hoặc sai header Authorization Apikey từ SePay'),
+          404: errorResponse('Không tìm thấy giao dịch tương ứng mã đặt chỗ'),
+          409: errorResponse('Trạng thái giao dịch không hợp lệ để cập nhật'),
+          422: errorResponse('Payload Webhook không hợp lệ hoặc lệch số tiền VND'),
+          503: errorResponse('Chưa đồng bộ được kết quả sang Core API, SePay cần thử lại'),
         },
       },
     },

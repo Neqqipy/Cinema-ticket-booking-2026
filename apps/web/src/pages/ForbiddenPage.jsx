@@ -1,7 +1,7 @@
 import { Link } from 'react-router';
 import { ArrowLeft, Home, ShieldAlert } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardDescription, CardFooter, CardHeader } from '@/components/ui/card';
 import { useAuth } from '@/features/auth/auth-context';
 import { ROLE_LABELS } from '@/features/auth/roles';
 import { getHomePathForRole, PATHS } from '@/routes/paths';
@@ -20,8 +20,12 @@ export function ForbiddenPage() {
           >
             <ShieldAlert className="size-6" />
           </span>
-          <p className="font-mono text-xs font-bold tracking-wider text-destructive uppercase">403 · Forbidden</p>
-          <CardTitle className="text-2xl">Bạn không có quyền truy cập khu vực này</CardTitle>
+          <p className="font-mono text-xs font-bold tracking-wider text-destructive dark:text-red-400 uppercase">
+            403 · Không có quyền truy cập
+          </p>
+          <h1 className="text-2xl leading-snug font-bold tracking-tight text-balance text-card-foreground">
+            Bạn không có quyền truy cập khu vực này
+          </h1>
           <CardDescription>
             {user
               ? `Tài khoản hiện tại có vai trò ${ROLE_LABELS[user.role] ?? user.role} và không nằm trong nhóm được phép mở trang vừa yêu cầu.`

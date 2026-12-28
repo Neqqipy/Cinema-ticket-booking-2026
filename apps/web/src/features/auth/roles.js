@@ -14,6 +14,7 @@ export const USER_ROLES = Object.freeze(Object.values(ROLES));
  * Đây chỉ là lớp điều hướng giao diện; API vẫn tự kiểm tra `authorize` ở server.
  */
 export const AREA_ROLES = Object.freeze({
+  profile: Object.freeze([...USER_ROLES]),
   account: Object.freeze([ROLES.CUSTOMER]),
   ops: Object.freeze([ROLES.STAFF, ROLES.MANAGER, ROLES.ADMIN]),
   staff: Object.freeze([ROLES.STAFF, ROLES.MANAGER, ROLES.ADMIN]),

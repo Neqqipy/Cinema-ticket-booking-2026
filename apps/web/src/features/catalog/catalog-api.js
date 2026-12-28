@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { getShowtimeDateRangeUtc } from '@/features/catalog/movie-filters';
 import { apiRequest } from '@/lib/api-client';
@@ -74,8 +75,18 @@ export function usePublicGenresQuery() {
   });
 }
 
-export function usePublicShowtimesQuery({ cinemaId, movieId, format, date, timeSlot, pageSize = 100 } = {}) {
-  const { from, to } = getShowtimeDateRangeUtc(date, timeSlot);
+export function usePublicShowtimesQuery({
+  cinemaId,
+  movieId,
+  format,
+  date,
+  timeSlot,
+  pageSize = 100,
+  enabled = true,
+} = {}) {
+  // Khởi tạo mốc phút hiện tại trong state để giữ queryKey ổn định và thuần khiết trong render.
+  const [nowMinuteMs] = useState(() => Math.floor(Date.now() / 60_000) * 60_000);
+  const { from, to } = getShowtimeDateRangeUtc(date, timeSlot, { clampToNow: true, now: new Date(nowMinuteMs) });
   const normalizedFormat = format && format !== 'all' ? String(format).toUpperCase() : undefined;
   const queryParams = {
     status: 'on_sale',
@@ -92,6 +103,7 @@ export function usePublicShowtimesQuery({ cinemaId, movieId, format, date, timeS
   return useQuery({
     queryKey: catalogKeys.showtimes(queryParams),
     queryFn: ({ signal }) => apiRequest('/showtimes', { query: queryParams, signal }),
+    enabled,
     staleTime: 60_000,
     gcTime: 5 * 60_000,
     placeholderData: (prev) => prev,

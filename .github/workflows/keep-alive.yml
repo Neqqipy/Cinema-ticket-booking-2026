@@ -1,0 +1,50 @@
+name: Keep-alive Cloud
+
+# Giữ 3 dịch vụ Render Free không ngủ (ngủ sau 15 phút không có request) và 2 CSDL Supabase không bị tạm dừng
+# trong đợt test, quay demo và chấm bài. Xem mục 6 docs/deploy-cloud.md.
+on:
+  schedule:
+    # Mỗi 10 phút, 07:00-23:50 giờ Việt Nam (00:00-16:50 UTC); ban đêm để dịch vụ ngủ nhằm tiết kiệm 750 giờ/tháng
+    - cron: '*/10 0-16 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: keep-alive
+  cancel-in-progress: false
+
+env:
+  # Ngày cuối cùng còn chạy theo lịch (giờ Việt Nam). Cần kéo dài thì sửa ngày này.
+  KEEP_ALIVE_UNTIL: '2027-01-10'
+
+jobs:
+  ping:
+    name: Gọi health và truy vấn CSDL nhẹ
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Gọi 3 dịch vụ
+        run: |
+          set -uo pipefail
+          today=$(TZ=Asia/Ho_Chi_Minh date +%F)
+          if [[ "$GITHUB_EVENT_NAME" == "schedule" && "$today" > "$KEEP_ALIVE_UNTIL" ]]; then
+            echo "Đã qua ngày $KEEP_ALIVE_UNTIL, bỏ qua. Tắt hẳn: gh workflow disable keep-alive.yml"
+            exit 0
+          fi
+
+          # Dịch vụ đang ngủ cần 30-60 giây để thức dậy nên chờ tối đa 90 giây và thử lại 2 lần.
+          ping() {
+            curl -fsS --max-time 90 --retry 2 --retry-delay 5 --retry-all-errors \
+              -o /dev/null -w "HTTP %{http_code} sau %{time_total}s  $1\n" "$1"
+          }
+
+          pids=()
+          # /movies đọc CSDL cinema_core, /health/db đọc CSDL cinema_payment
+          ping https://cinemavn-2026-api.onrender.com/api/v1/movies & pids+=($!)
+          ping https://cinemavn-2026-payment.onrender.com/health/db & pids+=($!)
+          ping https://cinemavn-2026-notification.onrender.com/health & pids+=($!)
+
+          failed=0
+          for pid in "${pids[@]}"; do wait "$pid" || failed=1; done
+          exit "$failed"

@@ -62,6 +62,7 @@ Client Secret và refresh token là khóa bí mật: chỉ nhập trên Render, 
    | --------------------- | ------------------------------------------ | ------------------------------------------------------ |
    | api                   | `CORE_DATABASE_URL`                        | Chuỗi Session pooler của project `cinema-core`         |
    | api                   | `SERVICE_TOKEN_ED25519_PRIVATE_KEY_BASE64` | Khóa riêng sinh ở bước 2                               |
+   | api                   | `GEMINI_API_KEY`                           | API key từ Google AI Studio (trợ lý ảo)                |
    | payment               | `PAYMENT_DATABASE_URL`                     | Chuỗi Session pooler của project `cinema-payment`      |
    | payment, notification | `SERVICE_TOKEN_ED25519_PUBLIC_KEY_BASE64`  | Khóa công khai sinh ở bước 2 (cùng một giá trị)        |
    | notification          | `GMAIL_CLIENT_ID`                          | OAuth Client ID ở mục 2                                |
@@ -107,9 +108,10 @@ Ghi chú cấu hình:
 
 Project Vercel do chủ repo (`@Neqqipy`) quản lý, Root Directory `apps/web`. Cần đặt biến môi trường:
 
-| Biến                | Giá trị   | Ghi chú                                                                   |
-| ------------------- | --------- | ------------------------------------------------------------------------- |
-| `VITE_CORE_API_URL` | `/api/v1` | Gọi API qua rewrite cùng origin của `vercel.json`, không gọi thẳng Render |
+| Biến                      | Giá trị                                      | Ghi chú                                                                                        |
+| ------------------------- | -------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `VITE_CORE_API_URL`       | `/api/v1`                                    | Gọi API qua rewrite cùng origin của `vercel.json`, không gọi thẳng Render                      |
+| `VITE_PAYMENT_PUBLIC_URL` | `https://cinemavn-2026-payment.onrender.com` | Mở trang thanh toán `/checkout/:id`; thiếu biến này thì nút thanh toán trỏ về `localhost:3001` |
 
 Sau khi đổi biến phải **Redeploy** để Vite nhúng lại giá trị vào bundle. `vercel.json` đồng thời trả `index.html`
 cho mọi route SPA nên F5 ở `/movies/...` không bị 404.
@@ -126,6 +128,7 @@ curl -fsS $WEB/api/v1/movies | head -c 300        # đi qua rewrite của Vercel
 curl -fsS -o /dev/null -w '%{http_code}\n' $WEB/movies/abc   # 200 (SPA fallback)
 ```
 
+- Đặt vé trọn luồng bằng email thật: giữ ghế, thanh toán giả lập, đơn chuyển sang đã xác nhận, nhận email vé QR, tra cứu rồi hủy vé.
 - Swagger UI: `https://cinemavn-2026-api.onrender.com/api-docs`.
 - Đăng nhập tài khoản demo trên SPA, F5 vẫn giữ phiên (refresh token cookie hoạt động).
 - Đăng ký tài khoản mới bằng email thật và nhận email xác thực. Đây cũng là cách kiểm tra gửi email: notification chỉ
@@ -147,8 +150,14 @@ curl -fsS -o /dev/null -w '%{http_code}\n' $WEB/movies/abc   # 200 (SPA fallback
 - Web Service Render Free ngủ sau 15 phút không có traffic, lần gọi đầu mất 30-60 giây (cold start).
   Payment đặt `WEBHOOK_TIMEOUT_MS=30000` để chờ api thức dậy; api đặt `NOTIFICATION_TIMEOUT_MS=30000` để
   email xác thực không bị hủy khi notification đang ngủ (đăng ký lúc đó có thể chờ tới 30 giây).
-- Quota 750 giờ/tháng cho cả workspace (3 dịch vụ chạy 24/7 cần khoảng 2.200 giờ). Chỉ bật keep-alive `/health`
-  trong đợt test, quay demo và chấm bài (Mốc 2 của Task #47).
+- Quota 750 giờ/tháng cho cả workspace (3 dịch vụ chạy 24/7 cần khoảng 2.200 giờ). Vì vậy keep-alive chỉ
+  chạy ban ngày và có ngày kết thúc.
+- Workflow [`keep-alive.yml`](../.github/workflows/keep-alive.yml) gọi 3 dịch vụ mỗi 10 phút, từ 07:00 đến 23:50 giờ Việt Nam
+  (khoảng 51 giờ dịch vụ mỗi ngày), tới hết ngày `KEEP_ALIVE_UNTIL`. Nó gọi `/api/v1/movies` (CSDL `cinema_core`) và
+  `/health/db` của payment (CSDL `cinema_payment`) nên 2 project Supabase cũng không bị tạm dừng.
+  - Tắt hoặc bật lại: `gh workflow disable keep-alive.yml`, `gh workflow enable keep-alive.yml`. Chạy ngay: `gh workflow run keep-alive.yml`.
+  - Lịch của GitHub Actions có thể trễ hơn 15 phút, khi đó dịch vụ vẫn có lúc ngủ. Trước giờ quay demo hãy mở trang
+    hoặc chạy workflow bằng tay trước vài phút.
 - Supabase Free tạm dừng project sau 7 ngày không có truy vấn; vào Dashboard bấm **Restore** nếu bị dừng.
 - payment và notification vẫn có URL công khai (gói Free không có Private Network), nhưng API nội bộ đã yêu cầu API key
   và Service Token Ed25519 do api ký (Issue #26). Trang giả lập `/checkout/:id` cần checkout token hạn 15 phút, chỉ dùng

@@ -23,8 +23,8 @@ export function DataTablePagination({ pagination, disabled = false, className })
     pageSizeOptions = DEFAULT_PAGE_SIZE_OPTIONS,
     onPageChange,
     onPageSizeChange,
-    showSummary = true,
-    showPageSize = true,
+    showSummary = false,
+    showPageSize = false,
     hideWhenSinglePage = false,
   } = pagination;
 

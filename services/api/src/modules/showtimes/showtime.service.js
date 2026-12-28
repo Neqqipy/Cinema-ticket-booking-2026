@@ -122,7 +122,12 @@ function resolveEffectiveCinemaId(requestedCinemaId, scopedCinemaId) {
   return { empty: false, cinemaId: scopedCinemaId };
 }
 
-function applyListFilters(queryBuilder, filters, effectiveCinemaId, { excludeDraft = false, draftCinemaId } = {}) {
+function applyListFilters(
+  queryBuilder,
+  filters,
+  effectiveCinemaId,
+  { excludeDraft = false, draftCinemaId, minStartsAt = null } = {},
+) {
   if (effectiveCinemaId) queryBuilder.where('cinema_id', effectiveCinemaId);
   if (filters.movieId) queryBuilder.where('movie_id', filters.movieId);
   if (filters.auditoriumId) queryBuilder.where('auditorium_id', filters.auditoriumId);
@@ -135,7 +140,10 @@ function applyListFilters(queryBuilder, filters, effectiveCinemaId, { excludeDra
     }
   }
   if (filters.format) queryBuilder.where('format', filters.format);
-  if (filters.from) queryBuilder.where('starts_at', '>=', new Date(filters.from));
+  const fromDate = filters.from ? new Date(filters.from) : null;
+  const effectiveFrom =
+    minStartsAt && (!fromDate || fromDate.getTime() < minStartsAt.getTime()) ? minStartsAt : fromDate;
+  if (effectiveFrom) queryBuilder.where('starts_at', '>=', effectiveFrom);
   if (filters.to) queryBuilder.where('starts_at', '<=', new Date(filters.to));
   return queryBuilder;
 }
@@ -266,7 +274,12 @@ export function createShowtimeService({ db, cleaningMinutes = DEFAULT_CLEANING_M
 
       const sortColumn = SORT_COLUMN_MAP[sortBy] ?? 'starts_at';
       const offset = (page - 1) * pageSize;
-      const filterOptions = { excludeDraft: !includeDraft, draftCinemaId };
+      const isPublicOnSaleQuery = !includeDraft && !draftCinemaId && !scopedCinemaId && filters.status === 'on_sale';
+      const filterOptions = {
+        excludeDraft: !includeDraft,
+        draftCinemaId,
+        minStartsAt: isPublicOnSaleQuery ? now() : null,
+      };
 
       const countRow = await applyListFilters(db('showtimes'), filters, scope.cinemaId, filterOptions)
         .count({ total: '*' })
@@ -546,6 +559,7 @@ export function createShowtimeService({ db, cleaningMinutes = DEFAULT_CLEANING_M
         return {
           data: [],
           meta: { page, pageSize, total: 0, totalPages: 0 },
+          summary: { confirmedCount: 0, totalAmountVnd: 0, totalSeats: 0 },
         };
       }
 
@@ -562,8 +576,32 @@ export function createShowtimeService({ db, cleaningMinutes = DEFAULT_CLEANING_M
         return {
           data: [],
           meta: { page, pageSize, total: 0, totalPages: 0 },
+          summary: { confirmedCount: 0, totalAmountVnd: 0, totalSeats: 0 },
         };
       }
+
+      const [summaryRow, seatSummaryRow] = await Promise.all([
+        createBookingBaseQuery(db, filters, scope.cinemaId)
+          .andWhere('b.status', 'confirmed')
+          .select(
+            db.raw('COUNT(b.id) AS confirmed_count'),
+            db.raw('COALESCE(SUM(b.total_amount_vnd), 0) AS total_amount_vnd'),
+          )
+          .first(),
+        db('booking_seats as bs')
+          .whereIn(
+            'bs.booking_id',
+            createBookingBaseQuery(db, filters, scope.cinemaId).andWhere('b.status', 'confirmed').select('b.id'),
+          )
+          .count({ total_seats: 'bs.seat_id' })
+          .first(),
+      ]);
+
+      const summary = {
+        confirmedCount: Number(summaryRow?.confirmed_count ?? 0),
+        totalAmountVnd: Number(summaryRow?.total_amount_vnd ?? 0),
+        totalSeats: Number(seatSummaryRow?.total_seats ?? 0),
+      };
 
       const rows = await createBookingBaseQuery(db, filters, scope.cinemaId)
         .select(SHOWTIME_BOOKING_COLUMNS)
@@ -576,6 +614,7 @@ export function createShowtimeService({ db, cleaningMinutes = DEFAULT_CLEANING_M
         return {
           data: [],
           meta: { page, pageSize, total, totalPages },
+          summary,
         };
       }
 
@@ -597,6 +636,7 @@ export function createShowtimeService({ db, cleaningMinutes = DEFAULT_CLEANING_M
       return {
         data: rows.map((row) => toShowtimeBookingDto(row, seatsByBookingId.get(row.id) ?? [])),
         meta: { page, pageSize, total, totalPages },
+        summary,
       };
     },
 

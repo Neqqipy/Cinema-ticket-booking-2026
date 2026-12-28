@@ -1,4 +1,10 @@
-import { loginRequest, logoutRequest, refreshRequest } from '@/features/auth/auth-api';
+import {
+  deleteAccountRequest,
+  loginRequest,
+  loginWithGoogleRequest,
+  logoutRequest,
+  refreshRequest,
+} from '@/features/auth/auth-api';
 
 const LOCK_NAME = 'cinevn-auth-session';
 /** Làm mới trước khi Access Token hết hạn, để các màn hình tự gọi `fetch` (sơ đồ ghế) không gặp 401. */
@@ -72,7 +78,8 @@ function createAuthSession(store) {
   function startSession({ user, accessToken, expiresIn }) {
     store.setSession({ user, accessToken });
     stopTimer();
-    const delay = Math.max(expiresIn * 1000 - REFRESH_AHEAD_MS, 10_000);
+    const safeExpiresIn = Number.isFinite(expiresIn) && expiresIn > 0 ? expiresIn : 900;
+    const delay = Math.max(safeExpiresIn * 1000 - REFRESH_AHEAD_MS, 10_000);
     refreshAt = Date.now() + delay;
     refreshTimer = setTimeout(() => refresh().catch(() => {}), delay);
   }
@@ -115,10 +122,27 @@ function createAuthSession(store) {
       });
     },
 
+    async loginWithGoogle(payload) {
+      return runExclusive(async () => {
+        const session = await loginWithGoogleRequest(payload);
+        startSession(session);
+        return session.user;
+      });
+    },
+
     /** Thu hồi phiên trên server. Lỗi thì ném ra và giữ phiên, vì cookie còn sống sẽ tự đăng nhập lại sau F5. */
     async revoke() {
       // Phiên thử nghiệm theo vai trò không có token nên không có gì để thu hồi.
       if (store.getAccessToken()) await runExclusive(logoutRequest);
+      stopTimer();
+    },
+
+    /**
+     * Xóa tài khoản trên server. Không chạy trong `runExclusive`: nếu Access Token hết hạn, `apiRequest` phải tự
+     * làm mới phiên qua chính hàng đợi đó và sẽ chờ nhau mãi. Phiên trong bộ nhớ do nơi gọi xóa sau khi rời trang.
+     */
+    async deleteAccount(confirmation) {
+      await deleteAccountRequest(confirmation);
       stopTimer();
     },
 

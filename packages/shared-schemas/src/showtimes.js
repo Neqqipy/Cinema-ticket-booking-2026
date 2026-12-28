@@ -150,7 +150,7 @@ const bookingCodeFilterSchema = z
   .min(1, { error: 'Mã đặt chỗ không được để trống' })
   .max(32, { error: 'Mã đặt chỗ tối đa 32 ký tự' })
   .openapi({
-    example: 'CNM-20261222-ABCD',
+    example: 'CVN-20261222-ABCD',
     description: 'Lọc theo mã đặt chỗ (khớp tiền tố, không phân biệt hoa thường)',
   });
 
@@ -221,9 +221,18 @@ export const ShowtimeBookingDtoSchema = z
   })
   .openapi('ShowtimeBooking');
 
+export const ShowtimeBookingSummarySchema = z
+  .object({
+    confirmedCount: z.number().int().min(0),
+    totalAmountVnd: z.number().int().min(0),
+    totalSeats: z.number().int().min(0),
+  })
+  .openapi('ShowtimeBookingSummary');
+
 export const ShowtimeBookingListResponseSchema = z
   .object({
     data: z.array(ShowtimeBookingDtoSchema),
     meta: PaginationMetaSchema,
+    summary: ShowtimeBookingSummarySchema.optional(),
   })
   .openapi('ShowtimeBookingListResponse');

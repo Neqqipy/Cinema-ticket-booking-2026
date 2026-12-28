@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Armchair, Crown, Heart, MoveHorizontal, RotateCcw, Save, Wrench } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -14,6 +14,8 @@ import {
   SEAT_BRUSH_MODES,
   summarizeSeats,
 } from '@/features/admin-cinemas/seat-editor-utils';
+import { CinemaScreenArc } from '@/features/booking/CinemaScreenArc';
+import { getVisualAisleAfterSeats } from '@/features/booking/seat-map-utils';
 import { cn } from '@/lib/utils';
 
 const BRUSH_OPTIONS = [
@@ -27,7 +29,7 @@ const BRUSH_OPTIONS = [
     id: SEAT_BRUSH_MODES.VIP,
     label: 'Ghế VIP',
     icon: Crown,
-    chipClass: 'border-amber-500/40 bg-amber-500/15 text-amber-700 dark:text-amber-300',
+    chipClass: 'border-amber-500/40 bg-amber-500/15 text-amber-800 dark:text-amber-300',
   },
   {
     id: SEAT_BRUSH_MODES.COUPLE,
@@ -39,13 +41,13 @@ const BRUSH_OPTIONS = [
     id: SEAT_BRUSH_MODES.MAINTENANCE,
     label: 'Bảo trì',
     icon: Wrench,
-    chipClass: 'border-destructive/40 bg-destructive/15 text-destructive',
+    chipClass: 'border-destructive/40 bg-destructive/15 text-destructive dark:text-red-400',
   },
 ];
 
 function getSeatButtonStyle(seat) {
   if (!seat.isActive) {
-    return 'border-dashed border-destructive/50 bg-destructive/10 text-destructive line-through opacity-80';
+    return 'border-dashed border-destructive/50 bg-destructive/10 text-destructive dark:text-red-400 line-through opacity-80';
   }
   if (seat.seatType === 'vip') {
     return 'border-amber-500/60 bg-amber-500/15 text-amber-800 hover:bg-amber-500/25 dark:text-amber-200';
@@ -74,6 +76,7 @@ export function SeatLayoutEditor({ auditorium, onDirtyChange }) {
   const [brushMode, setBrushMode] = useState(SEAT_BRUSH_MODES.VIP);
   const [draftState, setDraftState] = useState(null);
   const [noticeState, setNoticeState] = useState(null);
+  const brushButtonRefs = useRef(new Map());
 
   const seatQuery = useSeatMatrixQuery(auditorium?.id);
   const replaceMutation = useReplaceSeatLayoutMutation();
@@ -100,13 +103,27 @@ export function SeatLayoutEditor({ auditorium, onDirtyChange }) {
   const summary = useMemo(() => summarizeSeats(draftSeats), [draftSeats]);
 
   function handleSeatClick(rowLabel, seatNumber) {
-    const result = applyBrushToSeat(draftSeats, rowLabel, seatNumber, brushMode);
+    const target = draftSeats.find((s) => s.rowLabel === rowLabel && s.seatNumber === seatNumber);
+    const isSameVip = brushMode === SEAT_BRUSH_MODES.VIP && target?.isActive && target?.seatType === 'vip';
+    const isSameCouple = brushMode === SEAT_BRUSH_MODES.COUPLE && target?.isActive && target?.seatType === 'couple';
+    const effectiveMode = isSameVip || isSameCouple ? SEAT_BRUSH_MODES.STANDARD : brushMode;
+    const result = applyBrushToSeat(draftSeats, rowLabel, seatNumber, effectiveMode);
     setDraftState({ auditoriumId: auditorium.id, seats: result.seats });
     setNoticeState(result.warning ? { auditoriumId: auditorium.id, message: result.warning } : null);
   }
 
   function handleRowApply(rowLabel) {
-    const result = applyBrushToRow(draftSeats, rowLabel, brushMode);
+    const rowSeats = draftSeats.filter((s) => s.rowLabel === rowLabel);
+    const allSameVip =
+      brushMode === SEAT_BRUSH_MODES.VIP &&
+      rowSeats.length > 0 &&
+      rowSeats.every((s) => s.isActive && s.seatType === 'vip');
+    const allSameCouple =
+      brushMode === SEAT_BRUSH_MODES.COUPLE &&
+      rowSeats.length > 0 &&
+      rowSeats.every((s) => s.isActive && s.seatType === 'couple');
+    const effectiveMode = allSameVip || allSameCouple ? SEAT_BRUSH_MODES.STANDARD : brushMode;
+    const result = applyBrushToRow(draftSeats, rowLabel, effectiveMode);
     setDraftState({ auditoriumId: auditorium.id, seats: result.seats });
     setNoticeState(result.warning ? { auditoriumId: auditorium.id, message: result.warning } : null);
   }
@@ -206,9 +223,29 @@ export function SeatLayoutEditor({ auditorium, onDirtyChange }) {
             return (
               <button
                 key={option.id}
+                ref={(el) => {
+                  if (el) {
+                    brushButtonRefs.current.set(option.id, el);
+                  } else {
+                    brushButtonRefs.current.delete(option.id);
+                  }
+                }}
                 type="button"
                 role="radio"
                 aria-checked={selected}
+                tabIndex={selected ? 0 : -1}
+                onKeyDown={(event) => {
+                  if (!['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp'].includes(event.key)) {
+                    return;
+                  }
+                  event.preventDefault();
+                  const currentIndex = BRUSH_OPTIONS.findIndex((item) => item.id === option.id);
+                  const delta = event.key === 'ArrowRight' || event.key === 'ArrowDown' ? 1 : -1;
+                  const nextOption =
+                    BRUSH_OPTIONS[(currentIndex + delta + BRUSH_OPTIONS.length) % BRUSH_OPTIONS.length];
+                  setBrushMode(nextOption.id);
+                  brushButtonRefs.current.get(nextOption.id)?.focus();
+                }}
                 onClick={() => setBrushMode(option.id)}
                 className={cn(
                   'inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold whitespace-nowrap transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
@@ -241,7 +278,7 @@ export function SeatLayoutEditor({ auditorium, onDirtyChange }) {
             variant={summary.maintenance > 0 ? 'outline' : 'secondary'}
             className={cn(
               'whitespace-nowrap',
-              summary.maintenance > 0 && 'border-destructive/30 bg-destructive/10 text-destructive',
+              summary.maintenance > 0 && 'border-destructive/30 bg-destructive/10 text-destructive dark:text-red-400',
             )}
           >
             Bảo trì: {summary.maintenance}
@@ -251,7 +288,7 @@ export function SeatLayoutEditor({ auditorium, onDirtyChange }) {
         {notice ? (
           <div
             role="alert"
-            className="rounded-lg border border-destructive/35 bg-destructive/10 px-3.5 py-2.5 text-xs font-medium text-destructive"
+            className="rounded-lg border border-destructive/35 bg-destructive/10 px-3.5 py-2.5 text-xs font-medium text-destructive dark:text-red-400"
           >
             {notice}
           </div>
@@ -264,7 +301,7 @@ export function SeatLayoutEditor({ auditorium, onDirtyChange }) {
           </div>
         ) : seatQuery.isError ? (
           <div role="alert" className="rounded-lg border border-destructive/30 bg-destructive/10 p-4 text-sm">
-            <p className="font-semibold text-destructive">Không thể tải sơ đồ ghế của phòng chiếu.</p>
+            <p className="font-semibold text-destructive dark:text-red-400">Không thể tải sơ đồ ghế của phòng chiếu.</p>
             <p className="mt-1 text-xs text-muted-foreground">{seatQuery.error?.message}</p>
             <Button type="button" variant="outline" size="sm" className="mt-3" onClick={() => seatQuery.refetch()}>
               Thử lại
@@ -279,49 +316,80 @@ export function SeatLayoutEditor({ auditorium, onDirtyChange }) {
 
             <div className="overflow-x-auto pb-2">
               <div className="mx-auto flex w-fit flex-col gap-2">
-                {/* Màn hình chiếu căn giữa đồng bộ cùng trục với ma trận ghế */}
-                <div className="mb-3 w-full px-10">
-                  <div className="h-2 rounded-full bg-gradient-to-r from-transparent via-primary/70 to-transparent" />
-                  <p className="mt-1.5 text-center text-xs font-semibold tracking-widest text-muted-foreground uppercase">
-                    Màn hình chiếu
-                  </p>
-                </div>
+                {/* Màn hình chiếu cong theo định dạng phòng chiếu */}
+                <CinemaScreenArc format={auditorium.format} className="mb-3 pl-12 sm:pl-13" />
 
                 {/* Ma trận ghế */}
-                {rows.map((row) => (
-                  <div key={row.rowLabel} className="flex items-center gap-1.5 sm:gap-2">
-                    <button
-                      type="button"
-                      onClick={() => handleRowApply(row.rowLabel)}
-                      title={`Áp dụng chế độ hiện tại cho cả hàng ${row.rowLabel}`}
-                      aria-label={`Áp dụng cho cả hàng ${row.rowLabel}`}
-                      className="inline-flex size-8 shrink-0 items-center justify-center rounded-md border border-border bg-secondary text-xs font-bold text-foreground transition-colors hover:border-primary hover:bg-primary/10 cursor-pointer"
-                    >
-                      {row.rowLabel}
-                    </button>
-
-                    <div className="flex items-center gap-1 sm:gap-1.5">
-                      {row.seats.map((seat) => {
-                        const code = `${seat.rowLabel}${seat.seatNumber}`;
-                        return (
-                          <button
-                            key={code}
-                            type="button"
-                            onClick={() => handleSeatClick(seat.rowLabel, seat.seatNumber)}
-                            aria-label={`Ghế ${code} - ${getSeatTypeLabel(seat)}`}
-                            title={`${code}: ${getSeatTypeLabel(seat)}`}
-                            className={cn(
-                              'inline-flex h-8 min-w-8 items-center justify-center rounded-md border px-1 text-[11px] font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-w-9 sm:px-1.5 sm:text-xs',
-                              getSeatButtonStyle(seat),
-                            )}
-                          >
-                            {code}
-                          </button>
-                        );
-                      })}
-                    </div>
+                <div className="flex items-stretch gap-2 sm:gap-2.5">
+                  <div className="flex flex-col gap-2 border-r border-border/80 pr-2 sm:pr-2.5">
+                    {rows.map((row) => (
+                      <button
+                        key={row.rowLabel}
+                        type="button"
+                        onClick={() => handleRowApply(row.rowLabel)}
+                        title={`Áp dụng chế độ hiện tại cho cả hàng ${row.rowLabel}`}
+                        aria-label={`Áp dụng cho cả hàng ${row.rowLabel}`}
+                        className="inline-flex size-8 shrink-0 items-center justify-center rounded-md border border-border bg-secondary text-xs font-bold text-foreground transition-colors hover:border-primary hover:bg-primary/10 cursor-pointer"
+                      >
+                        {row.rowLabel}
+                      </button>
+                    ))}
                   </div>
-                ))}
+
+                  <div className="flex flex-col gap-2">
+                    {rows.map((row) => {
+                      const aisleAfterSeats = getVisualAisleAfterSeats(auditorium.format, row.seats.length);
+                      return (
+                        <div key={row.rowLabel} className="flex items-center gap-1 sm:gap-1.5">
+                          {row.seats.map((seat, idx) => {
+                            const code = `${seat.rowLabel}${seat.seatNumber}`;
+                            const nextSeat = row.seats[idx + 1];
+                            const prevSeat = row.seats[idx - 1];
+                            const isCoupleStart =
+                              seat.seatType === 'couple' &&
+                              Boolean(seat.coupleGroup) &&
+                              nextSeat?.coupleGroup === seat.coupleGroup;
+                            const isCoupleEnd =
+                              seat.seatType === 'couple' &&
+                              Boolean(seat.coupleGroup) &&
+                              prevSeat?.coupleGroup === seat.coupleGroup;
+                            // Không cắt lối đi vào giữa một cặp ghế đôi
+                            const needsVisualAisle = !isCoupleStart && aisleAfterSeats.has(seat.seatNumber);
+                            return (
+                              <button
+                                key={code}
+                                type="button"
+                                onClick={() => handleSeatClick(seat.rowLabel, seat.seatNumber)}
+                                aria-label={`Ghế ${code} - ${getSeatTypeLabel(seat)}`}
+                                title={`${code}: ${getSeatTypeLabel(seat)}`}
+                                className={cn(
+                                  'inline-flex h-8 min-w-8 items-center justify-center rounded-md border px-1 text-[11px] font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-w-9 sm:px-1.5 sm:text-xs',
+                                  getSeatButtonStyle(seat),
+                                  isCoupleStart && '-mr-1 rounded-r-none border-r-0 sm:-mr-1.5',
+                                  isCoupleEnd && 'rounded-l-none',
+                                  needsVisualAisle && 'mr-3 sm:mr-5',
+                                )}
+                              >
+                                {code}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  <div aria-hidden="true" className="flex flex-col gap-2 border-l border-border/80 pl-2 sm:pl-2.5">
+                    {rows.map((row) => (
+                      <span
+                        key={row.rowLabel}
+                        className="inline-flex size-8 shrink-0 items-center justify-center text-xs font-bold text-muted-foreground"
+                      >
+                        {row.rowLabel}
+                      </span>
+                    ))}
+                  </div>
+                </div>
               </div>
             </div>
           </div>

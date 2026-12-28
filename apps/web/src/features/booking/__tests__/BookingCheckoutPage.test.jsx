@@ -8,6 +8,7 @@ import { AuthStoreContext } from '@/features/auth/auth-context';
 import { createAuthStore } from '@/features/auth/auth-store';
 import { BookingProvider } from '@/features/booking/BookingProvider';
 import { resolvePaymentCheckoutUrl, sanitizeBookingErrorMessage } from '@/features/booking/checkout-api';
+import { BookingResultCard } from '@/features/booking/BookingResultCard';
 import { BookingCheckoutPage } from '@/pages/BookingCheckoutPage';
 
 vi.mock('qrcode', () => ({
@@ -241,7 +242,7 @@ describe('BookingCheckoutPage (#37)', () => {
     await user.click(screen.getByRole('button', { name: /Đồng ý thanh toán/i }));
 
     expect(await screen.findByTestId('booking-code')).toHaveTextContent('CVN-7K9P2M4X');
-    expect(screen.getByText('Mã đặt chỗ tạm thời')).toBeInTheDocument();
+    expect(screen.getByText('Mã QR thanh toán')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Mở cổng thanh toán ngay/i })).toHaveAttribute(
       'href',
       'http://localhost:3001/checkout/99999999-9999-4999-8999-999999999901?token=signed-jwt',
@@ -305,5 +306,204 @@ describe('BookingCheckoutPage (#37)', () => {
     const placeholders = await screen.findAllByText('Tạm tính ở bước thanh toán');
     expect(placeholders.length).toBeGreaterThanOrEqual(2);
     expect(screen.getByRole('button', { name: /Thử tải lại bảng giá/i })).toBeInTheDocument();
+  });
+
+  it('kiểm chứng biểu mẫu Guest (email sai, SĐT sai) và không gọi API đặt vé khi dữ liệu không hợp lệ', async () => {
+    const user = userEvent.setup();
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
+      if (String(url).includes('/concessions')) return createJsonResponse({ data: SAMPLE_CONCESSIONS });
+      if (String(url).includes('/pricing-rules')) return createJsonResponse({ data: SAMPLE_PRICING_RULES });
+      return createJsonResponse({ data: null });
+    });
+
+    renderCheckoutPage({ initialBookingState: createActiveBookingState() });
+
+    await user.type(screen.getByLabelText(/Họ và tên/i), '   ');
+    await user.type(screen.getByLabelText(/Email nhận vé/i), 'khong-phai-email');
+    await user.type(screen.getByLabelText(/Số điện thoại/i), '12345');
+    await user.click(screen.getByRole('button', { name: /Xác nhận đặt vé/i }));
+
+    expect(await screen.findByText(/Họ tên tối thiểu 2 ký tự/i)).toBeInTheDocument();
+    expect(screen.getByText(/Email không hợp lệ/i)).toBeInTheDocument();
+    expect(screen.getByText(/Số điện thoại không hợp lệ/i)).toBeInTheDocument();
+
+    const bookingPostCalls = fetchMock.mock.calls.filter(
+      ([url, options]) => String(url).includes('/bookings') && options?.method === 'POST',
+    );
+    expect(bookingPostCalls).toHaveLength(0);
+  });
+
+  it('hiển thị lỗi từ server 422 VALIDATION_ERROR và hỗ trợ tăng/giảm combo bắp nước về 0', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, options) => {
+      const target = String(url);
+      if (target.includes('/concessions')) return createJsonResponse({ data: SAMPLE_CONCESSIONS });
+      if (target.includes('/pricing-rules')) return createJsonResponse({ data: SAMPLE_PRICING_RULES });
+      if (target.includes('/bookings') && options?.method === 'POST') {
+        return createJsonResponse(
+          {
+            error: {
+              code: 'VALIDATION_ERROR',
+              message: 'Dữ liệu đặt vé không hợp lệ',
+              details: [{ field: 'customer.email', message: 'Email không được chấp nhận bởi máy chủ' }],
+            },
+          },
+          422,
+        );
+      }
+      return createJsonResponse({ data: null });
+    });
+
+    renderCheckoutPage({ initialBookingState: createActiveBookingState() });
+
+    const plusBtn = await screen.findByRole('button', { name: /Tăng số lượng Combo Solo/i });
+    await user.click(plusBtn);
+    await waitFor(() => {
+      expect(screen.getByText(/279\.000/)).toBeInTheDocument();
+    });
+
+    const minusBtn = screen.getByRole('button', { name: /Giảm số lượng Combo Solo/i });
+    await user.click(minusBtn);
+    await waitFor(() => {
+      expect(screen.queryByText(/279\.000/)).not.toBeInTheDocument();
+    });
+
+    await user.type(screen.getByLabelText(/Họ và tên/i), 'Nguyễn Văn Khách');
+    await user.type(screen.getByLabelText(/Email nhận vé/i), 'khach@example.com');
+    await user.click(screen.getByRole('button', { name: /Xác nhận đặt vé/i }));
+    await user.click(await screen.findByRole('button', { name: /Đồng ý thanh toán/i }));
+
+    await waitFor(() => {
+      expect(screen.getAllByText(/Dữ liệu đặt vé không hợp lệ/i).length).toBeGreaterThan(0);
+    });
+  });
+
+  it('hiển thị lỗi 409 HOLD_EXPIRED_OR_INVALID từ server rõ ràng khi phiên giữ ghế hết hạn lúc xác nhận', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, options) => {
+      const target = String(url);
+      if (target.includes('/concessions')) return createJsonResponse({ data: [] });
+      if (target.includes('/pricing-rules')) return createJsonResponse({ data: SAMPLE_PRICING_RULES });
+      if (target.includes('/bookings') && options?.method === 'POST') {
+        return createJsonResponse(
+          {
+            error: {
+              code: 'HOLD_EXPIRED_OR_INVALID',
+              message: 'Phiên giữ ghế đã hết hạn, vui lòng chọn lại ghế',
+            },
+          },
+          409,
+        );
+      }
+      return createJsonResponse({ data: null });
+    });
+
+    renderCheckoutPage({ initialBookingState: createActiveBookingState() });
+
+    await user.type(screen.getByLabelText(/Họ và tên/i), 'Lê Minh Tú');
+    await user.type(screen.getByLabelText(/Email nhận vé/i), 'tu@example.com');
+    await user.click(screen.getByRole('button', { name: /Xác nhận đặt vé/i }));
+    await user.click(await screen.findByRole('button', { name: /Đồng ý thanh toán/i }));
+
+    await waitFor(() => {
+      expect(screen.getAllByText(/Phiên giữ ghế đã hết hạn, vui lòng chọn lại ghế/i).length).toBeGreaterThan(0);
+    });
+  });
+
+  it('BookingResultCard ẩn QR thanh toán khi đơn chuyển sang expired và hiển thị Vé tham dự khi confirmed', async () => {
+    const user = userEvent.setup();
+    const baseBooking = {
+      bookingCode: 'CVN-TEST1234',
+      status: 'pending_payment',
+      customerName: 'Nguyễn Văn An',
+      customerEmail: 'an@example.com',
+      totalAmountVnd: 190000,
+      tickets: [{ seatCode: 'A1' }, { seatCode: 'A2' }],
+      concessions: [],
+      payment: { checkoutUrl: 'http://localhost:3001/checkout/tx-1?token=abc' },
+    };
+
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      createJsonResponse({ data: { ...baseBooking, status: 'expired' } }),
+    );
+
+    const { unmount } = render(
+      <MemoryRouter>
+        <BookingResultCard booking={baseBooking} />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByText('Mã QR thanh toán')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Kiểm tra thanh toán/i }));
+
+    expect(await screen.findByText('Đơn đặt vé đã hết hạn')).toBeInTheDocument();
+    expect(screen.getByText('Đã hết hạn')).toBeInTheDocument();
+    expect(screen.queryByText('Mã QR thanh toán')).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Mở cổng thanh toán ngay/i })).not.toBeInTheDocument();
+    unmount();
+
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      createJsonResponse({ data: { ...baseBooking, status: 'confirmed', qrPayload: 'CINEVN:CVN-TEST1234' } }),
+    );
+
+    render(
+      <MemoryRouter>
+        <BookingResultCard booking={baseBooking} />
+      </MemoryRouter>,
+    );
+
+    await user.click(screen.getByRole('button', { name: /Kiểm tra thanh toán/i }));
+
+    expect(await screen.findByText('Thanh toán thành công')).toBeInTheDocument();
+    expect(screen.getByText('Đã xác nhận')).toBeInTheDocument();
+    expect(screen.getByText('Vé tham dự')).toBeInTheDocument();
+    expect(screen.queryByText(/Vui lòng mở cổng thanh toán/i)).not.toBeInTheDocument();
+  });
+
+  it('BookingResultCard hiện thông báo khi kiểm tra bị 429, tự chạy lại sau 60 giây và chuyển sang Thanh toán thành công', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    const baseBooking = {
+      bookingCode: 'CVN-RATE4290',
+      status: 'pending_payment',
+      customerName: 'Nguyễn Văn An',
+      customerEmail: 'an@example.com',
+      totalAmountVnd: 190000,
+      tickets: [{ seatCode: 'A1' }],
+      concessions: [],
+      payment: { checkoutUrl: 'http://localhost:3001/checkout/tx-429?token=abc' },
+    };
+
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(createJsonResponse({ error: { code: 'RATE_LIMITED', message: 'Quá nhiều yêu cầu' } }, 429))
+      .mockResolvedValueOnce(
+        createJsonResponse({ data: { ...baseBooking, status: 'confirmed', qrPayload: 'CINEVN:CVN-RATE4290' } }),
+      );
+
+    try {
+      render(
+        <MemoryRouter>
+          <BookingResultCard booking={baseBooking} />
+        </MemoryRouter>,
+      );
+
+      await user.click(screen.getByRole('button', { name: /Kiểm tra thanh toán/i }));
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(/Chưa kiểm tra được trạng thái thanh toán/i);
+      expect(screen.getByText('Chờ hoàn tất thanh toán')).toBeInTheDocument();
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+
+      // Trong thời gian nghỉ 60s không gọi polling 15s
+      await vi.advanceTimersByTimeAsync(45_000);
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+
+      // Đủ 60s tự gọi lại và nhận trạng thái confirmed -> Thanh toán thành công
+      await vi.advanceTimersByTimeAsync(15_500);
+      expect(await screen.findByText('Thanh toán thành công')).toBeInTheDocument();
+      expect(screen.getByText('Đã xác nhận')).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

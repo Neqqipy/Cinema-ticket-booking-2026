@@ -151,6 +151,13 @@ export const envSchema = z
       .min(1000, 'BOOKING_LOOKUP_RATE_LIMIT_WINDOW_MS phải từ 1000 đến 3600000')
       .max(3600000, 'BOOKING_LOOKUP_RATE_LIMIT_WINDOW_MS phải từ 1000 đến 3600000')
       .default(60000),
+    /** Ngưỡng thời gian tối thiểu trước giờ chiếu cho phép hủy vé (phút, 0-1440); mặc định 120 (2 giờ) */
+    BOOKING_CANCEL_MIN_MINUTES_BEFORE_SHOWTIME: z.coerce
+      .number({ error: 'Phải là số nguyên' })
+      .int('Phải là số nguyên')
+      .min(0, 'BOOKING_CANCEL_MIN_MINUTES_BEFORE_SHOWTIME phải từ 0 đến 1440')
+      .max(1440, 'BOOKING_CANCEL_MIN_MINUTES_BEFORE_SHOWTIME phải từ 0 đến 1440')
+      .default(120),
     /** Giới hạn số lần gọi POST /staff/check-in trong mỗi cửa sổ rate limit (1-1000); mặc định 60 */
     CHECK_IN_RATE_LIMIT_MAX: z.coerce
       .number({ error: 'Phải là số nguyên' })
@@ -165,6 +172,24 @@ export const envSchema = z
       .min(1000, 'CHECK_IN_RATE_LIMIT_WINDOW_MS phải từ 1000 đến 3600000')
       .max(3600000, 'CHECK_IN_RATE_LIMIT_WINDOW_MS phải từ 1000 đến 3600000')
       .default(60000),
+    /** API key Gemini cho trợ lý ảo (#119); để trống thì chỉ tắt trợ lý, các chức năng khác vẫn chạy */
+    GEMINI_API_KEY: z.string().trim().default(''),
+    /** Model Gemini của trợ lý ảo (Gemini 3 trở lên); mặc định gemini-3.5-flash-lite */
+    GEMINI_MODEL: z.string().trim().min(1, 'GEMINI_MODEL không được để trống').default('gemini-3.5-flash-lite'),
+    /** Thời gian chờ tối đa khi gọi Gemini (ms, 1000-60000); mặc định 20000 */
+    GEMINI_TIMEOUT_MS: z.coerce
+      .number({ error: 'Phải là số nguyên' })
+      .int('Phải là số nguyên')
+      .min(1000, 'GEMINI_TIMEOUT_MS phải từ 1000 đến 60000')
+      .max(60000, 'GEMINI_TIMEOUT_MS phải từ 1000 đến 60000')
+      .default(20000),
+    /** Số câu hỏi tối đa mỗi phút của một IP gửi trợ lý ảo (1-1000); mặc định 10 */
+    ASSISTANT_RATE_LIMIT_MAX: z.coerce
+      .number({ error: 'Phải là số nguyên' })
+      .int('Phải là số nguyên')
+      .min(1, 'ASSISTANT_RATE_LIMIT_MAX phải từ 1 đến 1000')
+      .max(1000, 'ASSISTANT_RATE_LIMIT_MAX phải từ 1 đến 1000')
+      .default(10),
     /** Cấu hình Express `trust proxy` khi chạy sau reverse proxy (`false`, `true` hoặc số hop >= 0); mặc định false */
     TRUST_PROXY: z
       .union([z.boolean(), z.string()])
@@ -212,6 +237,18 @@ export const envSchema = z
       .min(30, 'WEBHOOK_TOLERANCE_SECONDS phải từ 30 đến 1800')
       .max(1800, 'WEBHOOK_TOLERANCE_SECONDS phải từ 30 đến 1800')
       .default(300),
+    /** Google OAuth 2.0 Client ID cho đăng nhập khách hàng (tùy chọn; thiếu thì tắt đăng nhập Google) */
+    GOOGLE_CLIENT_ID: z
+      .string()
+      .trim()
+      .transform((value) => (value === '' ? undefined : value))
+      .optional(),
+    /** Google OAuth 2.0 Client Secret dùng đổi authorization code sang id_token ở backend */
+    GOOGLE_CLIENT_SECRET: z
+      .string()
+      .trim()
+      .transform((value) => (value === '' ? undefined : value))
+      .optional(),
   })
   .refine((data) => data.DB_POOL_MIN <= data.DB_POOL_MAX, {
     path: ['DB_POOL_MIN'],
@@ -221,6 +258,10 @@ export const envSchema = z
   .refine((data) => !(data.NODE_ENV === 'production' && data.TRUST_PROXY === true), {
     path: ['TRUST_PROXY'],
     message: 'Ở production phải khai báo số hop proxy (ví dụ 1), không dùng true',
+  })
+  .refine((data) => Boolean(data.GOOGLE_CLIENT_ID) === Boolean(data.GOOGLE_CLIENT_SECRET), {
+    path: ['GOOGLE_CLIENT_SECRET'],
+    message: 'GOOGLE_CLIENT_ID và GOOGLE_CLIENT_SECRET phải được khai báo cùng nhau',
   });
 
 /**

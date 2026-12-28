@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Link, useLoaderData, useNavigate, useSearchParams } from 'react-router';
 import { AlertCircle, CalendarDays, Sparkles, Star, Ticket } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
@@ -103,7 +103,10 @@ export function HomePage() {
     pageSize: 20,
   });
 
-  const showtimesQuery = usePublicShowtimesQuery({ pageSize: 100 });
+  const showtimesQuery = usePublicShowtimesQuery({
+    format: activeStatus === 'now_showing' ? filters.format : 'all',
+    pageSize: 100,
+  });
 
   const liveShowtimes = useMemo(() => showtimesQuery.data?.data ?? [], [showtimesQuery.data]);
   const showtimesByMovieId = useMemo(() => {
@@ -142,6 +145,14 @@ export function HomePage() {
     return filterMovies(FALLBACK_MOVIES, filters);
   }, [activeStatus, filters, hasLiveMovies, liveShowtimes, moviesQuery.data, showtimesQuery.isSuccess]);
 
+  const heroMovie = useMemo(() => {
+    const heroMovies = heroNowShowingQuery.data?.data ?? [];
+    if (heroMovies.length === 0) return null;
+    return heroMovies.find((m) => m.slug === 'hanh-tinh-cat-phan-hai') ?? heroMovies[0];
+  }, [heroNowShowingQuery.data]);
+
+  const heroTargetUrl = heroMovie?.slug ? `/movies/${encodeURIComponent(heroMovie.slug)}` : '#phim-dang-chieu';
+
   const featuredShowtimes = useMemo(() => {
     if (liveShowtimes.length === 0) {
       return FALLBACK_SHOWTIMES;
@@ -155,6 +166,7 @@ export function HomePage() {
       cinema: `Định dạng ${st.format}`,
       room: 'Đang mở bán',
       startsAt: st.startsAt,
+      isLive: true,
     }));
   }, [liveShowtimes, heroNowShowingQuery.data, moviesQuery.data]);
 
@@ -189,6 +201,8 @@ export function HomePage() {
     navigate(`${PATHS.showtimes}?q=${encodeURIComponent(query)}`);
   };
 
+  const statusTabRefs = useRef([]);
+
   const handleTabKeyDown = (event, currentIndex) => {
     if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') {
       return;
@@ -197,6 +211,7 @@ export function HomePage() {
     const delta = event.key === 'ArrowRight' ? 1 : -1;
     const nextIndex = (currentIndex + delta + MOVIE_STATUS_TABS.length) % MOVIE_STATUS_TABS.length;
     setActiveStatus(MOVIE_STATUS_TABS[nextIndex].value);
+    statusTabRefs.current[nextIndex]?.focus();
   };
 
   return (
@@ -208,33 +223,31 @@ export function HomePage() {
         <div className="grid grid-cols-1 items-center gap-6 lg:grid-cols-12">
           <div className="space-y-4 lg:col-span-7">
             <div className="flex flex-wrap items-center gap-2">
-              <Badge variant="accent" className="bg-primary/15 text-primary">
+              <Badge variant="accent">
                 <Sparkles className="size-3.5" aria-hidden="true" />
                 <span>Suất chiếu đặc biệt hôm nay</span>
               </Badge>
-              <Badge variant="warning" className="bg-warning/15 text-warning">
+              <Badge variant="warning">
                 <Star className="size-3.5" aria-hidden="true" />
                 <span>IMAX 3D · 166 phút</span>
               </Badge>
             </div>
 
             <div className="space-y-2">
-              <h1 className="text-3xl font-black tracking-tight text-foreground sm:text-4xl lg:text-5xl">
+              <h1 className="font-display text-4xl font-normal tracking-wide text-balance text-foreground uppercase sm:text-5xl lg:text-6xl">
                 DUNE: HÀNH TINH CÁT 2
-                <span className="mt-1 block bg-gradient-to-r from-primary to-warning bg-clip-text text-xl font-bold text-transparent sm:text-2xl">
+                <span className="mt-2 block bg-gradient-to-r from-primary to-warning bg-clip-text font-sans text-lg font-bold tracking-normal text-transparent normal-case sm:text-xl">
                   Trải nghiệm màn ảnh rộng - Đặt ghế giữ chỗ tức thì
                 </span>
               </h1>
-              <p className="text-sm font-medium text-muted-foreground">
-                KHOA HỌC VIỄN TƯỞNG · T16 · Múi giờ Việt Nam (UTC+7)
-              </p>
-              <p className="max-w-xl text-sm leading-relaxed text-muted-foreground">
+              <p className="text-sm font-medium text-muted-foreground">KHOA HỌC VIỄN TƯỞNG · T16</p>
+              <p className="max-w-xl text-sm leading-relaxed text-pretty text-muted-foreground">
                 Chọn ghế trực quan theo thời gian thực, đặt vé không cần tài khoản và phát hành vé QR điện tử chuẩn múi
                 giờ Việt Nam.
               </p>
             </div>
 
-            {/* Thanh tìm kiếm phim gợi ý tự động (Autocomplete) */}
+            {/* Thanh tìm kiếm phim và cụm rạp gợi ý tự động (Autocomplete) */}
             <div className="max-w-xl pt-1">
               <MovieAutocompleteSearch
                 initialValue={filters.query}
@@ -249,10 +262,17 @@ export function HomePage() {
                 size="lg"
                 className="cta-glow w-full rounded-xl bg-primary px-4 text-sm font-bold whitespace-normal text-primary-foreground hover:bg-primary/90 sm:w-auto sm:px-6 sm:text-base"
               >
-                <Link to={PATHS.showtimes}>
-                  <Ticket className="size-4" aria-hidden="true" />
-                  <span>Đặt vé ngay · từ {formatCurrency(95000)}</span>
-                </Link>
+                {heroMovie?.slug ? (
+                  <Link to={heroTargetUrl}>
+                    <Ticket className="size-4" aria-hidden="true" />
+                    <span>Đặt vé ngay · từ {formatCurrency(95000)}</span>
+                  </Link>
+                ) : (
+                  <a href={heroTargetUrl}>
+                    <Ticket className="size-4" aria-hidden="true" />
+                    <span>Đặt vé ngay · từ {formatCurrency(95000)}</span>
+                  </a>
+                )}
               </Button>
               <Button
                 asChild
@@ -278,22 +298,42 @@ export function HomePage() {
               </span>
             </CardHeader>
             <CardContent className="space-y-2.5">
-              {featuredShowtimes.map((showtime) => (
-                <div
-                  key={showtime.id}
-                  className="flex items-center justify-between gap-3 rounded-lg border border-border bg-secondary/40 p-3"
-                >
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-bold text-foreground">{showtime.title}</p>
-                    <p className="truncate text-xs text-muted-foreground">
-                      {showtime.cinema} · {showtime.room}
-                    </p>
+              {featuredShowtimes.map((showtime) =>
+                showtime.isLive ? (
+                  <Link
+                    key={showtime.id}
+                    to={`/showtimes/${encodeURIComponent(showtime.id)}/seats`}
+                    className="group flex items-center justify-between gap-3 rounded-lg border border-border bg-secondary/40 p-3 transition hover:border-primary/50 hover:bg-secondary/70 focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-bold text-foreground transition-colors group-hover:text-primary">
+                        {showtime.title}
+                      </p>
+                      <p className="truncate text-xs text-muted-foreground">
+                        {showtime.cinema} · {showtime.room}
+                      </p>
+                    </div>
+                    <Badge className="shrink-0 rounded-md px-2.5 py-1 font-mono text-xs tabular-nums transition-transform group-hover:scale-105 motion-reduce:transition-none motion-reduce:transform-none">
+                      {formatTime(showtime.startsAt)}
+                    </Badge>
+                  </Link>
+                ) : (
+                  <div
+                    key={showtime.id}
+                    className="flex items-center justify-between gap-3 rounded-lg border border-border bg-secondary/40 p-3"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-bold text-foreground">{showtime.title}</p>
+                      <p className="truncate text-xs text-muted-foreground">
+                        {showtime.cinema} · {showtime.room}
+                      </p>
+                    </div>
+                    <Badge className="shrink-0 rounded-md px-2.5 py-1 font-mono text-xs tabular-nums">
+                      {formatTime(showtime.startsAt)}
+                    </Badge>
                   </div>
-                  <Badge className="shrink-0 rounded-md px-2.5 py-1 font-mono text-xs">
-                    {formatTime(showtime.startsAt)}
-                  </Badge>
-                </div>
-              ))}
+                ),
+              )}
             </CardContent>
           </Card>
         </div>
@@ -304,7 +344,10 @@ export function HomePage() {
           <div className="space-y-2">
             <p className="text-xs font-bold tracking-wider text-warning uppercase">Danh mục phim · CineVN</p>
             <div className="flex flex-wrap items-center gap-3">
-              <h2 id="now-showing-heading" className="text-2xl font-extrabold tracking-tight text-foreground">
+              <h2
+                id="now-showing-heading"
+                className="font-display text-3xl font-normal tracking-wide text-foreground uppercase"
+              >
                 {activeStatus === 'now_showing' ? 'PHIM ĐANG CHIẾU' : 'PHIM SẮP CHIẾU'}
               </h2>
               <div
@@ -317,6 +360,9 @@ export function HomePage() {
                   return (
                     <button
                       key={tab.value}
+                      ref={(el) => {
+                        statusTabRefs.current[index] = el;
+                      }}
                       id={`home-tab-${tab.value}`}
                       type="button"
                       role="tab"
@@ -366,7 +412,7 @@ export function HomePage() {
           >
             <div className="flex items-center gap-2">
               <AlertCircle className="size-4 shrink-0 text-warning" aria-hidden="true" />
-              <span>Không thể kết nối máy chủ API — đang hiển thị danh sách phim mẫu để tham khảo.</span>
+              <span>Không thể kết nối máy chủ - đang hiển thị danh sách phim mẫu để tham khảo.</span>
             </div>
             <Button type="button" variant="outline" size="sm" onClick={() => moviesQuery.refetch()}>
               Thử lại
@@ -382,7 +428,9 @@ export function HomePage() {
         >
           {moviesQuery.isError && activeStatus === 'coming_soon' ? (
             <Card className="border-destructive/30 bg-destructive/5 p-6 text-center">
-              <CardTitle className="text-base text-destructive">Không thể tải danh sách phim sắp chiếu</CardTitle>
+              <CardTitle className="text-base text-destructive dark:text-red-400">
+                Không thể tải danh sách phim sắp chiếu
+              </CardTitle>
               <CardDescription className="mt-1">{moviesQuery.error?.message}</CardDescription>
               <div className="mt-4">
                 <Button type="button" variant="outline" size="sm" onClick={() => moviesQuery.refetch()}>
@@ -395,9 +443,9 @@ export function HomePage() {
               {[0, 1, 2, 3].map((idx) => (
                 <Card key={idx} className="overflow-hidden rounded-2xl">
                   <Skeleton className="aspect-[2/3] w-full rounded-none" />
-                  <div className="space-y-2 p-4">
-                    <Skeleton className="h-4 w-3/4" />
-                    <Skeleton className="h-3 w-1/2" />
+                  <div className="space-y-2.5 p-3.5">
+                    <Skeleton className="mx-auto h-4 w-3/4" />
+                    <Skeleton className="h-9 w-full rounded-lg" />
                   </div>
                 </Card>
               ))}
@@ -417,13 +465,13 @@ export function HomePage() {
               </CardFooter>
             </Card>
           ) : (
-            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">
+            <div className="grid grid-cols-1 gap-x-5 gap-y-7 sm:grid-cols-2 lg:grid-cols-4">
               {visibleMovies.map((movie, index) => (
                 <MoviePosterCard
                   key={movie.id}
                   movie={movie}
                   index={index}
-                  priority={index < 2}
+                  priority={index < 4}
                   showtimes={showtimesByMovieId.get(movie.id) ?? []}
                 />
               ))}

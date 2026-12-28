@@ -124,7 +124,6 @@ describe('AdminPricingPage (#29)', () => {
     expect(screen.queryByText(/\(17:00-22:00\)/)).not.toBeInTheDocument();
     expect(screen.getByText('17:00 - 22:00')).toBeInTheDocument();
     expect(screen.getByText(/95\.000 ₫/)).toBeInTheDocument();
-    expect(screen.getByText(/Hiển thị/i)).toHaveTextContent('Hiển thị 1 - 1 trên 1 mục');
 
     await user.click(screen.getByRole('button', { name: /Chỉnh sửa quy tắc giá 2D · VIP/i }));
     const dialog = await screen.findByRole('dialog');
@@ -192,5 +191,29 @@ describe('AdminPricingPage (#29)', () => {
 
     expect(await screen.findByText('Xóa quy tắc giá thất bại')).toBeInTheDocument();
     expect(await screen.findByText('Quy tắc giá đang được tham chiếu, không thể xóa.')).toBeInTheDocument();
+  });
+
+  it('chuyển đổi và di chuyển focus giữa các tab bằng phím mũi tên nhiều lần liên tiếp', async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    const rulesTab = await screen.findByRole('tab', { name: /Bảng giá vé/i });
+    const concessionsTab = screen.getByRole('tab', { name: /Combo bắp nước/i });
+
+    rulesTab.focus();
+    expect(rulesTab).toHaveFocus();
+    expect(rulesTab).toHaveAttribute('aria-selected', 'true');
+
+    await user.keyboard('{ArrowRight}');
+    expect(concessionsTab).toHaveFocus();
+    expect(concessionsTab).toHaveAttribute('aria-selected', 'true');
+
+    await user.keyboard('{ArrowRight}');
+    expect(rulesTab).toHaveFocus();
+    expect(rulesTab).toHaveAttribute('aria-selected', 'true');
+
+    await user.keyboard('{ArrowLeft}');
+    expect(concessionsTab).toHaveFocus();
+    expect(concessionsTab).toHaveAttribute('aria-selected', 'true');
   });
 });

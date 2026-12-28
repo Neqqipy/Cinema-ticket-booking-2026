@@ -248,19 +248,21 @@ export function AdminMoviesPage() {
       {
         key: 'genres',
         header: 'Thể loại',
-        render: (row) => (
-          <div className="flex max-w-[180px] flex-wrap gap-1.5">
-            {Array.isArray(row.genres) && row.genres.length > 0 ? (
-              row.genres.map((g) => (
-                <Badge key={g.id} variant="secondary" className="text-left leading-tight">
+        render: (row) => {
+          const genres = Array.isArray(row.genres) ? row.genres : [];
+          if (genres.length === 0) {
+            return <span className="text-xs text-muted-foreground">Chưa phân loại</span>;
+          }
+          return (
+            <div className="flex max-w-[190px] flex-wrap items-center gap-1.5">
+              {genres.map((g) => (
+                <Badge key={g.id} variant="secondary" className="whitespace-nowrap">
                   {g.name}
                 </Badge>
-              ))
-            ) : (
-              <span className="text-xs text-muted-foreground">Chưa phân loại</span>
-            )}
-          </div>
-        ),
+              ))}
+            </div>
+          );
+        },
       },
       {
         key: 'durationMinutes',
@@ -268,7 +270,7 @@ export function AdminMoviesPage() {
         sortable: true,
         cellClassName: 'whitespace-nowrap',
         render: (row) => (
-          <span className="inline-flex items-center gap-1.5 text-sm text-muted-foreground">
+          <span className="inline-flex items-center gap-1.5 text-sm text-muted-foreground tabular-nums">
             <Clock className="size-3.5 shrink-0" aria-hidden="true" />
             {row.durationMinutes} phút
           </span>
@@ -366,6 +368,7 @@ export function AdminMoviesPage() {
 
       <DataTable
         caption="Bảng danh mục phim"
+        compactCardLayout="grid"
         columns={movieColumns}
         data={displayedMovies}
         rowKey="id"

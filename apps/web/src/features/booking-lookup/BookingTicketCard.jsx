@@ -11,6 +11,7 @@ import {
   QrCode,
   ShieldCheck,
   Ticket,
+  Trash2,
   UserRound,
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
@@ -19,6 +20,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Separator } from '@/components/ui/separator';
 import { getBookingStatusMeta } from '@/features/booking-lookup/booking-lookup-utils';
+import { canShowCancelAction } from '@/features/booking-lookup/cancel-booking-api';
+import { CancelBookingDialog } from '@/features/booking-lookup/CancelBookingDialog';
 import { useQrDataUrl } from '@/features/booking-lookup/use-qr-data-url';
 import { formatCurrency, formatDateTime } from '@/lib/intl';
 
@@ -27,12 +30,14 @@ import { formatCurrency, formatDateTime } from '@/lib/intl';
  * - Che bớt email và số điện thoại (PII masking từ server).
  * - Vẽ ảnh mã QR (lazy-load `qrcode`) từ `qrPayload` đã ký HMAC khi đơn ở trạng thái `confirmed`.
  */
-export function BookingTicketCard({ booking }) {
+export function BookingTicketCard({ booking, verifiedEmail, onCancelled }) {
   const [copied, setCopied] = useState(false);
   const [qrModalOpen, setQrModalOpen] = useState(false);
+  const [cancelDialogOpen, setCancelDialogOpen] = useState(false);
   const copyTimerRef = useRef(null);
 
   const canShowQr = booking?.status === 'confirmed' && Boolean(booking?.qrPayload);
+  const canCancel = canShowCancelAction(booking) && Boolean(verifiedEmail);
   const qrDataUrl = useQrDataUrl(canShowQr ? booking.qrPayload : '');
 
   useEffect(() => {
@@ -198,6 +203,19 @@ export function BookingTicketCard({ booking }) {
                   ? 'Xuất trình mã QR này hoặc đọc mã đặt chỗ cho nhân viên soát vé khi vào rạp.'
                   : 'Mã đặt chỗ hiện chưa thể dùng để vào rạp do đơn không ở trạng thái đã xác nhận.'}
               </p>
+
+              {canCancel ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="w-full border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive dark:text-red-400 dark:hover:text-red-300"
+                  onClick={() => setCancelDialogOpen(true)}
+                >
+                  <Trash2 className="mr-1.5 h-4 w-4" aria-hidden="true" />
+                  Hủy vé &amp; Hoàn tiền
+                </Button>
+              ) : null}
             </div>
           </div>
 
@@ -287,7 +305,9 @@ export function BookingTicketCard({ booking }) {
 
                 <div className="flex items-center justify-between border-t border-border pt-2.5 text-base font-bold">
                   <dt className="text-foreground">Tổng thanh toán</dt>
-                  <dd className="text-primary">{formatCurrency(booking.totalAmountVnd)}</dd>
+                  <dd className="text-primary tabular-nums dark:text-rose-400">
+                    {formatCurrency(booking.totalAmountVnd)}
+                  </dd>
                 </div>
               </dl>
             </div>
@@ -301,7 +321,7 @@ export function BookingTicketCard({ booking }) {
                   Người nhận vé
                 </h3>
                 <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-                  <ShieldCheck className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+                  <ShieldCheck className="h-3.5 w-3.5 text-emerald-700 dark:text-emerald-400" aria-hidden="true" />
                   Email và SĐT đã được che bớt
                 </span>
               </div>
@@ -381,6 +401,15 @@ export function BookingTicketCard({ booking }) {
             </Button>
           </DialogContent>
         </Dialog>
+      ) : null}
+      {canCancel ? (
+        <CancelBookingDialog
+          open={cancelDialogOpen}
+          onOpenChange={setCancelDialogOpen}
+          booking={booking}
+          email={verifiedEmail}
+          onCancelled={onCancelled}
+        />
       ) : null}
     </Card>
   );

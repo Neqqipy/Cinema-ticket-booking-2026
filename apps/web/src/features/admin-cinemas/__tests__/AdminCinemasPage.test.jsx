@@ -217,8 +217,6 @@ describe('AdminCinemasPage', () => {
     renderPage();
 
     expect(await screen.findByText('CineVN Landmark 81')).toBeInTheDocument();
-    // Kiểm chứng footer phân trang hiển thị đúng tổng số bản ghi (totalItems)
-    expect(screen.getByText(/Hiển thị/i)).toHaveTextContent('Hiển thị 1 - 1 trên 1 mục');
     expect(screen.queryByText('Không có mục nào')).not.toBeInTheDocument();
     // Kiểm chứng bộ lọc Thành phố có mặt trong toolbar
     expect(screen.getByLabelText('Thành phố')).toBeInTheDocument();
@@ -307,8 +305,6 @@ describe('AdminCinemasPage', () => {
     renderPage();
 
     expect(await screen.findByText('CineVN Landmark 81')).toBeInTheDocument();
-    // Kiểm chứng footer phân trang hiển thị đúng tổng số bản ghi (totalItems)
-    expect(screen.getByText(/Hiển thị/i)).toHaveTextContent('Hiển thị 1 - 1 trên 1 mục');
     expect(screen.queryByText('Không có mục nào')).not.toBeInTheDocument();
     // Kiểm chứng bộ lọc Thành phố có mặt trong toolbar
     expect(screen.getByLabelText('Thành phố')).toBeInTheDocument();
@@ -343,5 +339,35 @@ describe('AdminCinemasPage', () => {
 
     await user.click(within(confirmDialog).getByRole('button', { name: /Bỏ thay đổi và chuyển/i }));
     expect(await screen.findByText('Sơ đồ ghế: Phòng 2 - 2D')).toBeInTheDocument();
+  });
+
+  it('di chuyển focus và chọn chế độ ghế liên tiếp bằng phím mũi tên trong radiogroup', async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    const vipRadio = await screen.findByRole('radio', { name: /Ghế VIP/i });
+    const coupleRadio = screen.getByRole('radio', { name: /Ghế đôi/i });
+    const maintenanceRadio = screen.getByRole('radio', { name: /Bảo trì/i });
+    const standardRadio = screen.getByRole('radio', { name: /Ghế thường/i });
+
+    vipRadio.focus();
+    expect(vipRadio).toHaveFocus();
+    expect(vipRadio).toHaveAttribute('aria-checked', 'true');
+
+    await user.keyboard('{ArrowRight}');
+    expect(coupleRadio).toHaveFocus();
+    expect(coupleRadio).toHaveAttribute('aria-checked', 'true');
+
+    await user.keyboard('{ArrowRight}');
+    expect(maintenanceRadio).toHaveFocus();
+    expect(maintenanceRadio).toHaveAttribute('aria-checked', 'true');
+
+    await user.keyboard('{ArrowRight}');
+    expect(standardRadio).toHaveFocus();
+    expect(standardRadio).toHaveAttribute('aria-checked', 'true');
+
+    await user.keyboard('{ArrowLeft}');
+    expect(maintenanceRadio).toHaveFocus();
+    expect(maintenanceRadio).toHaveAttribute('aria-checked', 'true');
   });
 });

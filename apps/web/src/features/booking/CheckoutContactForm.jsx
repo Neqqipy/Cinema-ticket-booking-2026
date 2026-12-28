@@ -7,6 +7,8 @@ import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
+import { PhoneField } from '@/components/ui/phone-field';
+import { toPrefixedPhone } from '@/lib/phone';
 
 /**
  * Biểu mẫu thông tin người nhận vé (react-hook-form + zod):
@@ -34,7 +36,7 @@ export function CheckoutContactForm({
     defaultValues: {
       name: defaultValues?.name ?? '',
       email: defaultValues?.email ?? '',
-      phone: defaultValues?.phone ?? '',
+      phone: toPrefixedPhone(defaultValues?.phone),
     },
   });
 
@@ -45,7 +47,7 @@ export function CheckoutContactForm({
     reset({
       name: defaultValues?.name ?? '',
       email: defaultValues?.email ?? '',
-      phone: defaultValues?.phone ?? '',
+      phone: toPrefixedPhone(defaultValues?.phone),
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [syncKey, reset]);
@@ -106,23 +108,16 @@ export function CheckoutContactForm({
             />
           </FormField>
 
-          <FormField
+          <PhoneField
             id="checkout-customer-phone"
+            control={control}
             label="Số điện thoại (tùy chọn)"
+            placeholder="901 234 567"
+            disabled={disabled}
+            showIcon={false}
             error={errors.phone?.message}
-            hint="Ví dụ: 0901234567 hoặc +84901234567"
-          >
-            <Input
-              id="checkout-customer-phone"
-              type="tel"
-              autoComplete="tel"
-              placeholder="0901234567"
-              disabled={disabled}
-              aria-invalid={errors.phone ? 'true' : undefined}
-              aria-describedby={errors.phone ? 'checkout-customer-phone-error' : 'checkout-customer-phone-hint'}
-              {...register('phone')}
-            />
-          </FormField>
+            hint="Nhập số sau mã +84, ví dụ: 901 234 567"
+          />
 
           <FormField
             id="checkout-customer-email"
@@ -146,7 +141,7 @@ export function CheckoutContactForm({
         </form>
 
         <div className="space-y-2.5 pt-1">
-          <p className="text-xs font-semibold tracking-wider text-amber-600 uppercase dark:text-amber-400">
+          <p className="text-xs font-semibold tracking-wider text-amber-700 uppercase dark:text-amber-400">
             Phương thức thanh toán
           </p>
           <div className="flex items-start gap-3 rounded-xl border border-primary/60 bg-primary/10 px-4 py-3">

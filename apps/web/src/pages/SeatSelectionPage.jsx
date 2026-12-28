@@ -125,9 +125,9 @@ export function SeatSelectionPage({
     [bookingState.showtime?.id, bookingState.selectedSeats, showtimeId],
   );
 
-  // Khi polling cập nhật trạng thái mới, tự loại bỏ những ghế vừa bị tab khác giữ hoặc đã bán
+  // Khi polling cập nhật trạng thái mới (không phải placeholderData), tự loại bỏ những ghế vừa bị tab khác giữ hoặc đã bán
   useEffect(() => {
-    if (normalizedSeats.length === 0 || selectedSeatIds.length === 0) return;
+    if (seatsQuery.isPlaceholderData || normalizedSeats.length === 0 || selectedSeatIds.length === 0) return;
     const seatById = new Map(normalizedSeats.map((seat) => [seat.id, seat]));
     const removedCodes = [];
     const stillValidSeats = [];
@@ -147,18 +147,25 @@ export function SeatSelectionPage({
         `Ghế ${removedCodes.join(', ')} vừa được người khác giữ hoặc đã bán nên đã được bỏ khỏi lựa chọn của bạn.`,
       );
     }
-  }, [normalizedSeats, selectedSeatIds.length, bookingState.selectedSeats, setSeats, setError]);
+  }, [
+    seatsQuery.isPlaceholderData,
+    normalizedSeats,
+    selectedSeatIds.length,
+    bookingState.selectedSeats,
+    setSeats,
+    setError,
+  ]);
 
-  // Bộ đếm ngược thời hạn giữ ghế TTL (mm:ss) cập nhật qua callback setInterval (không gọi setState đồng bộ trong effect)
+  // Bộ đếm ngược thời hạn giữ ghế TTL (mm:ss) cập nhật qua callback setInterval và dừng khi hết giờ
   useEffect(() => {
-    if (!activeHoldExpiresAt) {
+    if (!activeHoldExpiresAt || isHoldExpired) {
       return undefined;
     }
     const timer = setInterval(() => {
       setNowMs(Date.now());
     }, 1000);
     return () => clearInterval(timer);
-  }, [activeHoldExpiresAt]);
+  }, [activeHoldExpiresAt, isHoldExpired]);
 
   const handleSelectionChange = useCallback(
     (nextIds) => {
@@ -292,18 +299,22 @@ export function SeatSelectionPage({
     return selectedSeatIds.some((id) => !heldSet.has(id));
   }, [isHoldActive, activeHeldSeatIds, selectedSeatIds]);
 
+  const showtimeStartsAtMs = showtimeData?.startsAt ? new Date(showtimeData.startsAt).getTime() : Number.NaN;
+  const isShowtimeInFuture = Number.isFinite(showtimeStartsAtMs) && showtimeStartsAtMs > nowMs;
+
   const canHold =
     selectedSeatIds.length > 0 &&
     validation.valid &&
     !holdMutation.isPending &&
     !releaseMutation.isPending &&
-    showtimeData?.status === 'on_sale';
+    showtimeData?.status === 'on_sale' &&
+    isShowtimeInFuture;
 
   return (
     <div className="mx-auto w-full max-w-6xl space-y-6 px-3 py-6 sm:px-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <p className="text-xs font-medium tracking-wider text-muted-foreground uppercase">Bước 2 · Chọn ghế ngồi</p>
+          <p className="text-xs font-medium tracking-wider text-muted-foreground uppercase">Bước 1 · Chọn ghế ngồi</p>
           <h1 className="text-xl font-bold tracking-tight text-foreground sm:text-2xl">Sơ đồ ghế suất chiếu</h1>
           {showtimeData ? (
             <p className="mt-1 text-sm text-muted-foreground">
@@ -320,11 +331,7 @@ export function SeatSelectionPage({
             </Badge>
           ) : null}
           {isHoldActive ? (
-            <Badge
-              variant="default"
-              className="gap-1.5 px-3 py-1 font-mono text-xs whitespace-nowrap"
-              aria-live="polite"
-            >
+            <Badge variant="default" className="gap-1.5 px-3 py-1 font-mono text-xs whitespace-nowrap">
               <Clock className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Giữ ghế còn {formatCountdownSeconds(remainingSeconds)}</span>
             </Badge>
@@ -415,6 +422,7 @@ export function SeatSelectionPage({
                 selectedSeatIds={selectedSeatIds}
                 onSelectionChange={handleSelectionChange}
                 maxSeatsPerSelection={DEFAULT_MAX_SEATS_PER_SELECTION}
+                format={showtimeData?.format}
                 disabled={holdMutation.isPending || releaseMutation.isPending}
               />
             )}

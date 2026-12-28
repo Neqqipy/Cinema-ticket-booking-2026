@@ -1,12 +1,14 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { DEFAULT_MAX_SEATS_PER_SELECTION, validateSeatSelection } from '@cinema/shared-schemas/seat-rules';
-import { AlertTriangle, Clock, Heart, Lock, Sparkles, X } from 'lucide-react';
+import { AlertTriangle } from 'lucide-react';
+import { CinemaScreenArc } from '@/features/booking/CinemaScreenArc';
 import {
   buildSeatsForBr01Validation,
   computeNextSelectedSeatIds,
   getSeatAriaLabel,
   getSeatCode,
   getSeatVisualState,
+  getVisualAisleAfterSeats,
   groupSeatsByRow,
   isSeatSelectable,
   normalizeSeats,
@@ -23,13 +25,13 @@ const LEGEND_ITEMS = Object.freeze([
     key: 'vip',
     label: 'Ghế VIP',
     swatchClass:
-      'bg-amber-50 border-amber-600 text-amber-950 dark:bg-amber-950/70 dark:border-amber-400 dark:text-amber-100',
+      'bg-amber-50 border-2 border-amber-600 text-amber-950 dark:bg-amber-950/75 dark:border-amber-400 dark:text-amber-100',
   },
   {
     key: 'couple',
     label: 'Ghế đôi',
     swatchClass:
-      'bg-fuchsia-50 border-fuchsia-600 text-fuchsia-950 dark:bg-fuchsia-950/70 dark:border-fuchsia-400 dark:text-fuchsia-100',
+      'bg-fuchsia-50 border-2 border-fuchsia-600 text-fuchsia-950 dark:bg-fuchsia-950/75 dark:border-fuchsia-400 dark:text-fuchsia-100',
   },
   {
     key: 'selected',
@@ -40,7 +42,7 @@ const LEGEND_ITEMS = Object.freeze([
     key: 'held',
     label: 'Đang giữ',
     swatchClass:
-      'bg-amber-200 border-amber-700 text-amber-950 dark:bg-amber-900/75 dark:border-amber-400 dark:text-amber-100',
+      'bg-sky-100 border-dashed border-2 border-sky-700 text-sky-950 dark:bg-sky-950/80 dark:border-sky-400 dark:text-sky-100',
   },
   {
     key: 'booked',
@@ -59,13 +61,13 @@ const LEGEND_ITEMS = Object.freeze([
 const SEAT_STATE_STYLES = Object.freeze({
   standard:
     'bg-card border-slate-400 text-slate-900 hover:border-primary hover:bg-accent dark:bg-zinc-900 dark:border-zinc-500 dark:text-zinc-100 dark:hover:border-primary dark:hover:bg-accent',
-  vip: 'bg-amber-50 border-amber-600 text-amber-950 hover:bg-amber-100 dark:bg-amber-950/70 dark:border-amber-400 dark:text-amber-100 dark:hover:bg-amber-900/70',
+  vip: 'bg-amber-50 border-2 border-amber-600 text-amber-950 hover:bg-amber-100 dark:bg-amber-950/75 dark:border-amber-400 dark:text-amber-100 dark:hover:bg-amber-900/75',
   couple:
-    'bg-fuchsia-50 border-fuchsia-600 text-fuchsia-950 hover:bg-fuchsia-100 dark:bg-fuchsia-950/70 dark:border-fuchsia-400 dark:text-fuchsia-100 dark:hover:bg-fuchsia-900/70',
+    'bg-fuchsia-50 border-2 border-fuchsia-600 text-fuchsia-950 hover:bg-fuchsia-100 dark:bg-fuchsia-950/75 dark:border-fuchsia-400 dark:text-fuchsia-100 dark:hover:bg-fuchsia-900/75',
   selected: 'bg-primary border-primary text-primary-foreground shadow-sm ring-2 ring-primary/35',
-  held: 'bg-amber-200 border-amber-700 text-amber-950 cursor-not-allowed dark:bg-amber-900/75 dark:border-amber-400 dark:text-amber-100',
+  held: 'bg-sky-100 border-dashed border-2 border-sky-700 text-sky-950 cursor-not-allowed dark:bg-sky-950/80 dark:border-sky-400 dark:text-sky-100',
   booked:
-    'bg-slate-300 border-slate-500 text-slate-800 cursor-not-allowed dark:bg-zinc-800 dark:border-zinc-600 dark:text-zinc-400',
+    'bg-slate-300 border-slate-500 text-slate-800 line-through cursor-not-allowed dark:bg-zinc-800 dark:border-zinc-600 dark:text-zinc-400',
   unavailable:
     'bg-slate-200 border-dashed border-slate-500 text-slate-700 cursor-not-allowed dark:bg-zinc-900 dark:border-zinc-700 dark:text-zinc-400',
 });
@@ -81,6 +83,7 @@ export function SeatMap({
   selectedSeatIds = [],
   onSelectionChange,
   maxSeatsPerSelection = DEFAULT_MAX_SEATS_PER_SELECTION,
+  format = '2D',
   disabled = false,
   className,
 }) {
@@ -175,105 +178,98 @@ export function SeatMap({
 
   return (
     <section className={cn('space-y-5', className)} aria-label="Khu vực chọn ghế">
-      {/* Màn hình chiếu */}
-      <div className="mx-auto max-w-2xl px-2">
-        <div
-          aria-hidden="true"
-          className="h-2.5 w-full rounded-t-full bg-gradient-to-r from-transparent via-primary/80 to-transparent shadow-sm"
-        />
-        <p className="mt-1.5 text-center text-xs font-semibold tracking-[0.22em] text-muted-foreground uppercase">
-          Màn hình chiếu
-        </p>
-      </div>
-
-      {/* Lưới ghế có cuộn ngang mượt cho Mobile 360px */}
+      {/* Lưới ghế + màn hình chiếu cùng trục, cuộn ngang mượt cho Mobile 360px */}
       <div className="overflow-x-auto pb-2" tabIndex={-1}>
-        <div
-          role="grid"
-          aria-label="Sơ đồ ghế phòng chiếu"
-          className="mx-auto flex w-max min-w-full flex-col items-center gap-2 px-2"
-        >
-          {rows.map((row, rowIndex) => (
-            <div key={row.rowLabel} role="row" aria-label={`Hàng ${row.rowLabel}`} className="flex items-center gap-2">
-              <span
-                aria-hidden="true"
-                className="w-6 shrink-0 text-center font-mono text-xs font-bold text-muted-foreground"
-              >
-                {row.rowLabel}
-              </span>
+        <div className="mx-auto w-max space-y-4 px-2">
+          {/* Màn hình chiếu cong khớp đúng bề ngang hàng ghế */}
+          <CinemaScreenArc format={format} className="px-8" />
 
-              <div className="flex items-center gap-1.5">
-                {row.items.map((item) => {
-                  if (item.kind === 'aisle') {
-                    return <div key={item.key} aria-hidden="true" className="w-4 shrink-0 sm:w-6" />;
-                  }
+          <div
+            role="grid"
+            aria-label="Sơ đồ ghế phòng chiếu"
+            className="grid grid-cols-[1.5rem_auto_1.5rem] items-center gap-x-2 gap-y-2"
+          >
+            {rows.map((row, rowIndex) => {
+              const hasExplicitAisle = row.items.some((item) => item.kind === 'aisle');
+              const aisleAfterSeats = hasExplicitAisle ? new Set() : getVisualAisleAfterSeats(format, row.seats.length);
+              return (
+                <div key={row.rowLabel} role="row" aria-label={`Hàng ${row.rowLabel}`} className="contents">
+                  <span
+                    aria-hidden="true"
+                    className="w-6 shrink-0 text-center font-mono text-xs font-bold text-muted-foreground"
+                  >
+                    {row.rowLabel}
+                  </span>
 
-                  const { seat, colIndex, isCoupleStart, isCoupleEnd } = item;
-                  const visualState = getSeatVisualState(seat, selectedSet);
-                  const selectable = !disabled && isSeatSelectable(seat);
-                  const isSelected = visualState === 'selected';
-                  const ariaLabel = getSeatAriaLabel(seat, visualState);
-                  const isTabStop = seat.id === activeFocusId;
+                  <div className="flex items-center justify-center gap-1.5">
+                    {row.items.map((item) => {
+                      if (item.kind === 'aisle') {
+                        return <div key={item.key} aria-hidden="true" className="w-4 shrink-0 sm:w-6" />;
+                      }
 
-                  return (
-                    <div key={seat.id} role="gridcell" className={cn(isCoupleStart && '-mr-1.5')}>
-                      <button
-                        ref={(node) => {
-                          if (node) {
-                            buttonRefs.current.set(seat.id, node);
-                          } else {
-                            buttonRefs.current.delete(seat.id);
-                          }
-                        }}
-                        type="button"
-                        data-seat-id={seat.id}
-                        data-seat-code={getSeatCode(seat)}
-                        data-seat-state={visualState}
-                        aria-label={ariaLabel}
-                        aria-pressed={selectable ? isSelected : undefined}
-                        aria-disabled={!selectable || undefined}
-                        tabIndex={isTabStop ? 0 : -1}
-                        onFocus={() => setFocusedSeatId(seat.id)}
-                        onClick={() => handleToggleSeat(seat)}
-                        onKeyDown={(event) => handleSeatKeyDown(event, rowIndex, colIndex)}
-                        className={cn(
-                          'relative inline-flex h-8 min-w-8 items-center justify-center rounded-md border text-[11px] font-semibold transition-colors focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:h-9 sm:min-w-9 sm:text-xs',
-                          SEAT_STATE_STYLES[visualState],
-                          isCoupleStart && 'rounded-r-none border-r-0',
-                          isCoupleEnd && 'rounded-l-none',
-                        )}
-                      >
-                        {visualState === 'booked' ? (
-                          <X className="h-3.5 w-3.5" aria-hidden="true" />
-                        ) : visualState === 'held' ? (
-                          <Clock className="h-3.5 w-3.5" aria-hidden="true" />
-                        ) : visualState === 'unavailable' ? (
-                          <Lock className="h-3 w-3" aria-hidden="true" />
-                        ) : (
-                          <span className="flex items-center gap-0.5">
-                            {seat.seatType === 'vip' && !isSelected ? (
-                              <Sparkles className="hidden h-2.5 w-2.5 sm:inline" aria-hidden="true" />
-                            ) : null}
-                            {seat.seatType === 'couple' && !isSelected && isCoupleStart ? (
-                              <Heart className="hidden h-2.5 w-2.5 sm:inline" aria-hidden="true" />
-                            ) : null}
-                            <span>{seat.seatNumber}</span>
-                          </span>
-                        )}
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
+                      const { seat, colIndex, isCoupleStart, isCoupleEnd } = item;
+                      const visualState = getSeatVisualState(seat, selectedSet);
+                      const selectable = !disabled && isSeatSelectable(seat);
+                      const isSelected = visualState === 'selected';
+                      const ariaLabel = getSeatAriaLabel(seat, visualState);
+                      const isTabStop = seat.id === activeFocusId;
+                      const needsVisualAisle = !isCoupleStart && aisleAfterSeats.has(seat.seatNumber);
 
-              <span
-                aria-hidden="true"
-                className="w-6 shrink-0 text-center font-mono text-xs font-bold text-muted-foreground"
-              >
-                {row.rowLabel}
-              </span>
-            </div>
-          ))}
+                      return (
+                        <div
+                          key={seat.id}
+                          role="gridcell"
+                          className={cn(isCoupleStart && '-mr-1.5', needsVisualAisle && 'mr-3 sm:mr-5')}
+                        >
+                          <button
+                            ref={(node) => {
+                              if (node) {
+                                buttonRefs.current.set(seat.id, node);
+                              } else {
+                                buttonRefs.current.delete(seat.id);
+                              }
+                            }}
+                            type="button"
+                            data-seat-id={seat.id}
+                            data-seat-code={getSeatCode(seat)}
+                            data-seat-state={visualState}
+                            aria-label={ariaLabel}
+                            aria-pressed={selectable ? isSelected : undefined}
+                            aria-disabled={!selectable || undefined}
+                            tabIndex={isTabStop ? 0 : -1}
+                            onFocus={() => setFocusedSeatId(seat.id)}
+                            onClick={() => handleToggleSeat(seat)}
+                            onKeyDown={(event) => handleSeatKeyDown(event, rowIndex, colIndex)}
+                            className={cn(
+                              'relative inline-flex h-8 min-w-8 items-center justify-center rounded-md border text-[11px] font-semibold transition-colors focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:h-9 sm:min-w-9 sm:text-xs',
+                              SEAT_STATE_STYLES[visualState],
+                              isCoupleStart && 'rounded-r-none border-r-0',
+                              isCoupleEnd && 'rounded-l-none',
+                            )}
+                          >
+                            <span
+                              className={cn(
+                                (visualState === 'booked' || visualState === 'unavailable') && 'opacity-60',
+                              )}
+                            >
+                              {seat.seatNumber}
+                            </span>
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  <span
+                    aria-hidden="true"
+                    className="w-6 shrink-0 text-center font-mono text-xs font-bold text-muted-foreground"
+                  >
+                    {row.rowLabel}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
         </div>
       </div>
 

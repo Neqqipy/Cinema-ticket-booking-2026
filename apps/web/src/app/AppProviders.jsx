@@ -14,6 +14,7 @@ function useClearQueryCacheOnSignOut(authStore, queryClient) {
     return authStore.subscribe(() => {
       const currentUserId = authStore.getUser()?.id ?? null;
       if (previousUserId !== null && currentUserId !== previousUserId) {
+        queryClient.cancelQueries().catch(() => {});
         queryClient.clear();
       }
       previousUserId = currentUserId;

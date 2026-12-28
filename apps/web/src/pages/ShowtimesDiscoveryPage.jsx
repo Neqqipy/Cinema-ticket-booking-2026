@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { Filter } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -43,6 +43,7 @@ function buildQuickDates() {
 
 export function ShowtimesDiscoveryPage() {
   const [searchParams, setSearchParams] = useSearchParams();
+  const [mountNowMs] = useState(() => Date.now());
   const filters = useMemo(() => parseDiscoveryFilters(searchParams), [searchParams]);
   const quickDates = useMemo(() => buildQuickDates(), []);
 
@@ -74,6 +75,10 @@ export function ShowtimesDiscoveryPage() {
   const filteredShowtimes = useMemo(() => {
     const raw = showtimesQuery.data?.data ?? [];
     return raw.filter((st) => {
+      const startsAtMs = new Date(st.startsAt).getTime();
+      if (!Number.isFinite(startsAtMs) || startsAtMs <= mountNowMs) {
+        return false;
+      }
       if (!matchesTimeSlotVn(st.startsAt, filters.timeSlot)) {
         return false;
       }
@@ -82,7 +87,7 @@ export function ShowtimesDiscoveryPage() {
       }
       return true;
     });
-  }, [showtimesQuery.data, filters.timeSlot, moviesQuery.isSuccess, movieById]);
+  }, [showtimesQuery.data, filters.timeSlot, moviesQuery.isSuccess, movieById, mountNowMs]);
 
   const showtimesByMovieId = useMemo(() => {
     const map = new Map();
@@ -134,6 +139,8 @@ export function ShowtimesDiscoveryPage() {
     setSearchParams({}, { replace: true });
   }
 
+  const statusTabRefs = useRef([]);
+
   function handleTabKeyDown(event, currentIndex) {
     if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') {
       return;
@@ -142,6 +149,7 @@ export function ShowtimesDiscoveryPage() {
     const delta = event.key === 'ArrowRight' ? 1 : -1;
     const nextIndex = (currentIndex + delta + MOVIE_STATUS_TABS.length) % MOVIE_STATUS_TABS.length;
     updateParam('status', MOVIE_STATUS_TABS[nextIndex].value);
+    statusTabRefs.current[nextIndex]?.focus();
   }
 
   function handleRetryMeta() {
@@ -157,7 +165,10 @@ export function ShowtimesDiscoveryPage() {
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <p className="text-xs font-bold tracking-wider text-warning uppercase">CineVN · Lịch chiếu toàn quốc</p>
-            <h1 id="discovery-heading" className="text-2xl font-black tracking-tight text-foreground sm:text-3xl">
+            <h1
+              id="discovery-heading"
+              className="text-2xl font-black tracking-tight text-balance text-foreground sm:text-3xl"
+            >
               Lịch chiếu theo rạp và ngày
             </h1>
           </div>
@@ -172,6 +183,9 @@ export function ShowtimesDiscoveryPage() {
               return (
                 <button
                   key={tab.value}
+                  ref={(el) => {
+                    statusTabRefs.current[index] = el;
+                  }}
                   id={`discovery-tab-${tab.value}`}
                   type="button"
                   role="tab"
@@ -238,7 +252,9 @@ export function ShowtimesDiscoveryPage() {
 
           {moviesQuery.isError ? (
             <Card className="border-destructive/30 bg-destructive/5 p-6 text-center">
-              <CardTitle className="text-base text-destructive">Không thể tải danh mục phim</CardTitle>
+              <CardTitle className="text-base text-destructive dark:text-red-400">
+                Không thể tải danh mục phim
+              </CardTitle>
               <CardDescription className="mt-1">{moviesQuery.error?.message}</CardDescription>
               <div className="mt-4">
                 <Button type="button" variant="outline" size="sm" onClick={() => moviesQuery.refetch()}>
@@ -248,13 +264,15 @@ export function ShowtimesDiscoveryPage() {
             </Card>
           ) : hasShowtimeFilters && showtimesQuery.isError ? (
             <Card className="border-destructive/30 bg-destructive/5 p-6 text-center">
-              <CardTitle className="text-base text-destructive">Không thể lọc phim theo suất chiếu lúc này</CardTitle>
+              <CardTitle className="text-base text-destructive dark:text-red-400">
+                Không thể lọc phim theo suất chiếu lúc này
+              </CardTitle>
               <CardDescription className="mt-1">
                 Vui lòng thử tải lại danh sách suất chiếu hoặc đặt lại bộ lọc rạp/ngày/giờ.
               </CardDescription>
             </Card>
           ) : isLoading ? (
-            <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-4">
+            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
               {[0, 1, 2, 3].map((idx) => (
                 <Card key={idx} className="overflow-hidden rounded-2xl">
                   <Skeleton className="aspect-[2/3] w-full rounded-none" />
@@ -282,7 +300,7 @@ export function ShowtimesDiscoveryPage() {
               ) : null}
             </Card>
           ) : (
-            <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-4">
+            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
               {displayedMovies.map((movie, index) => {
                 const movieShowtimes = showtimesByMovieId.get(movie.id) ?? [];
                 return (
@@ -292,7 +310,6 @@ export function ShowtimesDiscoveryPage() {
                       index={index}
                       priority={index < 2}
                       showtimes={movieShowtimes}
-                      actionHref={movieShowtimes.length > 0 ? '#matching-showtimes-heading' : undefined}
                       actionLabel="Chọn suất chiếu"
                     />
                   </div>

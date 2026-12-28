@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
-import { AlertCircle, Loader2, Mail, Search, ShieldCheck, Ticket } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Loader2, Mail, Search, ShieldCheck, Ticket } from 'lucide-react';
 import { useSearchParams } from 'react-router';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -10,6 +10,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { lookupBookingByCode } from '@/features/booking-lookup/booking-lookup-api';
 import { normalizeBookingCodeInput, validateLookupFormInput } from '@/features/booking-lookup/booking-lookup-utils';
 import { BookingTicketCard } from '@/features/booking-lookup/BookingTicketCard';
+import { formatCurrency } from '@/lib/intl';
 
 /**
  * Trang Tra cứu vé bằng mã đặt chỗ kèm email xác minh cho khách vãng lai (Issue #40).
@@ -22,14 +23,22 @@ export function BookingLookupPage() {
 
   const [inputCode, setInputCode] = useState(initialUrlCode);
   const [inputEmail, setInputEmail] = useState('');
+  const [verifiedEmail, setVerifiedEmail] = useState('');
+  const [bookingOverride, setBookingOverride] = useState(null);
+  const [cancelSuccess, setCancelSuccess] = useState(null);
   const [formError, setFormError] = useState({ field: '', message: '' });
 
   const lookupMutation = useMutation({
     mutationFn: ({ bookingCode, email }) => lookupBookingByCode({ bookingCode, email }),
+    onSuccess: (_data, variables) => {
+      setVerifiedEmail(variables.email);
+      setBookingOverride(null);
+      setCancelSuccess(null);
+    },
   });
 
   const isLoading = lookupMutation.isPending;
-  const booking = lookupMutation.isSuccess ? lookupMutation.data : null;
+  const booking = bookingOverride ?? (lookupMutation.isSuccess ? lookupMutation.data : null);
   const apiError = lookupMutation.isError
     ? lookupMutation.error?.message || 'Không thể tra cứu thông tin vé lúc này. Vui lòng thử lại.'
     : '';
@@ -43,6 +52,8 @@ export function BookingLookupPage() {
     }
 
     setFormError({ field: '', message: '' });
+    setBookingOverride(null);
+    setCancelSuccess(null);
     setInputCode(check.bookingCode);
     setInputEmail(check.email);
     lookupMutation.mutate({ bookingCode: check.bookingCode, email: check.email });
@@ -51,8 +62,18 @@ export function BookingLookupPage() {
   function handleReset() {
     setInputCode('');
     setInputEmail('');
+    setVerifiedEmail('');
+    setBookingOverride(null);
+    setCancelSuccess(null);
     setFormError({ field: '', message: '' });
     lookupMutation.reset();
+  }
+
+  function handleCancelled(result) {
+    if (booking) {
+      setBookingOverride({ ...booking, status: 'cancelled', qrPayload: null });
+    }
+    setCancelSuccess(result);
   }
 
   return (
@@ -60,14 +81,14 @@ export function BookingLookupPage() {
       <section className="bg-cine-hero border-b border-border/70">
         <div className="mx-auto max-w-4xl px-4 py-8 sm:px-6 sm:py-10">
           <div className="space-y-3 text-center">
-            <Badge variant="outline" className="border-primary/30 bg-primary/10 text-primary">
+            <Badge variant="accent">
               <Ticket className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
               Tra cứu vé điện tử · Không cần đăng nhập
             </Badge>
-            <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
+            <h1 className="text-2xl font-bold tracking-tight text-balance text-foreground sm:text-3xl">
               Tra cứu vé theo mã đặt chỗ
             </h1>
-            <p className="mx-auto max-w-2xl text-sm text-muted-foreground sm:text-base">
+            <p className="mx-auto max-w-2xl text-sm text-pretty text-muted-foreground sm:text-base">
               Nhập mã đặt chỗ kèm email đã dùng khi đặt vé để xác minh và xem thông tin suất chiếu, ghế ngồi cùng mã QR
               vào rạp.
             </p>
@@ -136,10 +157,11 @@ export function BookingLookupPage() {
                 <div className="flex flex-col items-stretch justify-between gap-3 sm:flex-row sm:items-center">
                   <p id="booking-code-hint" className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
                     <ShieldCheck
-                      className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400"
+                      className="h-3.5 w-3.5 shrink-0 text-emerald-700 dark:text-emerald-400"
                       aria-hidden="true"
                     />
-                    Email chỉ gửi qua POST để đối chiếu, không đưa lên URL và không lưu trên trình duyệt.
+                    Email chỉ dùng để đối chiếu bảo mật, không hiển thị trên địa chỉ trình duyệt và không lưu trên thiết
+                    bị.
                   </p>
 
                   <Button type="submit" disabled={isLoading} className="cta-glow w-full shrink-0 sm:w-auto">
@@ -158,7 +180,11 @@ export function BookingLookupPage() {
                 </div>
 
                 {formError.message ? (
-                  <p id="booking-lookup-error" role="alert" className="text-sm font-medium text-destructive">
+                  <p
+                    id="booking-lookup-error"
+                    role="alert"
+                    className="text-sm font-medium text-destructive dark:text-red-400"
+                  >
                     {formError.message}
                   </p>
                 ) : null}
@@ -196,7 +222,9 @@ export function BookingLookupPage() {
               <div className="flex items-start gap-3">
                 <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-destructive" aria-hidden="true" />
                 <div className="space-y-1">
-                  <h2 className="text-sm font-semibold text-destructive">Không thể hiển thị thông tin vé</h2>
+                  <h2 className="text-sm font-semibold text-destructive dark:text-red-400">
+                    Không thể hiển thị thông tin vé
+                  </h2>
                   <p className="text-sm text-foreground">{apiError}</p>
                 </div>
               </div>
@@ -207,7 +235,32 @@ export function BookingLookupPage() {
           </Card>
         ) : null}
 
-        {!isLoading && !apiError && booking ? <BookingTicketCard booking={booking} /> : null}
+        {!isLoading && !apiError && cancelSuccess ? (
+          <Card role="status" className="mb-5 border-emerald-600/40 bg-emerald-600/10">
+            <CardContent className="flex items-start gap-3 p-4 text-sm">
+              <CheckCircle2
+                className="mt-0.5 h-5 w-5 shrink-0 text-emerald-700 dark:text-emerald-400"
+                aria-hidden="true"
+              />
+              <div className="space-y-0.5">
+                <p className="font-semibold text-foreground">
+                  Đã hủy vé <span className="font-mono">{cancelSuccess.bookingCode}</span> thành công
+                </p>
+                <p className="text-muted-foreground">
+                  {cancelSuccess.refunded
+                    ? `Khoản tiền ${formatCurrency(cancelSuccess.refundAmountVnd)} đã được hoàn lại và thông báo xác nhận hủy sẽ được gửi tới email của bạn.`
+                    : cancelSuccess.refundStatus === 'pending_reconciliation'
+                      ? `Ghế đã được giải phóng. Yêu cầu hoàn ${formatCurrency(cancelSuccess.refundAmountVnd)} đang được hệ thống đối soát xử lý.`
+                      : 'Ghế đã được giải phóng và thông báo xác nhận hủy sẽ được gửi tới email của bạn.'}
+                </p>
+              </div>
+            </CardContent>
+          </Card>
+        ) : null}
+
+        {!isLoading && !apiError && booking ? (
+          <BookingTicketCard booking={booking} verifiedEmail={verifiedEmail} onCancelled={handleCancelled} />
+        ) : null}
 
         {!isLoading && !apiError && !booking ? (
           <Card className="border-dashed border-border bg-card/70">
