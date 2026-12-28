@@ -222,7 +222,7 @@ export function renderMovieShareHtml({ movie, showtimes = [], shareUrl = '', spa
       </div>
       ${showtimesHtml}
     </article>
-    <footer>Trang chia sẻ được kết xuất từ máy chủ (SSR) · Múi giờ Asia/Ho_Chi_Minh (UTC+7)</footer>
+    <footer>Trang chia sẻ phim CineVN · Giờ Việt Nam (UTC+7)</footer>
   </main>
 </body>
 </html>`;

@@ -15,8 +15,8 @@ export const DISCOVERY_FORMAT_OPTIONS = Object.freeze([
 export const TIME_SLOT_OPTIONS = Object.freeze([
   { value: 'all', label: 'Mọi khung giờ' },
   { value: 'morning', label: 'Sáng (trước 12:00)' },
-  { value: 'afternoon', label: 'Chiều (12:00 – 17:00)' },
-  { value: 'evening', label: 'Tối (17:00 – 21:00)' },
+  { value: 'afternoon', label: 'Chiều (12:00 - 17:00)' },
+  { value: 'evening', label: 'Tối (17:00 - 21:00)' },
   { value: 'late', label: 'Khuya (sau 21:00)' },
 ]);
 
@@ -119,10 +119,13 @@ export function getTodayVnDate(now = new Date()) {
 
 /**
  * Tính khoảng thời gian UTC (`from`, `to`) từ ngày Việt Nam (`YYYY-MM-DD`) và khung giờ.
+ * Khi `clampToNow = true`, luôn kẹp `from >= now` để chỉ lấy các suất chiếu từ thời điểm hiện tại trở về sau.
  */
-export function getShowtimeDateRangeUtc(dateStr, timeSlot = 'all') {
+export function getShowtimeDateRangeUtc(dateStr, timeSlot = 'all', { clampToNow = false, now = new Date() } = {}) {
+  const nowIso = now instanceof Date && !Number.isNaN(now.getTime()) ? now.toISOString() : new Date().toISOString();
+
   if (!isValidCalendarDate(dateStr)) {
-    return { from: undefined, to: undefined };
+    return { from: clampToNow ? nowIso : undefined, to: undefined };
   }
 
   const slotRanges = {
@@ -134,9 +137,13 @@ export function getShowtimeDateRangeUtc(dateStr, timeSlot = 'all') {
   };
   const [startHms, endHms] = slotRanges[timeSlot] ?? slotRanges.all;
 
+  const rawFromDate = new Date(`${dateStr}T${startHms}+07:00`);
+  const toIso = new Date(`${dateStr}T${endHms}+07:00`).toISOString();
+  const fromIso = clampToNow && rawFromDate.getTime() < new Date(nowIso).getTime() ? nowIso : rawFromDate.toISOString();
+
   return {
-    from: new Date(`${dateStr}T${startHms}+07:00`).toISOString(),
-    to: new Date(`${dateStr}T${endHms}+07:00`).toISOString(),
+    from: fromIso,
+    to: toIso,
   };
 }
 
@@ -154,7 +161,7 @@ export function matchesTimeSlotVn(isoDateTime, timeSlot = 'all') {
   const hourStr = new Intl.DateTimeFormat('en-GB', {
     timeZone: 'Asia/Ho_Chi_Minh',
     hour: '2-digit',
-    hour12: false,
+    hourCycle: 'h23',
   }).format(date);
   const hour = Number.parseInt(hourStr, 10);
 

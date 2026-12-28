@@ -122,7 +122,12 @@ function resolveEffectiveCinemaId(requestedCinemaId, scopedCinemaId) {
   return { empty: false, cinemaId: scopedCinemaId };
 }
 
-function applyListFilters(queryBuilder, filters, effectiveCinemaId, { excludeDraft = false, draftCinemaId } = {}) {
+function applyListFilters(
+  queryBuilder,
+  filters,
+  effectiveCinemaId,
+  { excludeDraft = false, draftCinemaId, minStartsAt = null } = {},
+) {
   if (effectiveCinemaId) queryBuilder.where('cinema_id', effectiveCinemaId);
   if (filters.movieId) queryBuilder.where('movie_id', filters.movieId);
   if (filters.auditoriumId) queryBuilder.where('auditorium_id', filters.auditoriumId);
@@ -135,7 +140,10 @@ function applyListFilters(queryBuilder, filters, effectiveCinemaId, { excludeDra
     }
   }
   if (filters.format) queryBuilder.where('format', filters.format);
-  if (filters.from) queryBuilder.where('starts_at', '>=', new Date(filters.from));
+  const fromDate = filters.from ? new Date(filters.from) : null;
+  const effectiveFrom =
+    minStartsAt && (!fromDate || fromDate.getTime() < minStartsAt.getTime()) ? minStartsAt : fromDate;
+  if (effectiveFrom) queryBuilder.where('starts_at', '>=', effectiveFrom);
   if (filters.to) queryBuilder.where('starts_at', '<=', new Date(filters.to));
   return queryBuilder;
 }
@@ -266,7 +274,12 @@ export function createShowtimeService({ db, cleaningMinutes = DEFAULT_CLEANING_M
 
       const sortColumn = SORT_COLUMN_MAP[sortBy] ?? 'starts_at';
       const offset = (page - 1) * pageSize;
-      const filterOptions = { excludeDraft: !includeDraft, draftCinemaId };
+      const isPublicOnSaleQuery = !includeDraft && !draftCinemaId && !scopedCinemaId && filters.status === 'on_sale';
+      const filterOptions = {
+        excludeDraft: !includeDraft,
+        draftCinemaId,
+        minStartsAt: isPublicOnSaleQuery ? now() : null,
+      };
 
       const countRow = await applyListFilters(db('showtimes'), filters, scope.cinemaId, filterOptions)
         .count({ total: '*' })

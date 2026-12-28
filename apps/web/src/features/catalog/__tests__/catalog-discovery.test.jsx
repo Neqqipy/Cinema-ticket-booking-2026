@@ -72,14 +72,16 @@ const MOVIE_SOON_1 = {
   genres: [GENRE_1],
 };
 
-// 19:30 UTC+7 = 12:30Z (evening), 09:00 UTC+7 = 02:00Z (morning)
+// 19:30 UTC+7 = 12:30Z (evening), 09:00 UTC+7 = 02:00Z (morning) ở ngày tương lai để không bị lọc quá khứ
+const FUTURE_DATE = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+
 const SHOWTIME_EVENING_IMAX = {
   id: '66666666-6666-4666-8666-666666666601',
   movieId: MOVIE_NOW_2.id,
   auditoriumId: '22222222-2222-4222-8222-222222222201',
   cinemaId: CINEMA_1.id,
-  startsAt: '2026-12-22T12:30:00.000Z',
-  endsAt: '2026-12-22T15:30:00.000Z',
+  startsAt: `${FUTURE_DATE}T12:30:00.000Z`,
+  endsAt: `${FUTURE_DATE}T15:30:00.000Z`,
   format: 'IMAX',
   status: 'on_sale',
 };
@@ -89,8 +91,8 @@ const SHOWTIME_MORNING_2D = {
   movieId: MOVIE_NOW_1.id,
   auditoriumId: '22222222-2222-4222-8222-222222222202',
   cinemaId: CINEMA_1.id,
-  startsAt: '2026-12-22T02:00:00.000Z',
-  endsAt: '2026-12-22T04:05:00.000Z',
+  startsAt: `${FUTURE_DATE}T02:00:00.000Z`,
+  endsAt: `${FUTURE_DATE}T04:05:00.000Z`,
   format: '2D',
   status: 'on_sale',
 };

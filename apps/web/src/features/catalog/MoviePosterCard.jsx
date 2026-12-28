@@ -45,24 +45,21 @@ export function MoviePosterCard({
   const gradient = movie.posterGradient || FALLBACK_GRADIENTS[index % FALLBACK_GRADIENTS.length];
   const hasValidPoster = Boolean(movie.posterUrl) && !imgFailed;
   const hasSafeTrailer = isSafeHttpUrl(movie.trailerUrl);
-  const targetUrl =
-    actionHref ??
-    (movie.slug
-      ? `/movies/${encodeURIComponent(movie.slug)}`
-      : `${PATHS.showtimes}?q=${encodeURIComponent(movie.title)}`);
-  const isHashLink = targetUrl.startsWith('#');
+  const movieDetailUrl = movie.slug
+    ? `/movies/${encodeURIComponent(movie.slug)}`
+    : `${PATHS.showtimes}?q=${encodeURIComponent(movie.title)}`;
+  const actionTargetUrl = actionHref ?? movieDetailUrl;
+  const isActionHashLink = actionTargetUrl.startsWith('#');
 
   const posterWrapperClasses = cn(
     'relative block aspect-[2/3] w-full cursor-pointer overflow-hidden rounded-2xl border border-primary/40 bg-gradient-to-br text-white shadow-md transition-[border-color,box-shadow] duration-200 group-hover:border-primary/80 group-hover:shadow-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background',
     gradient,
   );
-  const PosterLink = isHashLink ? 'a' : Link;
-  const posterLinkProps = isHashLink ? { href: targetUrl } : { to: targetUrl };
 
   return (
     <article className="group flex h-full flex-col gap-2">
       {/* Khung poster tỷ lệ cố định 2:3 chống xô lệch bố cục (CLS), bấm trực tiếp để mở chi tiết phim */}
-      <PosterLink {...posterLinkProps} aria-label={`Poster phim ${movie.title}`} className={posterWrapperClasses}>
+      <Link to={movieDetailUrl} aria-label={`Poster phim ${movie.title}`} className={posterWrapperClasses}>
         {hasValidPoster ? (
           <img
             src={movie.posterUrl}
@@ -128,20 +125,14 @@ export function MoviePosterCard({
             </div>
           ) : null}
         </div>
-      </PosterLink>
+      </Link>
 
       {/* Khu vực tên phim & hành động gọn sát, cân đối */}
       <div className="flex flex-1 flex-col gap-1.5 px-0.5">
         <h3 className="line-clamp-2 pt-1 text-center text-sm leading-normal font-extrabold tracking-tight text-balance text-foreground uppercase transition-colors group-hover:text-primary">
-          {isHashLink ? (
-            <a href={targetUrl} className="focus-visible:outline-none focus-visible:underline">
-              {movie.title}
-            </a>
-          ) : (
-            <Link to={targetUrl} className="focus-visible:outline-none focus-visible:underline">
-              {movie.title}
-            </Link>
-          )}
+          <Link to={movieDetailUrl} className="focus-visible:outline-none focus-visible:underline">
+            {movie.title}
+          </Link>
         </h3>
 
         <div className="mt-0.5 flex items-center justify-between gap-3">
@@ -169,8 +160,8 @@ export function MoviePosterCard({
             asChild
             className="group/btn relative h-10 w-[54%] min-w-[120px] shrink-0 overflow-hidden rounded-lg bg-primary px-4 font-display text-base font-normal tracking-wider text-primary-foreground uppercase shadow-xs transition-colors duration-300"
           >
-            {isHashLink ? (
-              <a href={targetUrl} aria-label={`${actionLabel} phim ${movie.title}`}>
+            {isActionHashLink ? (
+              <a href={actionTargetUrl} aria-label={`${actionLabel} phim ${movie.title}`}>
                 <span
                   aria-hidden="true"
                   className="pointer-events-none absolute inset-0 -translate-x-full bg-gradient-to-r from-amber-300 via-yellow-400 to-amber-500 transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover/btn:translate-x-0 group-focus-visible/btn:translate-x-0 motion-reduce:transition-none"
@@ -180,7 +171,7 @@ export function MoviePosterCard({
                 </span>
               </a>
             ) : (
-              <Link to={targetUrl} aria-label={`${actionLabel} phim ${movie.title}`}>
+              <Link to={actionTargetUrl} aria-label={`${actionLabel} phim ${movie.title}`}>
                 <span
                   aria-hidden="true"
                   className="pointer-events-none absolute inset-0 -translate-x-full bg-gradient-to-r from-amber-300 via-yellow-400 to-amber-500 transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover/btn:translate-x-0 group-focus-visible/btn:translate-x-0 motion-reduce:transition-none"

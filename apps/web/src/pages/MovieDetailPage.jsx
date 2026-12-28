@@ -58,6 +58,7 @@ export function MovieDetailPage() {
   const [selectedDate, setSelectedDate] = useState('all');
   const [selectedFormat, setSelectedFormat] = useState('all');
   const [visibleShowtimeCount, setVisibleShowtimeCount] = useState(INITIAL_SHOWTIME_LIMIT);
+  const [mountNowMs] = useState(() => Date.now());
 
   const movieQuery = useMovieDetailQuery(slug);
   const movie = movieQuery.data?.data ?? null;
@@ -66,12 +67,14 @@ export function MovieDetailPage() {
   const unfilteredShowtimesQuery = usePublicShowtimesQuery({
     movieId: movie?.id,
     pageSize: 100,
+    enabled: Boolean(movie?.id),
   });
   const showtimesQuery = usePublicShowtimesQuery({
     movieId: movie?.id,
     cinemaId: selectedCinemaId !== 'all' ? selectedCinemaId : undefined,
     format: selectedFormat !== 'all' ? selectedFormat : undefined,
     pageSize: 100,
+    enabled: Boolean(movie?.id),
   });
   const totalShowtimesAvailable = showtimesQuery.data?.meta?.total ?? 0;
 
@@ -84,8 +87,11 @@ export function MovieDetailPage() {
     if (!movie?.id) {
       return [];
     }
-    return (showtimesQuery.data?.data ?? []).filter((st) => st.movieId === movie.id);
-  }, [movie, showtimesQuery.data]);
+    return (showtimesQuery.data?.data ?? []).filter((st) => {
+      const startsAtMs = new Date(st.startsAt).getTime();
+      return st.movieId === movie.id && Number.isFinite(startsAtMs) && startsAtMs > mountNowMs;
+    });
+  }, [movie, showtimesQuery.data, mountNowMs]);
 
   const availableCinemas = useMemo(() => {
     const allCinemas = cinemasQuery.data?.data ?? [];
@@ -126,11 +132,14 @@ export function MovieDetailPage() {
   const remainingShowtimeCount = Math.max(0, filteredShowtimes.length - visibleShowtimes.length);
 
   const uniqueFormats = useMemo(() => {
-    const baseList = (unfilteredShowtimesQuery.data?.data ?? []).filter((st) => st.movieId === movie?.id);
+    const baseList = (unfilteredShowtimesQuery.data?.data ?? []).filter((st) => {
+      const startsAtMs = new Date(st.startsAt).getTime();
+      return st.movieId === movie?.id && Number.isFinite(startsAtMs) && startsAtMs > mountNowMs;
+    });
     const source = baseList.length > 0 ? baseList : movieShowtimes;
     const set = new Set(source.map((st) => st.format).filter(Boolean));
     return set.size > 0 ? Array.from(set) : ['2D'];
-  }, [unfilteredShowtimesQuery.data, movie?.id, movieShowtimes]);
+  }, [unfilteredShowtimesQuery.data, movie?.id, movieShowtimes, mountNowMs]);
 
   const imgFailed = Boolean(movie?.posterUrl) && failedPosterUrl === movie?.posterUrl;
   const hasValidPoster = Boolean(movie?.posterUrl) && !imgFailed;

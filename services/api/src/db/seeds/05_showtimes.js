@@ -89,6 +89,15 @@ export async function seed(knex) {
 
       const startsAt = new Date(item.startsAt);
       const endsAt = new Date(startsAt.getTime() + (movie.duration_minutes + cleaningMinutes) * MINUTE_MS);
+      const now = new Date();
+      let effectiveStatus = item.status;
+      if (effectiveStatus === 'on_sale') {
+        if (endsAt <= now) {
+          effectiveStatus = 'completed';
+        } else if (startsAt <= now) {
+          effectiveStatus = 'started';
+        }
+      }
 
       const overlapping = await trx('showtimes')
         .where({ auditorium_id: auditorium.id })
@@ -106,7 +115,7 @@ export async function seed(knex) {
         starts_at: startsAt,
         ends_at: endsAt,
         format: auditorium.format,
-        status: item.status,
+        status: effectiveStatus,
       });
     }
   });
