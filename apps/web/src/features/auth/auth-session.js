@@ -1,4 +1,10 @@
-import { loginRequest, loginWithGoogleRequest, logoutRequest, refreshRequest } from '@/features/auth/auth-api';
+import {
+  deleteAccountRequest,
+  loginRequest,
+  loginWithGoogleRequest,
+  logoutRequest,
+  refreshRequest,
+} from '@/features/auth/auth-api';
 
 const LOCK_NAME = 'cinevn-auth-session';
 /** Làm mới trước khi Access Token hết hạn, để các màn hình tự gọi `fetch` (sơ đồ ghế) không gặp 401. */
@@ -128,6 +134,15 @@ function createAuthSession(store) {
     async revoke() {
       // Phiên thử nghiệm theo vai trò không có token nên không có gì để thu hồi.
       if (store.getAccessToken()) await runExclusive(logoutRequest);
+      stopTimer();
+    },
+
+    /**
+     * Xóa tài khoản trên server. Không chạy trong `runExclusive`: nếu Access Token hết hạn, `apiRequest` phải tự
+     * làm mới phiên qua chính hàng đợi đó và sẽ chờ nhau mãi. Phiên trong bộ nhớ do nơi gọi xóa sau khi rời trang.
+     */
+    async deleteAccount(confirmation) {
+      await deleteAccountRequest(confirmation);
       stopTimer();
     },
 

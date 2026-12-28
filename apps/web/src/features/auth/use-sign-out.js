@@ -22,6 +22,6 @@ export function useSignOut() {
       return;
     }
     await navigate(PATHS.home, { replace: true });
-    store.clearSession();
+    store.clearSession({ byUser: true });
   }, [navigate, store, toast]);
 }

@@ -17,6 +17,7 @@ export function useAuth() {
       user: session?.user ?? null,
       isAuthenticated: session !== null,
       isRestoring,
+      endedByUser: session === null && store.wasEndedByUser(),
       /** Bỏ qua và trả `false` nếu phiên đã kết thúc hoặc đã đổi tài khoản trong lúc chờ server trả lời. */
       updateUser: (user) => {
         const current = store.getSession();
