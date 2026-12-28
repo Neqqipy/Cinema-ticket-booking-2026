@@ -238,7 +238,7 @@ export function MovieAutocompleteSearch({
               id={listboxId}
               role="listbox"
               aria-label="Gợi ý phim và cụm rạp"
-              className="divide-y divide-border/60 py-1"
+              className="max-h-80 divide-y divide-border/60 overflow-y-auto py-1"
             >
               {suggestions.map((movie, index) => {
                 const isActive = index === activeIndex;
