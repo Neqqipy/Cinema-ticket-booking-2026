@@ -56,10 +56,18 @@ export function createAdminUsersService({ db }) {
       }
 
       const [{ count }] = await baseQuery.clone().count({ count: '*' });
-      const rows = await baseQuery
-        .clone()
-        .select(USER_SAFE_COLUMNS)
-        .orderBy(column, direction)
+      const dataQuery = baseQuery.clone().select(USER_SAFE_COLUMNS);
+      if (column === 'role') {
+        const orderDir = direction === 'desc' ? 'desc' : 'asc';
+        dataQuery
+          .orderByRaw(
+            `CASE role WHEN 'admin' THEN 1 WHEN 'manager' THEN 2 WHEN 'staff' THEN 3 WHEN 'customer' THEN 4 ELSE 5 END ${orderDir}`,
+          )
+          .orderBy('created_at', 'desc');
+      } else {
+        dataQuery.orderBy(column, direction);
+      }
+      const rows = await dataQuery
         .orderBy('id', 'asc')
         .limit(pageSize)
         .offset((page - 1) * pageSize);
