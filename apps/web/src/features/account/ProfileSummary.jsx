@@ -25,6 +25,9 @@ export function ProfileSummary({ profile }) {
     },
   });
 
+  const isUploading = mutation.isPending && mutation.variables !== null;
+  const isDeleting = mutation.isPending && mutation.variables === null;
+
   function handleFile(event) {
     const [file] = event.target.files;
     // Xóa giá trị để chọn lại đúng file vừa rồi vẫn có sự kiện `change`.
@@ -71,7 +74,7 @@ export function ProfileSummary({ profile }) {
             onClick={() => fileInput.current.click()}
           >
             <Camera className="size-4" aria-hidden="true" />
-            {mutation.isPending ? 'Đang lưu ảnh...' : 'Đổi ảnh'}
+            {isUploading ? 'Đang lưu ảnh...' : 'Đổi ảnh'}
           </Button>
           {profile.avatarUrl ? (
             <Button
@@ -82,7 +85,7 @@ export function ProfileSummary({ profile }) {
               onClick={() => mutation.mutate(null)}
             >
               <Trash2 className="size-4" aria-hidden="true" />
-              Xóa ảnh
+              {isDeleting ? 'Đang xóa...' : 'Xóa ảnh'}
             </Button>
           ) : null}
           <p className="text-xs text-muted-foreground">Ảnh JPG, PNG hoặc WebP, tối đa 10 MB.</p>

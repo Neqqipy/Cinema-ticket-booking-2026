@@ -4,6 +4,7 @@ import { createMemoryRouter } from 'react-router';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '@/App';
 import { createAuthStore } from '@/features/auth/auth-store';
+import { toAvatarDataUrl } from '@/lib/avatar-image';
 import { createQueryClient } from '@/lib/query-client';
 import { createAppRoutes } from '@/routes/routes';
 
@@ -45,7 +46,7 @@ describe('profile account management', () => {
         const key = `${init.method ?? 'GET'} ${new URL(url).pathname.replace('/api/v1', '')}`;
         const body = init.body ? JSON.parse(init.body) : undefined;
         requests.push({ key, body });
-        const response = handlers[key]?.(body) ?? { status: 404, body: { error: { code: 'X', message: 'X' } } };
+        const response = (await handlers[key]?.(body)) ?? { status: 404, body: { error: { code: 'X', message: 'X' } } };
         return new Response(response.status === 204 ? null : JSON.stringify(response.body), {
           status: response.status,
           headers: { 'content-type': 'application/json' },
@@ -122,6 +123,44 @@ describe('profile account management', () => {
     const { authStore, router } = await renderProfile();
     act(() => authStore.clearSession(options));
     await waitFor(() => expect(router.state.location.pathname).toBe(pathname));
+  });
+
+  it('labels only the avatar button that is running', async () => {
+    const pending = [];
+    const wait = () => new Promise((resolve) => pending.push(resolve));
+    vi.stubGlobal('createImageBitmap', async () => ({ width: 10, height: 10, close: () => {} }));
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ fillRect: () => {}, drawImage: () => {} });
+    vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue(IMAGE);
+    handlers['DELETE /auth/me/avatar'] = wait;
+    handlers['PUT /auth/me/avatar'] = wait;
+    const { user } = await renderProfile({ avatarUrl: IMAGE });
+
+    await user.upload(screen.getByLabelText('Chọn ảnh đại diện'), new File(['x'], 'a.png', { type: 'image/png' }));
+    expect(await screen.findByRole('button', { name: 'Đang lưu ảnh...' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Xóa ảnh' })).toBeDisabled();
+    await waitFor(() => expect(pending).toHaveLength(1));
+    pending[0](ok({ ...PROFILE, avatarUrl: IMAGE }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Đổi ảnh' })).toBeEnabled());
+
+    await user.click(screen.getByRole('button', { name: 'Xóa ảnh' }));
+    expect(await screen.findByRole('button', { name: 'Đang xóa...' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Đổi ảnh' })).toBeDisabled();
+    await waitFor(() => expect(pending).toHaveLength(2));
+    pending[1](ok(PROFILE));
+    expect(await screen.findByText('Đã xóa ảnh đại diện')).toBeInTheDocument();
+  });
+
+  it('releases the decoded image even when drawing fails', async () => {
+    const close = vi.fn();
+    vi.stubGlobal('createImageBitmap', async () => ({ width: 10, height: 10, close }));
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+      fillRect: () => {},
+      drawImage: () => {
+        throw new Error('Lỗi vẽ ảnh');
+      },
+    });
+    await expect(toAvatarDataUrl(new File(['x'], 'a.png', { type: 'image/png' }))).rejects.toThrow('Lỗi vẽ ảnh');
+    expect(close).toHaveBeenCalledOnce();
   });
 
   it('reports an unreadable image without calling the server', async () => {

@@ -13,18 +13,21 @@ export async function toAvatarDataUrl(file) {
   } catch {
     throw new Error('Không đọc được ảnh này, vui lòng chọn ảnh khác.');
   }
-  const side = Math.min(bitmap.width, bitmap.height);
-  const canvas = document.createElement('canvas');
-  canvas.width = AVATAR_SIZE;
-  canvas.height = AVATAR_SIZE;
-  const context = canvas.getContext('2d');
-  // JPEG không có nền trong suốt; không tô trắng thì vùng trong suốt của PNG sẽ thành màu đen.
-  context.fillStyle = '#fff';
-  context.fillRect(0, 0, AVATAR_SIZE, AVATAR_SIZE);
-  context.imageSmoothingQuality = 'high';
-  const left = (bitmap.width - side) / 2;
-  const top = (bitmap.height - side) / 2;
-  context.drawImage(bitmap, left, top, side, side, 0, 0, AVATAR_SIZE, AVATAR_SIZE);
-  bitmap.close();
-  return canvas.toDataURL('image/jpeg', 0.85);
+  try {
+    const side = Math.min(bitmap.width, bitmap.height);
+    const canvas = document.createElement('canvas');
+    canvas.width = AVATAR_SIZE;
+    canvas.height = AVATAR_SIZE;
+    const context = canvas.getContext('2d');
+    // JPEG không có nền trong suốt; không tô trắng thì vùng trong suốt của PNG sẽ thành màu đen.
+    context.fillStyle = '#fff';
+    context.fillRect(0, 0, AVATAR_SIZE, AVATAR_SIZE);
+    context.imageSmoothingQuality = 'high';
+    const left = (bitmap.width - side) / 2;
+    const top = (bitmap.height - side) / 2;
+    context.drawImage(bitmap, left, top, side, side, 0, 0, AVATAR_SIZE, AVATAR_SIZE);
+    return canvas.toDataURL('image/jpeg', 0.85);
+  } finally {
+    bitmap.close();
+  }
 }
