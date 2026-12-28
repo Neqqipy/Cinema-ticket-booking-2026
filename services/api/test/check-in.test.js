@@ -153,7 +153,7 @@ describe('check-in DTO mappers', () => {
         booking_code: 'CVN-2026-0001',
         showtime_id: 's-1',
         cinema_id: 'c-1',
-        cinema_name: 'CinemaVN Nguyễn Văn Cừ',
+        cinema_name: 'CineVN Nguyễn Văn Cừ',
         auditorium_id: 'a-1',
         auditorium_name: 'Phòng 1 - 2D',
         movie_id: 'm-1',

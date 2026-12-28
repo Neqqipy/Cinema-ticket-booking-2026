@@ -10,7 +10,7 @@ import { layout, markup } from './html.js';
  * @returns {{ subject: string, html: string, text: string }}
  */
 export function renderBookingConfirmation({ customerName, bookingCode, totalAmountVnd, ticket }) {
-  const subject = `Vé điện tử CinemaVN - Mã đặt chỗ ${bookingCode}`;
+  const subject = `Vé điện tử CineVN - Mã đặt chỗ ${bookingCode}`;
   const rows = [['Mã đặt chỗ', bookingCode], ...ticketRows(ticket), ['Tổng tiền', formatVnd(totalAmountVnd)]];
   const guide = 'Đưa mã QR hoặc đọc mã đặt chỗ cho nhân viên soát vé khi vào rạp. Không chia sẻ mã này cho người khác.';
 

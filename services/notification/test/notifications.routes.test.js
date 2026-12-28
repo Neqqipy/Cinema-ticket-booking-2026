@@ -33,7 +33,7 @@ describe('POST /api/v1/notifications/email-verification', () => {
     expect(mailer.send).toHaveBeenCalledOnce();
     const message = mailer.send.mock.lastCall[0];
     expect(message.to).toBe('an@example.com');
-    expect(message.subject).toBe('Xác thực địa chỉ email tài khoản CinemaVN');
+    expect(message.subject).toBe('Xác thực địa chỉ email tài khoản CineVN');
     expect(message.html).toContain('Xin chào <strong>Nguyễn An</strong>');
     expect(message.html).not.toContain('bị bỏ qua');
     expect(message.text).toContain(validBody.verifyUrl);

@@ -45,7 +45,7 @@ const unauthorized = errorResponse('Thiếu hoặc sai API key, Service Token, `
 export const openApiDocument = {
   openapi: '3.1.0',
   info: {
-    title: 'CinemaVN Payment Service',
+    title: 'CineVN Payment Service',
     version: '0.1.0',
     description:
       'Dịch vụ thanh toán giả lập và hoàn tiền sở hữu CSDL riêng `cinema_payment`. ' +

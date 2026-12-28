@@ -31,7 +31,7 @@ ${renderRows(rows)}
  */
 export function renderBookingCancelled({ customerName, bookingCode, refundAmountVnd, refunded, ticket }) {
   return renderNotice({
-    subject: `Xác nhận hủy vé CinemaVN - Mã đặt chỗ ${bookingCode}`,
+    subject: `Xác nhận hủy vé CineVN - Mã đặt chỗ ${bookingCode}`,
     customerName,
     intro: 'Vé của bạn đã được hủy theo yêu cầu. Mã QR của vé này không còn dùng được để vào rạp.',
     rows: [['Mã đặt chỗ', bookingCode], ...ticketRows(ticket), ['Số tiền hoàn', formatVnd(refundAmountVnd)]],
@@ -46,7 +46,7 @@ export function renderBookingCancelled({ customerName, bookingCode, refundAmount
  */
 export function renderBookingRefunded({ customerName, bookingCode, amountVnd, reason, refunded }) {
   return renderNotice({
-    subject: `Thông báo hoàn tiền CinemaVN - Mã đặt chỗ ${bookingCode}`,
+    subject: `Thông báo hoàn tiền CineVN - Mã đặt chỗ ${bookingCode}`,
     customerName,
     intro: `${LATE_PAYMENT_REASONS[reason] ?? DEFAULT_LATE_PAYMENT_REASON} Bạn chưa được xuất vé cho đơn này.`,
     rows: [

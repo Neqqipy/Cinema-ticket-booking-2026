@@ -147,7 +147,7 @@ services:
       - key: SEPAY_ACCOUNT_NUMBER
         sync: false
       - key: SEPAY_ACCOUNT_NAME
-        value: CINEMAVN DEMO
+        value: CINEVN DEMO
       - key: SEPAY_API_KEY
         sync: false
 
@@ -183,6 +183,6 @@ services:
         sync: false
       - key: GMAIL_REFRESH_TOKEN
         sync: false
-      # Đúng tài khoản Gmail đã cấp quyền, nhập không kèm dấu nháy: CinemaVN Ticket <ban@gmail.com>
+      # Đúng tài khoản Gmail đã cấp quyền, nhập không kèm dấu nháy: CineVN Ticket <ban@gmail.com>
       - key: MAIL_FROM
         sync: false

@@ -58,17 +58,17 @@ Client Secret và refresh token là khóa bí mật: chỉ nhập trên Render, 
 3. Render đọc `render.yaml`, tạo 3 Web Service + 2 nhóm biến `cinema-shared-secrets` và `cinema-internal-api-key`.
    Nhập các biến `sync: false`:
 
-   | Dịch vụ               | Biến                                       | Giá trị                                                |
-   | --------------------- | ------------------------------------------ | ------------------------------------------------------ |
-   | api                   | `CORE_DATABASE_URL`                        | Chuỗi Session pooler của project `cinema-core`         |
-   | api                   | `SERVICE_TOKEN_ED25519_PRIVATE_KEY_BASE64` | Khóa riêng sinh ở bước 2                               |
-   | api                   | `GEMINI_API_KEY`                           | API key từ Google AI Studio (trợ lý ảo)                |
-   | payment               | `PAYMENT_DATABASE_URL`                     | Chuỗi Session pooler của project `cinema-payment`      |
-   | payment, notification | `SERVICE_TOKEN_ED25519_PUBLIC_KEY_BASE64`  | Khóa công khai sinh ở bước 2 (cùng một giá trị)        |
-   | notification          | `GMAIL_CLIENT_ID`                          | OAuth Client ID ở mục 2                                |
-   | notification          | `GMAIL_CLIENT_SECRET`                      | OAuth Client Secret ở mục 2                            |
-   | notification          | `GMAIL_REFRESH_TOKEN`                      | Refresh token ở mục 2                                  |
-   | notification          | `MAIL_FROM`                                | `CinemaVN Ticket <địa-chỉ-gmail>` (không kèm dấu nháy) |
+   | Dịch vụ               | Biến                                       | Giá trị                                              |
+   | --------------------- | ------------------------------------------ | ---------------------------------------------------- |
+   | api                   | `CORE_DATABASE_URL`                        | Chuỗi Session pooler của project `cinema-core`       |
+   | api                   | `SERVICE_TOKEN_ED25519_PRIVATE_KEY_BASE64` | Khóa riêng sinh ở bước 2                             |
+   | api                   | `GEMINI_API_KEY`                           | API key từ Google AI Studio (trợ lý ảo)              |
+   | payment               | `PAYMENT_DATABASE_URL`                     | Chuỗi Session pooler của project `cinema-payment`    |
+   | payment, notification | `SERVICE_TOKEN_ED25519_PUBLIC_KEY_BASE64`  | Khóa công khai sinh ở bước 2 (cùng một giá trị)      |
+   | notification          | `GMAIL_CLIENT_ID`                          | OAuth Client ID ở mục 2                              |
+   | notification          | `GMAIL_CLIENT_SECRET`                      | OAuth Client Secret ở mục 2                          |
+   | notification          | `GMAIL_REFRESH_TOKEN`                      | Refresh token ở mục 2                                |
+   | notification          | `MAIL_FROM`                                | `CineVN Ticket <địa-chỉ-gmail>` (không kèm dấu nháy) |
 
    Các khóa bí mật còn lại do Render tự sinh (256 bit): `JWT_ACCESS_SECRET`, `QR_TICKET_HMAC_SECRET` (api),
    `CHECKOUT_TOKEN_SECRET` (payment), `PAYMENT_WEBHOOK_HMAC_SECRET` (nhóm `cinema-shared-secrets`, dùng chung api và

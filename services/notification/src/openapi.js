@@ -77,7 +77,7 @@ const emailPath = ({ operationId, summary, description, schemaName, example }) =
 const bookingExample = { to: 'khach@example.com', customerName: 'Nguyễn Văn An', bookingCode: 'CVN-ABCD2345' };
 const ticketExample = {
   movieTitle: 'Mai',
-  cinemaName: 'CinemaVN Nguyễn Văn Cừ',
+  cinemaName: 'CineVN Nguyễn Văn Cừ',
   cinemaAddress: '227 Nguyễn Văn Cừ, Quận 5',
   auditoriumName: 'Phòng 1',
   startsAt: '2026-12-26T12:30:00.000Z',
@@ -89,7 +89,7 @@ const ticketExample = {
 export const openApiDocument = {
   openapi: '3.1.0',
   info: {
-    title: 'CinemaVN Notification Service',
+    title: 'CineVN Notification Service',
     version: '0.1.0',
     description:
       'Dịch vụ nội bộ gửi email (xác thực tài khoản, vé điện tử) qua SMTP. Chỉ Core API được gọi; ' +

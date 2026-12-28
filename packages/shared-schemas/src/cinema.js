@@ -33,7 +33,7 @@ const booleanQuerySchema = z.preprocess((val) => {
 export const CinemaSchema = z
   .object({
     id: z.uuid().openapi({ example: '11111111-1111-4111-8111-111111111101' }),
-    name: z.string().min(1).max(150).openapi({ example: 'CinemaVN Landmark 81' }),
+    name: z.string().min(1).max(150).openapi({ example: 'CineVN Landmark 81' }),
     slug: z.string().regex(SLUG_REGEX).max(150).openapi({ example: 'cinemavn-landmark-81' }),
     address: z.string().min(1).openapi({ example: '720A Điện Biên Phủ, Bình Thạnh, TP. Hồ Chí Minh' }),
     city: z.string().min(1).max(100).openapi({ example: 'TP. Hồ Chí Minh' }),
@@ -46,7 +46,7 @@ export const CinemaSchema = z
 export const CreateCinemaBodySchema = z
   .object({
     name: z.string().trim().min(2, 'Tên cụm rạp tối thiểu 2 ký tự').max(150, 'Tên cụm rạp tối đa 150 ký tự').openapi({
-      example: 'CinemaVN Landmark 81',
+      example: 'CineVN Landmark 81',
     }),
     slug: z
       .string()

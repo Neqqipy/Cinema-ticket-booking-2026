@@ -1,24 +1,24 @@
 /**
- * Dữ liệu mẫu đề xuất (demo) cho cụm rạp, phòng chiếu và sơ đồ ghế của chuỗi CinemaVN.
+ * Dữ liệu mẫu đề xuất (demo) cho cụm rạp, phòng chiếu và sơ đồ ghế của chuỗi CineVN.
  * Chạy sau `01_demo_users.js` để gắn `cinema_id` cụm Nguyễn Văn Cừ cho `manager.nvc` và `staff.nvc`.
  */
 export const NGUYEN_VAN_CU_SLUG = 'cinemavn-nguyen-van-cu';
 
 export const DEMO_CINEMAS = [
   {
-    name: 'CinemaVN Nguyễn Văn Cừ',
+    name: 'CineVN Nguyễn Văn Cừ',
     slug: NGUYEN_VAN_CU_SLUG,
     address: '235 Nguyễn Văn Cừ, Phường Nguyễn Cư Trinh, Quận 1, TP. Hồ Chí Minh',
     city: 'TP. Hồ Chí Minh',
   },
   {
-    name: 'CinemaVN Thảo Điền',
+    name: 'CineVN Thảo Điền',
     slug: 'cinemavn-thao-dien',
     address: '12 Quốc Hương, Phường Thảo Điền, TP. Thủ Đức, TP. Hồ Chí Minh',
     city: 'TP. Hồ Chí Minh',
   },
   {
-    name: 'CinemaVN Bà Triệu',
+    name: 'CineVN Bà Triệu',
     slug: 'cinemavn-ba-trieu',
     address: '191 Bà Triệu, Phường Lê Đại Hành, Quận Hai Bà Trưng, Hà Nội',
     city: 'Hà Nội',

@@ -55,7 +55,7 @@ describe.skipIf(!DB_URL)('SePay Webhook Retry & Reconciliation (PostgreSQL 17 - 
     const sepayGateway = createSepayGateway({
       bankCode: 'VCB',
       accountNumber: '0123499999',
-      accountName: 'CINEMAVN DEMO',
+      accountName: 'CINEVN DEMO',
       apiKey: SEPAY_API_KEY,
     });
 

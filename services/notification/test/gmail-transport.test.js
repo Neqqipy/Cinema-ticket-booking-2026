@@ -26,7 +26,7 @@ function setup({ onToken, onSend = () => json(200, { id: 'gmail-1' }), ...option
     fetchImpl,
     ...options,
   });
-  return { calls, mailer: createMailer({ from: 'CinemaVN Ticket <web@gmail.com>', transport }) };
+  return { calls, mailer: createMailer({ from: 'CineVN Ticket <web@gmail.com>', transport }) };
 }
 
 describe('createGmailTransport', () => {
@@ -45,7 +45,7 @@ describe('createGmailTransport', () => {
     const { raw } = JSON.parse(calls.send[0].body);
     expect(raw).toMatch(/^[\w-]+$/);
     const mime = Buffer.from(raw, 'base64url').toString('utf8');
-    expect(mime).toContain('From: CinemaVN Ticket <web@gmail.com>\r\n');
+    expect(mime).toContain('From: CineVN Ticket <web@gmail.com>\r\n');
     expect(mime).toContain('To: an@example.com\r\n');
     expect(mime).toMatch(/Subject: =\?UTF-8\?/);
     expect(mime).toContain('multipart/alternative');

@@ -210,6 +210,22 @@ describe.skipIf(!DB_URL)('Core DB migrations & seeds (PostgreSQL 17)', () => {
     ).rejects.toThrow();
   });
 
+  it('migration đổi tên thương hiệu cập nhật dữ liệu mẫu cũ, giữ tên Admin đã sửa và hoàn tác được', async () => {
+    const migration = '20261228110000_rename_brand_to_cinevn.js';
+    await db.migrate.down({ name: migration });
+    await db('cinemas').insert([
+      { name: 'CinemaVN Bà Triệu', slug: 'cinemavn-ba-trieu', address: '191 Bà Triệu', city: 'Hà Nội' },
+      { name: 'Rạp Admin đã đổi tên', slug: 'cinemavn-thao-dien', address: '12 Quốc Hương', city: 'TP. Hồ Chí Minh' },
+    ]);
+    const namesBySlug = () => db('cinemas').orderBy('slug').pluck('name');
+
+    await db.migrate.up({ name: migration });
+    expect(await namesBySlug()).toEqual(['CineVN Bà Triệu', 'Rạp Admin đã đổi tên']);
+
+    await db.migrate.down({ name: migration });
+    expect(await namesBySlug()).toEqual(['CinemaVN Bà Triệu', 'Rạp Admin đã đổi tên']);
+  });
+
   it('hoàn tác toàn bộ migration xóa sạch bảng lẫn function trigger rồi migrate:latest lại thành công', async () => {
     await db.migrate.rollback(undefined, true);
 

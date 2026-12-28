@@ -249,7 +249,7 @@ export const CheckInTicketDtoSchema = z
       .openapi({ example: 'CVN-20261222-ABCD', description: 'Mã đặt chỗ duy nhất' }),
     showtimeId: uuidField('Suất chiếu'),
     cinemaId: uuidField('Cụm rạp'),
-    cinemaName: z.string().min(1).openapi({ example: 'CinemaVN Nguyễn Văn Cừ', description: 'Tên cụm rạp' }),
+    cinemaName: z.string().min(1).openapi({ example: 'CineVN Nguyễn Văn Cừ', description: 'Tên cụm rạp' }),
     auditoriumId: uuidField('Phòng chiếu'),
     auditoriumName: z.string().min(1).openapi({ example: 'Phòng 1 - 2D', description: 'Tên phòng chiếu' }),
     movieId: uuidField('Phim'),

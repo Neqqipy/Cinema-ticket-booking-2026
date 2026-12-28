@@ -43,7 +43,7 @@ describe('sepay-gateway (VietQR + Bank Transfer Webhook)', () => {
     const gateway = createSepayGateway({
       bankCode: 'VCB',
       accountNumber: '0123499999',
-      accountName: 'CINEMAVN DEMO',
+      accountName: 'CINEVN DEMO',
       apiKey: API_KEY,
     });
 
