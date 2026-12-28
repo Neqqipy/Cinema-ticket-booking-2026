@@ -1,6 +1,7 @@
+import { useContext, useSyncExternalStore } from 'react';
 import { NavLink } from 'react-router';
 import { Ticket, User } from 'lucide-react';
-import { useAuth } from '@/features/auth/auth-context';
+import { AuthStoreContext } from '@/features/auth/auth-context';
 import { AREA_ROLES, hasAnyRole } from '@/features/auth/roles';
 import { cn } from '@/lib/utils';
 import { PATHS } from '@/routes/paths';
@@ -10,9 +11,22 @@ const ACCOUNT_LINKS = [
   { to: PATHS.accountBookings, label: 'Vé của tôi', icon: Ticket, roles: AREA_ROLES.account },
 ];
 
+const NOOP_SUBSCRIBE = () => () => {};
+const NULL_SNAPSHOT = () => null;
+
+function useOptionalAuthUser() {
+  const store = useContext(AuthStoreContext);
+  const session = useSyncExternalStore(
+    store ? store.subscribe : NOOP_SUBSCRIBE,
+    store ? store.getSession : NULL_SNAPSHOT,
+    NULL_SNAPSHOT,
+  );
+  return session?.user ?? null;
+}
+
 export function AccountPageHeader({ title, description }) {
-  const { user } = useAuth();
-  const visibleLinks = ACCOUNT_LINKS.filter((item) => hasAnyRole(user, item.roles));
+  const user = useOptionalAuthUser();
+  const visibleLinks = user ? ACCOUNT_LINKS.filter((item) => hasAnyRole(user, item.roles)) : ACCOUNT_LINKS;
 
   return (
     <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">

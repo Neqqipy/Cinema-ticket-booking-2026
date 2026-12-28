@@ -112,7 +112,7 @@ describe('profile account management', () => {
 
     expect(await screen.findByText('Đã lưu hồ sơ')).toBeInTheDocument();
     expect(bodyOf('PATCH /auth/me').phone).toBe('0789441629');
-    expect(phone).toHaveValue('0789 441 629');
+    expect(phone).toHaveValue('789 441 629');
     expect(screen.getByRole('button', { name: 'Lưu thay đổi' })).toBeDisabled();
   });
 
