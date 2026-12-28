@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Link, NavLink } from 'react-router';
 import { LogIn, LogOut, Menu, Search, ShieldCheck, User } from 'lucide-react';
 import { BrandLogo } from '@/components/layout/BrandLogo';
@@ -13,6 +13,56 @@ import { cn } from '@/lib/utils';
 
 const focusRing =
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card';
+
+/**
+ * Ô tìm kiếm trên Header giữ state cục bộ trong lúc bộ gõ tiếng Việt (IME/Telex)
+ * đang ghép dấu (`compositionstart` -> `compositionend`) để tránh đồng bộ URL sớm
+ * làm tách ký tự (ví dụ `o·ô` hoặc `oô`).
+ */
+function HeaderSearchInput({ searchQuery, onSearchChange, ariaLabel, className }) {
+  const [prevSearchQuery, setPrevSearchQuery] = useState(searchQuery);
+  const [draftValue, setDraftValue] = useState(searchQuery);
+  // Giữ song song state (đọc trong render để đạt rule react-hooks/refs) và ref (đọc tức thời trong onChange).
+  const [isComposing, setIsComposing] = useState(false);
+  const isComposingRef = useRef(false);
+
+  if (searchQuery !== prevSearchQuery) {
+    setPrevSearchQuery(searchQuery);
+    if (!isComposing) {
+      setDraftValue(searchQuery);
+    }
+  }
+
+  return (
+    <Input
+      type="search"
+      value={draftValue}
+      onCompositionStart={() => {
+        isComposingRef.current = true;
+        setIsComposing(true);
+      }}
+      onCompositionEnd={(event) => {
+        isComposingRef.current = false;
+        setIsComposing(false);
+        const nextValue = event.currentTarget.value;
+        setDraftValue(nextValue);
+        if (nextValue !== searchQuery) {
+          onSearchChange?.(nextValue);
+        }
+      }}
+      onChange={(event) => {
+        const nextValue = event.target.value;
+        setDraftValue(nextValue);
+        if (!isComposingRef.current && !event.nativeEvent?.isComposing) {
+          onSearchChange?.(nextValue);
+        }
+      }}
+      placeholder="Tìm tên phim..."
+      aria-label={ariaLabel}
+      className={className}
+    />
+  );
+}
 
 function AccountActions({ user, isRestoring, accountPath, loginPath, onSignOut, onNavigate, layout = 'inline' }) {
   const stacked = layout === 'stacked';
@@ -145,12 +195,10 @@ export function CustomerLayout({
                 className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
                 aria-hidden="true"
               />
-              <Input
-                type="search"
-                value={searchQuery}
-                onChange={(event) => onSearchChange?.(event.target.value)}
-                placeholder="Tìm tên phim..."
-                aria-label="Tìm tên phim"
+              <HeaderSearchInput
+                searchQuery={searchQuery}
+                onSearchChange={onSearchChange}
+                ariaLabel="Tìm tên phim"
                 className="h-9 rounded-full bg-secondary/70 pl-9 text-sm"
               />
             </div>
@@ -204,12 +252,10 @@ export function CustomerLayout({
                     className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
                     aria-hidden="true"
                   />
-                  <Input
-                    type="search"
-                    value={searchQuery}
-                    onChange={(event) => onSearchChange?.(event.target.value)}
-                    placeholder="Tìm tên phim..."
-                    aria-label="Tìm tên phim trên di động"
+                  <HeaderSearchInput
+                    searchQuery={searchQuery}
+                    onSearchChange={onSearchChange}
+                    ariaLabel="Tìm tên phim trên di động"
                     className="pl-9"
                   />
                 </div>

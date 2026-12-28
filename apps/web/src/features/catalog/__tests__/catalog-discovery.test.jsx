@@ -276,6 +276,43 @@ describe('Catalog discovery, autocomplete & CLS-safe posters (#27)', () => {
     expect(await screen.findByText(/Không thể tải gợi ý lúc này/i)).toBeInTheDocument();
   });
 
+  it('MovieAutocompleteSearch giới hạn chiều cao có thanh cuộn (max-h-80 overflow-y-auto), đặt z-30 và cuộn mục đang chọn bằng bàn phím', async () => {
+    const user = userEvent.setup();
+    const scrollIntoViewMock = vi.fn();
+    const originalScrollIntoView = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = scrollIntoViewMock;
+
+    try {
+      render(
+        <MemoryRouter>
+          <QueryClientProvider client={createTestQueryClient()}>
+            <MovieAutocompleteSearch debounceMs={10} />
+          </QueryClientProvider>
+        </MemoryRouter>,
+      );
+
+      const input = screen.getByRole('combobox');
+      await user.type(input, 'a');
+
+      const listbox = await screen.findByRole('listbox', { name: 'Gợi ý phim và cụm rạp' });
+      expect(listbox).toHaveClass('max-h-80', 'overflow-y-auto');
+      expect(listbox.parentElement).toHaveClass('z-30');
+      await screen.findByText('Đất Rừng Phương Nam');
+
+      const options = screen.getAllByRole('option');
+      expect(options.length).toBeGreaterThanOrEqual(2);
+
+      await user.keyboard('{ArrowDown}');
+      expect(input).toHaveAttribute('aria-activedescendant', options[0].id);
+
+      await user.keyboard('{ArrowDown}');
+      expect(input).toHaveAttribute('aria-activedescendant', options[1].id);
+      expect(scrollIntoViewMock).toHaveBeenCalledWith({ block: 'nearest' });
+    } finally {
+      Element.prototype.scrollIntoView = originalScrollIntoView;
+    }
+  });
+
   it('MoviePosterCard gắn kích thước cố định, alt đầy đủ và loading="lazy" cho ảnh ngoài màn hình đầu', () => {
     const { rerender } = render(
       <MemoryRouter>

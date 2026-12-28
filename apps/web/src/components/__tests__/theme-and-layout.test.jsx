@@ -1,7 +1,7 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, MemoryRouter } from 'react-router';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '@/App';
 import { CustomerLayout } from '@/components/layout/CustomerLayout';
 import { THEME_STORAGE_KEY, ThemeProvider } from '@/contexts/ThemeContext';
@@ -91,5 +91,60 @@ describe('Theme system and responsive layouts', () => {
       expect(link).toHaveAttribute('href', '/');
     });
     expect(screen.getByText('Nội dung trống')).toBeInTheDocument();
+  });
+
+  it('keeps local IME composition state in HeaderSearchInput and skips unchanged compositionEnd', () => {
+    const onSearchChange = vi.fn();
+
+    const { rerender } = render(
+      <MemoryRouter>
+        <ThemeProvider defaultTheme="light">
+          <CustomerLayout navItems={[]} searchQuery="" onSearchChange={onSearchChange}>
+            <p>Nội dung</p>
+          </CustomerLayout>
+        </ThemeProvider>
+      </MemoryRouter>,
+    );
+
+    const searchInput = screen.getByRole('searchbox', { name: 'Tìm tên phim' });
+
+    // 1. Trong lúc IME đang ghép dấu: cập nhật input cục bộ nhưng không gọi onSearchChange
+    fireEvent.compositionStart(searchInput);
+    fireEvent.change(searchInput, { target: { value: 'o' } });
+    expect(searchInput).toHaveValue('o');
+    expect(onSearchChange).not.toHaveBeenCalled();
+
+    // 2. Props searchQuery đổi từ bên ngoài khi đang compose không được ghi đè draftValue
+    rerender(
+      <MemoryRouter>
+        <ThemeProvider defaultTheme="light">
+          <CustomerLayout navItems={[]} searchQuery="external" onSearchChange={onSearchChange}>
+            <p>Nội dung</p>
+          </CustomerLayout>
+        </ThemeProvider>
+      </MemoryRouter>,
+    );
+    expect(searchInput).toHaveValue('o');
+
+    // 3. Kết thúc ghép dấu -> gọi onSearchChange đúng 1 lần với chuỗi cuối
+    fireEvent.change(searchInput, { target: { value: 'ô' } });
+    fireEvent.compositionEnd(searchInput, { target: { value: 'ô' } });
+    expect(onSearchChange).toHaveBeenCalledTimes(1);
+    expect(onSearchChange).toHaveBeenLastCalledWith('ô');
+
+    // 4. Hủy composition với giá trị không đổi so với searchQuery -> không gọi onSearchChange
+    rerender(
+      <MemoryRouter>
+        <ThemeProvider defaultTheme="light">
+          <CustomerLayout navItems={[]} searchQuery="" onSearchChange={onSearchChange}>
+            <p>Nội dung</p>
+          </CustomerLayout>
+        </ThemeProvider>
+      </MemoryRouter>,
+    );
+    onSearchChange.mockClear();
+    fireEvent.compositionStart(searchInput);
+    fireEvent.compositionEnd(searchInput, { target: { value: '' } });
+    expect(onSearchChange).not.toHaveBeenCalled();
   });
 });

@@ -88,6 +88,14 @@ export function MovieAutocompleteSearch({
   ];
   const showDropdown = isOpen && debouncedQuery.length >= 1;
 
+  useEffect(() => {
+    if (!showDropdown || activeIndex < 0) return;
+    const activeEl = document.getElementById(`${listboxId}-option-${activeIndex}`);
+    if (typeof activeEl?.scrollIntoView === 'function') {
+      activeEl.scrollIntoView({ block: 'nearest' });
+    }
+  }, [showDropdown, activeIndex, listboxId]);
+
   function handleSelectCinema(cinema) {
     setInputValue(cinema.name);
     setIsOpen(false);
@@ -215,7 +223,7 @@ export function MovieAutocompleteSearch({
       </div>
 
       {showDropdown ? (
-        <div className="absolute right-0 left-0 z-40 mt-1.5 overflow-hidden rounded-xl border border-border bg-card shadow-lg">
+        <div className="absolute right-0 left-0 z-30 mt-1.5 overflow-hidden rounded-xl border border-border bg-card shadow-lg">
           {autocompleteQuery.isFetching && suggestions.length === 0 ? (
             <div className="flex items-center gap-2 px-4 py-3 text-xs text-muted-foreground">
               <Loader2 className="size-3.5 animate-spin text-primary" aria-hidden="true" />
@@ -238,7 +246,7 @@ export function MovieAutocompleteSearch({
               id={listboxId}
               role="listbox"
               aria-label="Gợi ý phim và cụm rạp"
-              className="divide-y divide-border/60 py-1"
+              className="max-h-80 divide-y divide-border/60 overflow-y-auto py-1"
             >
               {suggestions.map((movie, index) => {
                 const isActive = index === activeIndex;

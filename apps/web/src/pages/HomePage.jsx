@@ -218,7 +218,7 @@ export function HomePage() {
     <div className="space-y-10">
       <section
         aria-label="Suất chiếu nổi bật"
-        className="bg-cine-hero relative overflow-hidden rounded-2xl border border-primary/25 p-5 shadow-sm sm:p-8 lg:p-10"
+        className="bg-cine-hero relative overflow-visible rounded-2xl border border-primary/25 p-5 shadow-sm sm:p-8 lg:p-10"
       >
         <div className="grid grid-cols-1 items-center gap-6 lg:grid-cols-12">
           <div className="space-y-4 lg:col-span-7">
