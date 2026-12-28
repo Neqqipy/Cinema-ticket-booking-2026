@@ -35,6 +35,7 @@ const ROLE_HOME_PATHS = Object.freeze({
 });
 
 const PROTECTED_PREFIX_ROLES = Object.freeze([
+  [PATHS.accountProfile, AREA_ROLES.profile],
   [PATHS.account, AREA_ROLES.account],
   [PATHS.staff, AREA_ROLES.staff],
   [PATHS.manager, AREA_ROLES.manager],

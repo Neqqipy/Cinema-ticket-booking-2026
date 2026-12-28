@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, NavLink } from 'react-router';
-import { ArrowLeft, LogOut, Menu } from 'lucide-react';
+import { ArrowLeft, LogOut, Menu, User } from 'lucide-react';
 import { BrandLogo } from '@/components/layout/BrandLogo';
 import { ThemeToggle } from '@/components/theme/ThemeToggle';
 import { Button } from '@/components/ui/button';
@@ -8,7 +8,16 @@ import { Separator } from '@/components/ui/separator';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { cn } from '@/lib/utils';
 
-function SidebarContent({ navItems, backTo, onNavigate, user, roleLabel, onSignOut, showThemeToggle = false }) {
+function SidebarContent({
+  navItems,
+  backTo,
+  profileTo,
+  onNavigate,
+  user,
+  roleLabel,
+  onSignOut,
+  showThemeToggle = false,
+}) {
   return (
     <div className="flex h-full min-h-0 flex-col justify-between gap-6">
       <div className="flex min-h-0 flex-1 flex-col gap-6">
@@ -50,6 +59,14 @@ function SidebarContent({ navItems, backTo, onNavigate, user, roleLabel, onSignO
             {roleLabel ? <p className="truncate text-[11px] text-muted-foreground">{roleLabel}</p> : null}
           </div>
         ) : null}
+        {profileTo && user ? (
+          <Button asChild variant="outline" size="sm" className="w-full justify-start">
+            <Link to={profileTo} onClick={onNavigate}>
+              <User className="size-3.5" aria-hidden="true" />
+              <span>Hồ sơ cá nhân</span>
+            </Link>
+          </Button>
+        ) : null}
         {backTo ? (
           <Button asChild variant="outline" size="sm" className="w-full justify-start">
             <Link to={backTo} onClick={onNavigate}>
@@ -78,10 +95,10 @@ function SidebarContent({ navItems, backTo, onNavigate, user, roleLabel, onSignO
   );
 }
 
-export function AdminLayout({ children, navItems = [], backTo, user = null, roleLabel, onSignOut }) {
+export function AdminLayout({ children, navItems = [], backTo, profileTo, user = null, roleLabel, onSignOut }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const closeSidebar = () => setSidebarOpen(false);
-  const sidebarProps = { navItems, backTo, user, roleLabel, onSignOut };
+  const sidebarProps = { navItems, backTo, profileTo, user, roleLabel, onSignOut };
 
   return (
     <div className="flex min-h-screen flex-col bg-background text-foreground lg:flex-row">
