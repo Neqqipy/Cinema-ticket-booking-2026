@@ -112,7 +112,7 @@ describe('profile account management', () => {
 
     expect(await screen.findByText('Đã lưu hồ sơ')).toBeInTheDocument();
     expect(bodyOf('PATCH /auth/me').phone).toBe('0789441629');
-    expect(phone).toHaveValue('0789 441 629');
+    expect(phone).toHaveValue('789 441 629');
     expect(screen.getByRole('button', { name: 'Lưu thay đổi' })).toBeDisabled();
   });
 
@@ -239,5 +239,41 @@ describe('profile account management', () => {
     await waitFor(() => expect(authStore.getUser()).toBeNull());
     expect(router.state.location.pathname).toBe('/');
     expect(bodyOf('DELETE /auth/me')).toEqual({ password: 'MatKhau123' });
+  });
+
+  it('resets unsaved changes with Hủy and prompts confirmation before leaving when dirty', async () => {
+    const { router, user } = await renderProfile({ fullName: 'Nguyễn An', phone: '0901234567' });
+    const nameInput = screen.getByLabelText(/^Họ và tên/);
+    const saveButton = screen.getByRole('button', { name: 'Lưu thay đổi' });
+
+    expect(screen.queryByRole('button', { name: 'Hủy' })).not.toBeInTheDocument();
+
+    await user.clear(nameInput);
+    await user.type(nameInput, 'Nguyễn An Đang Sửa');
+    expect(saveButton).toBeEnabled();
+
+    const cancelButton = screen.getByRole('button', { name: 'Hủy' });
+    await user.click(cancelButton);
+    expect(nameInput).toHaveValue('Nguyễn An');
+    expect(saveButton).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Hủy' })).not.toBeInTheDocument();
+
+    const headerHomeLink = () => within(screen.getByRole('banner')).getByRole('link', { name: 'Phim đang chiếu' });
+
+    await user.clear(nameInput);
+    await user.type(nameInput, 'Chưa Lưu');
+    await user.click(headerHomeLink());
+
+    const dialog = within(await screen.findByRole('dialog'));
+    expect(dialog.getByText('Bỏ thay đổi chưa lưu?')).toBeInTheDocument();
+
+    await user.click(dialog.getByRole('button', { name: 'Ở lại tiếp tục sửa' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(router.state.location.pathname).toBe('/account/profile');
+
+    await user.click(headerHomeLink());
+    const confirmDialog = within(await screen.findByRole('dialog'));
+    await user.click(confirmDialog.getByRole('button', { name: 'Rời đi' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/'));
   });
 });

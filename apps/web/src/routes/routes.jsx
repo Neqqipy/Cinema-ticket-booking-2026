@@ -87,7 +87,7 @@ export function createAppRoutes(authStore) {
             },
             createProtectedArea({
               path: 'account',
-              allowedRoles: AREA_ROLES.account,
+              allowedRoles: AREA_ROLES.profile,
               authStore,
               defaultChildPath: PATHS.accountProfile,
               children: [
@@ -97,7 +97,14 @@ export function createAppRoutes(authStore) {
                 },
                 {
                   path: 'bookings',
-                  lazy: lazyComponent(() => import('@/pages/MyBookingsPage'), 'MyBookingsPage'),
+                  middleware: [requireRoles(authStore, AREA_ROLES.account)],
+                  element: <ProtectedRoute allowedRoles={AREA_ROLES.account} />,
+                  children: [
+                    {
+                      index: true,
+                      lazy: lazyComponent(() => import('@/pages/MyBookingsPage'), 'MyBookingsPage'),
+                    },
+                  ],
                 },
               ],
             }),

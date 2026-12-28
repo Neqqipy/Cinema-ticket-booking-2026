@@ -1,7 +1,36 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it } from 'vitest';
-import { formatPhone, phoneRegistration } from '@/lib/phone';
+import { formatNationalPhone, formatPhone, phoneRegistration, toPrefixedPhone } from '@/lib/phone';
+
+it.each([
+  [null, ''],
+  ['', ''],
+  ['0901234567', '901 234 567'],
+  ['+84 901 234 567', '901 234 567'],
+  ['+84 0789 441 629', '789 441 629'],
+  ['+84 +84 789441629', '789 441 629'],
+  ['0084901234567', '901 234 567'],
+  ['0084 0901 234 567', '901 234 567'],
+  ['0841234567', '841 234 567'],
+  ['+84 841 234 567', '841 234 567'],
+  ['84123456789', '841 234 56789'],
+  ['+84', ''],
+  ['+840', ''],
+])('formatNationalPhone(%j) returns %j', (input, expected) => {
+  expect(formatNationalPhone(input)).toBe(expected);
+});
+
+it.each([
+  [null, ''],
+  ['', ''],
+  ['0901234567', '+84 901 234 567'],
+  ['0084901234567', '+84 901 234 567'],
+  ['0841234567', '+84 841 234 567'],
+  ['84123456789', '+84 841 234 56789'],
+])('toPrefixedPhone(%j) returns %j', (input, expected) => {
+  expect(toPrefixedPhone(input)).toBe(expected);
+});
 
 it.each([
   [null, ''],

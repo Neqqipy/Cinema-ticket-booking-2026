@@ -44,7 +44,7 @@ export function PublicShell() {
       onSearchChange={onSearchChange}
       user={user}
       isRestoring={isRestoring}
-      accountPath={hasAnyRole(user, AREA_ROLES.account) ? PATHS.accountProfile : undefined}
+      accountPath={hasAnyRole(user, AREA_ROLES.profile) ? PATHS.accountProfile : undefined}
       opsPath={hasAnyRole(user, AREA_ROLES.ops) ? getHomePathForRole(user.role) : undefined}
       loginPath={location.pathname === PATHS.login ? `${PATHS.login}${location.search}` : buildLoginPath(location)}
       onSignOut={signOut}

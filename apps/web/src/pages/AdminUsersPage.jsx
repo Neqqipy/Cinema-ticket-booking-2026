@@ -73,7 +73,7 @@ export function AdminUsersPage() {
     defaultPageSize: 5,
     pageSizeOptions: USER_PAGE_SIZE_OPTIONS,
     sortableColumns: USER_SORTABLE_COLUMNS,
-    defaultSort: { key: 'createdAt', direction: 'desc' },
+    defaultSort: { key: 'role', direction: 'asc' },
     filterDefinitions: USER_FILTER_DEFINITIONS,
   });
 
@@ -143,27 +143,27 @@ export function AdminUsersPage() {
         render: (row, rowIndex) => {
           const isSelf = Boolean(currentUserId) && row.id === currentUserId;
           return (
-            <div className="flex items-center gap-3">
+            <div className="flex min-w-0 items-center gap-2.5">
               <div
                 aria-hidden="true"
                 className={cn(
-                  'flex size-9 shrink-0 items-center justify-center rounded-full border text-xs font-bold',
+                  'flex size-8 shrink-0 items-center justify-center rounded-full border text-xs font-bold',
                   AVATAR_TONES[rowIndex % AVATAR_TONES.length],
                 )}
               >
                 {getInitials(row.fullName, row.email)}
               </div>
               <div className="min-w-0">
-                <div className="flex items-center gap-1.5">
-                  <span className="font-semibold text-foreground whitespace-nowrap">{row.fullName}</span>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="font-semibold text-foreground break-words">{row.fullName}</span>
                   {isSelf ? (
-                    <Badge variant="accent" className="shrink-0 px-2 py-0 text-[11px] whitespace-nowrap">
+                    <Badge variant="accent" className="shrink-0 px-1.5 py-0 text-[11px] whitespace-nowrap">
                       Bạn
                     </Badge>
                   ) : null}
                 </div>
-                <p className="mt-0.5 text-xs text-muted-foreground whitespace-nowrap">
-                  {row.phone ? `SĐT: ${row.phone}` : 'Chưa cập nhật SĐT'}
+                <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">
+                  {row.phone ? row.phone : 'Chưa cập nhật SĐT'}
                 </p>
               </div>
             </div>
@@ -176,8 +176,8 @@ export function AdminUsersPage() {
         sortable: true,
         headerClassName: 'whitespace-nowrap',
         render: (row) => (
-          <div className="flex flex-col gap-1">
-            <span className="font-mono text-xs text-foreground whitespace-nowrap sm:text-sm">{row.email}</span>
+          <div className="flex min-w-0 flex-col gap-0.5">
+            <span className="font-mono text-xs text-foreground break-all">{row.email}</span>
             <div className="flex items-center gap-1 text-xs">
               {row.emailVerified ? (
                 <span className="inline-flex items-center gap-1 font-medium text-emerald-700 whitespace-nowrap dark:text-emerald-400">
@@ -211,21 +211,19 @@ export function AdminUsersPage() {
       },
       {
         key: 'cinemaId',
-        header: 'Cụm rạp phụ trách',
+        header: 'Cụm rạp',
         headerClassName: 'whitespace-nowrap',
         render: (row) => {
           if (row.cinemaId) {
             const cinema = cinemaById.get(row.cinemaId);
             return (
-              <div className="flex items-start gap-1.5">
+              <div className="flex min-w-0 items-start gap-1.5">
                 <Building2 className="mt-0.5 size-3.5 shrink-0 text-primary" aria-hidden="true" />
                 <div className="min-w-0">
-                  <p className="text-sm font-medium text-foreground whitespace-nowrap">
+                  <p className="text-xs font-medium text-foreground break-words sm:text-sm">
                     {cinema ? cinema.name : 'Cụm rạp đã gán'}
                   </p>
-                  {cinema?.city ? (
-                    <p className="text-xs text-muted-foreground whitespace-nowrap">{cinema.city}</p>
-                  ) : null}
+                  {cinema?.city ? <p className="text-xs text-muted-foreground break-words">{cinema.city}</p> : null}
                 </div>
               </div>
             );
@@ -238,7 +236,7 @@ export function AdminUsersPage() {
           if (row.role === ROLES.STAFF || row.role === ROLES.MANAGER) {
             return (
               <Badge variant="warning" className="shrink-0 whitespace-nowrap">
-                Chưa gán cụm rạp
+                Chưa gán
               </Badge>
             );
           }
@@ -253,7 +251,7 @@ export function AdminUsersPage() {
         headerClassName: 'whitespace-nowrap',
         cellClassName: 'whitespace-nowrap',
         render: (row) => (
-          <span className="text-sm text-muted-foreground tabular-nums whitespace-nowrap">
+          <span className="text-xs text-muted-foreground tabular-nums whitespace-nowrap sm:text-sm">
             {formatDate(row.createdAt) || '-'}
           </span>
         ),
@@ -270,8 +268,8 @@ export function AdminUsersPage() {
             (Boolean(currentUserEmail) && row.email === currentUserEmail);
           if (isSelf || row.role === 'admin') {
             return (
-              <span className="inline-flex items-center rounded-md border border-border/70 bg-secondary/40 px-2.5 py-1 text-xs font-medium text-muted-foreground whitespace-nowrap">
-                {isSelf ? 'Tài khoản hiện tại' : 'Quản trị viên'}
+              <span className="inline-flex items-center rounded-md border border-border/70 bg-secondary/40 px-2 py-1 text-xs font-medium text-muted-foreground whitespace-nowrap">
+                {isSelf ? 'Hiện tại' : 'Quản trị'}
               </span>
             );
           }

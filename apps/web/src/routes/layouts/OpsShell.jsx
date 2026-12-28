@@ -23,6 +23,7 @@ export function OpsShell() {
       subtitle={description}
       navItems={getNavItemsForUser(OPS_NAV_ITEMS, user)}
       backTo={PATHS.home}
+      profileTo={PATHS.accountProfile}
       user={user}
       roleLabel={user ? ROLE_LABELS[user.role] : undefined}
       onSignOut={signOut}

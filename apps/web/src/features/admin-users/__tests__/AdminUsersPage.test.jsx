@@ -236,11 +236,11 @@ describe('AdminUsersPage (/admin/users)', () => {
     const firstCallHeaders = fetchMock.mock.calls[0][1].headers;
     expect(firstCallHeaders.get('Authorization')).toBe('Bearer test-admin-jwt');
 
-    // Hiển thị nhãn "Bạn", tên cụm rạp được gán, cảnh báo "Chưa gán cụm rạp" cho Staff chưa gán
+    // Hiển thị nhãn "Bạn", tên cụm rạp được gán, cảnh báo "Chưa gán" cho Staff chưa gán
     expect(screen.getByText('Bạn')).toBeInTheDocument();
     const table = screen.getByRole('table');
     expect(within(table).getByText('CinemaVN Landmark 81')).toBeInTheDocument();
-    expect(within(table).getByText('Chưa gán cụm rạp')).toBeInTheDocument();
+    expect(within(table).getByText('Chưa gán')).toBeInTheDocument();
     expect(within(table).getByText('Toàn hệ thống')).toBeInTheDocument();
 
     // Đảm bảo không có chức năng khóa/mở khóa tài khoản ngoài phạm vi
@@ -339,7 +339,7 @@ describe('AdminUsersPage (/admin/users)', () => {
 
     expect(await screen.findByText('Quản trị hệ thống')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Phân quyền người dùng Quản trị hệ thống' })).not.toBeInTheDocument();
-    expect(screen.getByText('Tài khoản hiện tại')).toBeInTheDocument();
+    expect(screen.getByText('Hiện tại')).toBeInTheDocument();
   });
 
   it('hiển thị đúng icon Clock cho tài khoản chưa xác thực email trong hộp thoại phân quyền', async () => {

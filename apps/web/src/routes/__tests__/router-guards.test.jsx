@@ -106,6 +106,25 @@ describe('React Router 8 Data Router and role-based route protection', () => {
     expect(await screen.findByRole('heading', { name: 'Thống kê doanh thu và tỉ lệ lấp đầy' })).toBeInTheDocument();
   });
 
+  it.each([ROLES.STAFF, ROLES.MANAGER, ROLES.ADMIN])(
+    'allows %s on /account/profile without Vé của tôi tab and blocks /account/bookings with 403',
+    async (role) => {
+      const { router } = renderAt(PATHS.accountProfile, { session: createDevSession(role) });
+
+      expect(await screen.findByRole('heading', { name: 'Hồ sơ cá nhân' })).toBeInTheDocument();
+      expect(router.state.location.pathname).toBe(PATHS.accountProfile);
+      expect(screen.queryByRole('link', { name: /Vé của tôi/i })).not.toBeInTheDocument();
+
+      await act(async () => {
+        await router.navigate(PATHS.accountBookings);
+      });
+      expect(
+        await screen.findByRole('heading', { name: 'Bạn không có quyền truy cập khu vực này' }),
+      ).toBeInTheDocument();
+      expect(router.state.location.pathname).toBe(PATHS.forbidden);
+    },
+  );
+
   it('submits login action in dev mode and redirects back to requested protected route', async () => {
     const user = userEvent.setup();
     const { router } = renderAt(PATHS.managerShowtimes);
