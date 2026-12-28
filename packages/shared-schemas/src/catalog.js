@@ -26,7 +26,7 @@ const safeMediaUrlSchema = z
   .max(1000, 'Đường dẫn URL tối đa 1000 ký tự')
   .refine(
     (val) => {
-      if (val.startsWith('/')) return !val.startsWith('//') && val.length > 1;
+      if (val.startsWith('/')) return !val.startsWith('//') && !val.startsWith('/\\') && val.length > 1;
       try {
         const parsed = new URL(val);
         return parsed.protocol === 'http:' || parsed.protocol === 'https:';

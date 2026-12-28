@@ -1,7 +1,7 @@
 import { Link } from 'react-router';
 import { ArrowLeft, Home, ShieldAlert } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardDescription, CardFooter, CardHeader } from '@/components/ui/card';
 import { useAuth } from '@/features/auth/auth-context';
 import { ROLE_LABELS } from '@/features/auth/roles';
 import { getHomePathForRole, PATHS } from '@/routes/paths';
@@ -21,7 +21,7 @@ export function ForbiddenPage() {
             <ShieldAlert className="size-6" />
           </span>
           <p className="font-mono text-xs font-bold tracking-wider text-destructive dark:text-red-400 uppercase">
-            403 · Forbidden
+            403 · Không có quyền truy cập
           </p>
           <h1 className="text-2xl leading-snug font-bold tracking-tight text-balance text-card-foreground">
             Bạn không có quyền truy cập khu vực này

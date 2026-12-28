@@ -24,8 +24,9 @@ export const BOOKING_REFUNDED_PATH = '/api/v1/notifications/booking-refunded';
  * @param {number} [options.timeoutMs]
  */
 export function createNotificationClient({ baseUrl, credentials, fetch = fetchWithRequestId, timeoutMs = 5000 }) {
+  const normalizedBase = String(baseUrl).replace(/\/+$/, '');
   async function postNotification(path, body) {
-    const res = await fetch(new URL(path, baseUrl), {
+    const res = await fetch(new URL(`${normalizedBase}${path}`), {
       method: 'POST',
       headers: {
         'content-type': 'application/json',
@@ -37,6 +38,7 @@ export function createNotificationClient({ baseUrl, credentials, fetch = fetchWi
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(timeoutMs),
     });
+    await res.body?.cancel?.().catch(() => {});
     if (!res.ok) {
       throw new Error(`Notification Service trả HTTP ${res.status}`);
     }

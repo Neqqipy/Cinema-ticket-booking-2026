@@ -2,7 +2,7 @@
   "name": "cinema-ticket-booking",
   "version": "0.1.0",
   "private": true,
-  "description": "Cinema Ticket Booking System – Monorepo SOA (React 19 SPA + 3 Express 5 services + PostgreSQL 17)",
+  "description": "Cinema Ticket Booking System - Monorepo SOA (React 19 SPA + 3 Express 5 services + PostgreSQL 17)",
   "type": "module",
   "workspaces": [
     "packages/*",

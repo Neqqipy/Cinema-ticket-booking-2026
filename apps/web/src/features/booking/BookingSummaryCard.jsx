@@ -96,7 +96,7 @@ export function BookingSummaryCard({
             <span className="tabular-nums">{formatCurrency(concessionsTotalVnd)}</span>
           </div>
           <div className="flex items-center justify-between gap-2 pt-2 text-base font-bold text-foreground">
-            <span>Thành tiền:</span>
+            <span>Thành tiền</span>
             <span className="text-right text-lg text-primary tabular-nums dark:text-rose-400">
               {!isPricingReady
                 ? 'Đang tính...'

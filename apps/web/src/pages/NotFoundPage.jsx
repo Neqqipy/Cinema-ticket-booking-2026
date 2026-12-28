@@ -1,7 +1,7 @@
 import { Link } from 'react-router';
 import { Compass, Home } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardDescription, CardFooter, CardHeader } from '@/components/ui/card';
 import { PATHS } from '@/routes/paths';
 
 export function NotFoundPage() {
@@ -15,7 +15,9 @@ export function NotFoundPage() {
           >
             <Compass className="size-6" />
           </span>
-          <p className="font-mono text-xs font-bold tracking-wider text-muted-foreground uppercase">404 · Not Found</p>
+          <p className="font-mono text-xs font-bold tracking-wider text-muted-foreground uppercase">
+            404 · Không tìm thấy
+          </p>
           <h1 className="text-2xl leading-snug font-bold tracking-tight text-balance text-card-foreground">
             Không tìm thấy trang
           </h1>

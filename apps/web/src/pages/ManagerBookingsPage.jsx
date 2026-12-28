@@ -422,7 +422,7 @@ export function ManagerBookingsPage() {
             search={{
               value: tableState.state.search,
               onChange: tableState.setSearch,
-              placeholder: 'Tìm tiền tố mã đặt chỗ (CNM-...)',
+              placeholder: 'Tìm tiền tố mã đặt chỗ (CVN-...)',
               label: 'Tìm theo mã đặt chỗ',
               debounceMs: 250,
             }}

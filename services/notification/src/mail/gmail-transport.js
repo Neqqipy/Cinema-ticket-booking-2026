@@ -102,11 +102,15 @@ export function createGmailTransport({
 
       let response = await postMessage(raw);
       // Chỉ thử lại khi 401 (chắc chắn thư chưa gửi); lỗi khác không thử lại để tránh gửi trùng.
-      if (response.status === 401) response = await postMessage(raw);
+      if (response.status === 401) {
+        await response.body?.cancel?.().catch(() => {});
+        response = await postMessage(raw);
+      }
       if (!response.ok) {
         const body = await readJson(response);
         throw new GmailApiError('gửi thư', response.status, body?.error?.status ?? 'không rõ');
       }
+      await response.body?.cancel?.().catch(() => {});
       return { messageId };
     },
 
