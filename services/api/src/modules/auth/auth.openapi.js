@@ -308,7 +308,9 @@ openApiRegistry.registerPath({
       description: 'Số phiên đã thu hồi',
       content: json(z.object({ data: z.object({ revokedSessions: z.number().int() }) })),
     },
-    401: error('Thiếu Access Token hoặc không nhận ra phiên hiện tại (`REFRESH_TOKEN_INVALID`)'),
+    401: error(
+      'Thiếu Access Token, tài khoản đã xóa, hoặc phiên hiện tại không còn hiệu lực (`REFRESH_TOKEN_INVALID`)',
+    ),
     403: originNotAllowed,
   },
 });

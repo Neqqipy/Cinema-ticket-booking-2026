@@ -208,6 +208,7 @@ export function createAuthRouter({ authService, refreshCookieSecure = true, trus
   );
 
   router.post('/logout-others', trustedOrigin, requireAuth, async (req, res) => {
+    res.set('Cache-Control', 'no-store');
     res.json({ data: await authService.logoutOthers(req.auth.userId, refreshTokenFrom(req)) });
   });
 

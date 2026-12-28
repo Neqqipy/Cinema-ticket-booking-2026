@@ -133,6 +133,32 @@ describe.skipIf(!DB_URL)('Quản lý tài khoản cá nhân (PostgreSQL - #133)'
     expect(await refreshStatus(current)).toBe(200);
   });
 
+  it('phiên đã bị thu hồi không đăng xuất ngược được thiết bị hợp lệ dù Access Token còn hạn', async () => {
+    const owner = await open();
+    const revoked = await open();
+    expect((await call(owner, 'post', '/logout-others')).body.data).toEqual({ revokedSessions: 1 });
+
+    const res = await call(revoked, 'post', '/logout-others');
+    expect([res.status, res.body.error?.code]).toEqual([401, 'REFRESH_TOKEN_INVALID']);
+    expect(await refreshStatus(owner)).toBe(200);
+  });
+
+  it('cookie vừa xoay vòng của phiên còn sống vẫn đăng xuất được thiết bị khác', async () => {
+    const current = await open();
+    const other = await open();
+    expect(await refreshStatus(current)).toBe(200);
+
+    expect((await call(current, 'post', '/logout-others')).body.data).toEqual({ revokedSessions: 1 });
+    expect(await refreshStatus(other)).toBe(401);
+  });
+
+  it('tài khoản đã xóa không gọi được đăng xuất thiết bị khác', async () => {
+    const session = await open();
+    expect((await call(session, 'delete', '/me').send({ password: PASSWORD })).status).toBe(204);
+    const res = await call(session, 'post', '/logout-others');
+    expect([res.status, res.body.error?.code]).toEqual([401, 'ACCESS_TOKEN_INVALID']);
+  });
+
   it('xóa tài khoản: ẩn danh, thu hồi phiên, giữ nguyên đơn cũ, email đăng ký lại được', async () => {
     const session = await open();
     const other = await open();

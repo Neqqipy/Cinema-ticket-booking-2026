@@ -62,6 +62,7 @@ it('đổi mật khẩu và đăng xuất thiết bị khác nhận refresh toke
   expect(authService.changePassword).toHaveBeenCalledWith(USER_ID, NEW_PASSWORD, COOKIE);
   const others = await call('post', '/logout-others');
   expect(others.body.data).toEqual({ revokedSessions: 2 });
+  expect(others.headers['cache-control']).toBe('no-store');
   expect(authService.logoutOthers).toHaveBeenCalledWith(USER_ID, COOKIE);
 });
 

@@ -412,7 +412,11 @@ export function createAuthService({
         if (!family) return { error: 'invalid' };
         // Khóa người dùng trước dòng token, cùng thứ tự với `adminUsersService.update`: nếu Admin đang đổi quyền thì
         // chờ xong rồi đọc quyền mới và thấy token đã bị thu hồi.
-        const user = await trx('users').where({ id: family.userId }).forKeyShare().first(USER_COLUMNS);
+        const user = await trx('users')
+          .where({ id: family.userId })
+          .whereNull('deleted_at')
+          .forKeyShare()
+          .first(USER_COLUMNS);
         if (!user) return { error: 'invalid' };
         // Đọc lại sau khi đã khóa họ: request chạy trước (refresh/logout) đã commit nên thấy trạng thái mới nhất.
         const token = await trx('refresh_tokens')
@@ -503,12 +507,23 @@ export function createAuthService({
       });
     },
 
-    /** Đăng xuất khỏi mọi thiết bị khác. Không nhận ra phiên hiện tại thì báo lỗi thay vì thu hồi nhầm chính nó. */
+    /**
+     * Đăng xuất khỏi mọi thiết bị khác. Phiên đang gọi phải còn sống: thiết bị đã bị thu hồi vẫn giữ Access Token
+     * tối đa 15 phút, không được dùng nó để đăng xuất ngược chủ tài khoản.
+     */
     async logoutOthers(userId, refreshToken) {
       return db.transaction(async (trx) => {
-        await trx('users').where({ id: userId }).forUpdate().first('id');
+        const user = await trx('users').where({ id: userId }).whereNull('deleted_at').forUpdate().first('id');
+        if (!user) throw accessTokenInvalid();
         const familyId = await familyIdOf(trx, userId, refreshToken);
         if (!familyId) throw invalidRefreshToken();
+        // Kiểm tra cả họ thay vì riêng token gửi lên, vì token đó có thể vừa được xoay vòng.
+        const alive = await trx('refresh_tokens')
+          .where({ user_id: userId, family_id: familyId })
+          .whereNull('revoked_at')
+          .where('expires_at', '>', now())
+          .first('id');
+        if (!alive) throw invalidRefreshToken();
         return { revokedSessions: await revokeSessions(trx, userId, familyId) };
       });
     },
