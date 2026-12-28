@@ -1,7 +1,7 @@
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { DEFAULT_MAX_SEATS_PER_SELECTION, validateSeatSelection } from '@cinema/shared-schemas/seat-rules';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { AlertCircle, CheckCircle2, Clock, RefreshCw, Ticket } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Clock, RefreshCw, Ticket, Wifi } from 'lucide-react';
 import { Link, useParams } from 'react-router';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -38,6 +38,7 @@ export function SeatSelectionPage({
   pollIntervalMs = DEFAULT_SEAT_POLL_INTERVAL_MS,
   fetchImpl,
   accessToken,
+  webSocketImpl,
 }) {
   const params = useParams();
   const showtimeId = propShowtimeId ?? params.showtimeId ?? '';
@@ -98,6 +99,7 @@ export function SeatSelectionPage({
     refetchInterval: pollIntervalMs,
     enabled: Boolean(showtimeId),
     fetchImpl,
+    WebSocketImpl: webSocketImpl,
   });
 
   const showtimeData = seatsQuery.data;
@@ -321,9 +323,15 @@ export function SeatSelectionPage({
           ) : null}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {seatsQuery.realtimeStatus === 'connected' ? (
+            <Badge variant="success" className="gap-1.5 px-2.5 py-1 text-xs whitespace-nowrap">
+              <Wifi className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>Trực tuyến</span>
+            </Badge>
+          ) : null}
           {isHoldActive ? (
-            <Badge variant="default" className="gap-1.5 px-3 py-1 font-mono text-xs">
+            <Badge variant="default" className="gap-1.5 px-3 py-1 font-mono text-xs whitespace-nowrap">
               <Clock className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Giữ ghế còn {formatCountdownSeconds(remainingSeconds)}</span>
             </Badge>
@@ -385,9 +393,11 @@ export function SeatSelectionPage({
             <CardTitle className="text-base">Chọn vị trí ghế</CardTitle>
             <CardDescription>
               Dùng chuột hoặc phím mũi tên và Enter/Space để chọn tối đa {DEFAULT_MAX_SEATS_PER_SELECTION} ghế.
-              {typeof pollIntervalMs === 'number' && pollIntervalMs > 0
-                ? ` Trạng thái ghế tự động đồng bộ mỗi ${Math.round(pollIntervalMs / 1000)} giây.`
-                : ''}
+              {seatsQuery.realtimeStatus === 'connected'
+                ? ' Trạng thái ghế đang đồng bộ trực tuyến theo thời gian thực.'
+                : typeof pollIntervalMs === 'number' && pollIntervalMs > 0
+                  ? ` Trạng thái ghế tự động đồng bộ mỗi ${Math.round(pollIntervalMs / 1000)} giây.`
+                  : ''}
             </CardDescription>
           </CardHeader>
           <CardContent>
