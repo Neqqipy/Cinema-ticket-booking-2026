@@ -15,3 +15,20 @@ export function toUserDto(row) {
     createdAt: row.created_at,
   };
 }
+
+/** DTO người dùng trong phiên đăng nhập: thêm ảnh đại diện để hiện trên thanh điều hướng. */
+export function toSessionUserDto(row) {
+  return { ...toUserDto(row), avatarUrl: row.avatar_url ?? null };
+}
+
+/**
+ * DTO tài khoản của chính người dùng: thêm cách đăng nhập đang có.
+ * `row` phải gồm `password_hash` và `google_sub`; hai cột này chỉ dùng để tính cờ, không trả ra ngoài.
+ */
+export function toAccountDto(row) {
+  return {
+    ...toSessionUserDto(row),
+    hasPassword: Boolean(row.password_hash),
+    googleLinked: Boolean(row.google_sub),
+  };
+}

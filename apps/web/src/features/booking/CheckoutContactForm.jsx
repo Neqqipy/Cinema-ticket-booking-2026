@@ -7,6 +7,7 @@ import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
+import { formatPhone, phoneRegistration } from '@/lib/phone';
 
 /**
  * Biểu mẫu thông tin người nhận vé (react-hook-form + zod):
@@ -34,7 +35,7 @@ export function CheckoutContactForm({
     defaultValues: {
       name: defaultValues?.name ?? '',
       email: defaultValues?.email ?? '',
-      phone: defaultValues?.phone ?? '',
+      phone: formatPhone(defaultValues?.phone),
     },
   });
 
@@ -45,7 +46,7 @@ export function CheckoutContactForm({
     reset({
       name: defaultValues?.name ?? '',
       email: defaultValues?.email ?? '',
-      phone: defaultValues?.phone ?? '',
+      phone: formatPhone(defaultValues?.phone),
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [syncKey, reset]);
@@ -110,17 +111,17 @@ export function CheckoutContactForm({
             id="checkout-customer-phone"
             label="Số điện thoại (tùy chọn)"
             error={errors.phone?.message}
-            hint="Ví dụ: 0901234567 hoặc +84901234567"
+            hint="Ví dụ: 0901 234 567 hoặc +84 901 234 567"
           >
             <Input
               id="checkout-customer-phone"
               type="tel"
               autoComplete="tel"
-              placeholder="0901234567"
+              placeholder="0901 234 567"
               disabled={disabled}
               aria-invalid={errors.phone ? 'true' : undefined}
               aria-describedby={errors.phone ? 'checkout-customer-phone-error' : 'checkout-customer-phone-hint'}
-              {...register('phone')}
+              {...phoneRegistration(register('phone'))}
             />
           </FormField>
 

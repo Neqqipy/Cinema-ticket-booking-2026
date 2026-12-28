@@ -1,17 +1,22 @@
 export { EnvValidationError, LOG_LEVELS, envFields, parseEnv } from './env.js';
 export {
+  AVATAR_MAX_LENGTH,
   PASSWORD_MAX_BYTES,
   PASSWORD_MIN_LENGTH,
   USER_ROLES,
+  changePasswordBodySchema,
+  deleteAccountBodySchema,
   emailSchema,
   fullNameSchema,
   googleLoginBodySchema,
   loginBodySchema,
+  normalizePhone,
   passwordSchema,
   phoneSchema,
   refreshTokenSchema,
   registerBodySchema,
   resendVerificationBodySchema,
+  updateAvatarBodySchema,
   updateProfileBodySchema,
   verifyEmailBodySchema,
 } from './auth.js';

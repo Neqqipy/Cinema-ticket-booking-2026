@@ -21,6 +21,7 @@ function normalizeSession(session) {
 export function createAuthStore(initialSession = null) {
   let session = normalizeSession(initialSession);
   let restoring = null;
+  let endedByUser = false;
   const listeners = new Set();
 
   const emit = () => {
@@ -41,15 +42,19 @@ export function createAuthStore(initialSession = null) {
       });
     },
     getAccessToken: () => session?.accessToken ?? null,
+    /** `true` khi người dùng tự đăng xuất hoặc xóa tài khoản, khác với phiên hết hạn. */
+    wasEndedByUser: () => endedByUser,
     setSession(nextSession) {
       session = normalizeSession(nextSession);
+      endedByUser = false;
       emit();
     },
-    clearSession() {
+    clearSession({ byUser = false } = {}) {
       if (session === null) {
         return;
       }
       session = null;
+      endedByUser = byUser;
       emit();
     },
     subscribe(listener) {

@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input';
 import { Separator } from '@/components/ui/separator';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { Skeleton } from '@/components/ui/skeleton';
+import { UserAvatar } from '@/features/account/UserAvatar';
 import { cn } from '@/lib/utils';
 
 const focusRing =
@@ -47,7 +48,11 @@ function AccountActions({ user, isRestoring, accountPath, loginPath, onSignOut, 
           className={stacked ? 'w-full justify-start' : 'h-10 gap-2 rounded-full px-3'}
         >
           <Link to={accountPath} onClick={onNavigate}>
-            <User className="size-4" aria-hidden="true" />
+            {user.avatarUrl ? (
+              <UserAvatar user={user} className="size-6 rounded-full" />
+            ) : (
+              <User className="size-4" aria-hidden="true" />
+            )}
             <span className="max-w-24 truncate text-sm font-medium">{user.fullName}</span>
           </Link>
         </Button>

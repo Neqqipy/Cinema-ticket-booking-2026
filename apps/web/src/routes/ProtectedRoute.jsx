@@ -8,11 +8,12 @@ import { buildLoginPath, PATHS } from '@/routes/paths';
  * khi phiên thay đổi tại chỗ (đăng xuất, phiên hết hạn) trong lúc người dùng đang ở trang cần quyền.
  */
 export function ProtectedRoute({ allowedRoles, children }) {
-  const { user } = useAuth();
+  const { user, endedByUser } = useAuth();
   const location = useLocation();
 
   if (!user) {
-    return <Navigate to={buildLoginPath(location)} replace />;
+    // Router đổi trang trong transition nên trang cũ có thể còn render một lần sau khi tự đăng xuất: đi về trang chủ.
+    return <Navigate to={endedByUser ? PATHS.home : buildLoginPath(location)} replace />;
   }
   if (!hasAnyRole(user, allowedRoles)) {
     return <Navigate to={PATHS.forbidden} replace />;

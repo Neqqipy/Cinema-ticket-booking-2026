@@ -107,6 +107,7 @@ describe('OpenAPI 3.1 & Swagger UI (api)', () => {
             emailVerified: true,
             emailVerifiedAt: new Date('2026-12-20T00:00:00Z'),
             createdAt: new Date('2026-12-19T00:00:00Z'),
+            avatarUrl: null,
           },
           accessToken: 'header.payload.signature',
           expiresIn: 900,
