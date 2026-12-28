@@ -85,7 +85,7 @@ describe.skipIf(!DB_URL)('RBAC authorize & scopeToCinema (PostgreSQL 17)', () =>
 
   it('Customer, Staff và Manager gọi API Admin -> 403; thiếu token -> 401; Admin -> 201', async () => {
     const payload = {
-      name: 'CinemaVN Kiểm Thử RBAC',
+      name: 'CineVN Kiểm Thử RBAC',
       slug: 'cinemavn-kiem-thu-rbac',
       address: '1 Đường Kiểm Thử',
       city: 'Hồ Chí Minh',

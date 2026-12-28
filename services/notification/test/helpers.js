@@ -31,7 +31,7 @@ export const bookingBody = {
 
 export const ticket = {
   movieTitle: 'Mai',
-  cinemaName: 'CinemaVN Nguyễn Văn Cừ',
+  cinemaName: 'CineVN Nguyễn Văn Cừ',
   cinemaAddress: '227 Nguyễn Văn Cừ, Quận 5',
   auditoriumName: 'Phòng 1',
   // 19:30 ngày 26/12 giờ Việt Nam

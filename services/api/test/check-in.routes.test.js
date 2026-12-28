@@ -40,7 +40,7 @@ function createMockService() {
       bookingCode,
       showtimeId: SHOWTIME_ID,
       cinemaId: scopedCinemaId ?? CINEMA_A,
-      cinemaName: 'CinemaVN Nguyễn Văn Cừ',
+      cinemaName: 'CineVN Nguyễn Văn Cừ',
       auditoriumId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
       auditoriumName: 'Phòng 1 - 2D',
       movieId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',

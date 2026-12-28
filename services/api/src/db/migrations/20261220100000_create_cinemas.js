@@ -1,5 +1,5 @@
 /**
- * Bảng `cinemas`: danh mục cụm rạp thuộc chuỗi CinemaVN.
+ * Bảng `cinemas`: danh mục cụm rạp thuộc chuỗi CineVN.
  * Đồng thời bổ sung khóa ngoại `fk_users_cinema_id` từ `users.cinema_id` (đã tạo ở Issue #8)
  * tham chiếu tới `cinemas.id` với `ON DELETE SET NULL`.
  *

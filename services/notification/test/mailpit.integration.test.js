@@ -32,7 +32,7 @@ describe.skipIf(!MAILPIT_URL)('Gửi email qua Mailpit (SMTP thật)', () => {
   const mailer = createMailer({
     host: SMTP_HOST,
     port: SMTP_PORT,
-    from: '"CinemaVN Ticket" <no-reply@cinemavn.demo>',
+    from: '"CineVN Ticket" <no-reply@cinemavn.demo>',
   });
   const app = createApp({ mailer, serviceAuth });
 
@@ -52,8 +52,8 @@ describe.skipIf(!MAILPIT_URL)('Gửi email qua Mailpit (SMTP thật)', () => {
     const { count, message } = await findMessage(to);
     expect(count).toBe(1);
     expect(message.MessageID).toBe(res.body.data.messageId.replace(/^<|>$/g, ''));
-    expect(message.Subject).toBe('Xác thực địa chỉ email tài khoản CinemaVN');
-    expect(message.From).toMatchObject({ Name: 'CinemaVN Ticket', Address: 'no-reply@cinemavn.demo' });
+    expect(message.Subject).toBe('Xác thực địa chỉ email tài khoản CineVN');
+    expect(message.From).toMatchObject({ Name: 'CineVN Ticket', Address: 'no-reply@cinemavn.demo' });
     expect(message.HTML).toContain('Xin chào <strong>Nguyễn &lt;b&gt;Khách&lt;/b&gt; Mới</strong>');
     expect(message.HTML).toContain(`href="${verifyUrl}"`);
     expect(message.Text).toContain(verifyUrl);
@@ -67,7 +67,7 @@ describe.skipIf(!MAILPIT_URL)('Gửi email qua Mailpit (SMTP thật)', () => {
 
     expect(res.status).toBe(202);
     const { message } = await findMessage(to);
-    expect(message.Subject).toBe('Vé điện tử CinemaVN - Mã đặt chỗ CVN-ABCD2345');
+    expect(message.Subject).toBe('Vé điện tử CineVN - Mã đặt chỗ CVN-ABCD2345');
     expect(message.HTML).toContain('cid:ticket-qr');
     expect(message.Attachments).toHaveLength(0);
     expect(message.Inline).toHaveLength(1);
@@ -86,7 +86,7 @@ describe.skipIf(!MAILPIT_URL)('Gửi email qua Mailpit (SMTP thật)', () => {
 
     expect(res.status).toBe(202);
     const { message } = await findMessage(to);
-    expect(message.Subject).toBe('Xác nhận hủy vé CinemaVN - Mã đặt chỗ CVN-ABCD2345');
+    expect(message.Subject).toBe('Xác nhận hủy vé CineVN - Mã đặt chỗ CVN-ABCD2345');
     expect(message.Text).toContain('Ghế: A1, A2');
   });
 

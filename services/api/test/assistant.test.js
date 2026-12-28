@@ -14,7 +14,7 @@ function buildShowtime(startsAt, overrides = {}) {
   return {
     startsAt: new Date(startsAt),
     movie: 'Mèo Con Du Ký',
-    cinema: 'CinemaVN Bà Triệu',
+    cinema: 'CineVN Bà Triệu',
     auditorium: 'Phòng 1',
     format: '2D',
     seatPricesVnd: [120000, 140000, 230000],
@@ -41,7 +41,7 @@ function buildContext(overrides = {}) {
     showtimesTruncated: false,
     pricingRules: [],
     concessions: [{ name: 'Combo Couple', priceVnd: 129000 }],
-    cinemas: [{ name: 'CinemaVN Bà Triệu', address: '191 Bà Triệu', city: 'Hà Nội' }],
+    cinemas: [{ name: 'CineVN Bà Triệu', address: '191 Bà Triệu', city: 'Hà Nội' }],
     ...overrides,
   };
 }
@@ -232,9 +232,9 @@ describe('buildSystemInstruction', () => {
       ],
     });
     expect(lines).toContain(
-      'Chủ Nhật 27/12/2026|Mèo Con Du Ký|CinemaVN Bà Triệu|Phòng 1|2D|19:00 (120/140/230), 22:30 (100/120.5/-)',
+      'Chủ Nhật 27/12/2026|Mèo Con Du Ký|CineVN Bà Triệu|Phòng 1|2D|19:00 (120/140/230), 22:30 (100/120.5/-)',
     );
-    expect(lines).toContain('Thứ Hai 28/12/2026|Mèo Con Du Ký|CinemaVN Bà Triệu|Phòng 1|2D|00:30 (120/140/230)');
+    expect(lines).toContain('Thứ Hai 28/12/2026|Mèo Con Du Ký|CineVN Bà Triệu|Phòng 1|2D|00:30 (120/140/230)');
   });
 
   it('gộp giá các loại ghế cùng định dạng, ngày, khung giờ vào một dòng', () => {

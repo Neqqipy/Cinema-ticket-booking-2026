@@ -12,7 +12,7 @@ import { createAppRoutes } from '@/routes/routes';
 
 const CINEMA_LANDMARK = {
   id: '11111111-1111-4111-8111-111111111101',
-  name: 'CinemaVN Landmark 81',
+  name: 'CineVN Landmark 81',
   slug: 'cinemavn-landmark-81',
   address: '720A Điện Biên Phủ, Bình Thạnh',
   city: 'TP. Hồ Chí Minh',
@@ -23,7 +23,7 @@ const CINEMA_LANDMARK = {
 
 const CINEMA_HOANKIEM = {
   id: '11111111-1111-4111-8111-111111111102',
-  name: 'CinemaVN Hoàn Kiếm',
+  name: 'CineVN Hoàn Kiếm',
   slug: 'cinemavn-hoan-kiem',
   address: '24 Tràng Tiền, Hoàn Kiếm',
   city: 'Hà Nội',
@@ -239,7 +239,7 @@ describe('AdminUsersPage (/admin/users)', () => {
     // Hiển thị nhãn "Bạn", tên cụm rạp được gán, cảnh báo "Chưa gán" cho Staff chưa gán
     expect(screen.getByText('Bạn')).toBeInTheDocument();
     const table = screen.getByRole('table');
-    expect(within(table).getByText('CinemaVN Landmark 81')).toBeInTheDocument();
+    expect(within(table).getByText('CineVN Landmark 81')).toBeInTheDocument();
     expect(within(table).getByText('Chưa gán')).toBeInTheDocument();
     expect(within(table).getByText('Toàn hệ thống')).toBeInTheDocument();
 
@@ -289,7 +289,7 @@ describe('AdminUsersPage (/admin/users)', () => {
     expect(await screen.findByText('Nguyễn Minh Khách')).toBeInTheDocument();
     const cinemasCallsBefore = fetchMock.mock.calls.filter(([reqUrl]) => String(reqUrl).includes('/cinemas')).length;
 
-    // 1. Nâng quyền Khách hàng -> Quản lý rạp & gán cụm rạp CinemaVN Hoàn Kiếm
+    // 1. Nâng quyền Khách hàng -> Quản lý rạp & gán cụm rạp CineVN Hoàn Kiếm
     await user.click(screen.getByRole('button', { name: 'Phân quyền người dùng Nguyễn Minh Khách' }));
     const dialog = await screen.findByRole('dialog');
 
@@ -308,7 +308,7 @@ describe('AdminUsersPage (/admin/users)', () => {
     });
 
     const table = screen.getByRole('table');
-    expect(await within(table).findByText('CinemaVN Hoàn Kiếm')).toBeInTheDocument();
+    expect(await within(table).findByText('CineVN Hoàn Kiếm')).toBeInTheDocument();
 
     // Xác nhận chỉ invalidate danh sách /admin/users, không gọi thừa lại GET /cinemas
     const cinemasCallsAfter = fetchMock.mock.calls.filter(([reqUrl]) => String(reqUrl).includes('/cinemas')).length;

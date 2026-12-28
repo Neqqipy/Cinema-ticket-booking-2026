@@ -7,7 +7,7 @@ import nodemailer from 'nodemailer';
  * @param {object} options
  * @param {string} options.host Máy chủ SMTP (`SMTP_HOST`)
  * @param {number} options.port Cổng SMTP (`SMTP_PORT`)
- * @param {string} options.from Người gửi mặc định (`MAIL_FROM`), ví dụ `"CinemaVN <no-reply@cinemavn.demo>"`
+ * @param {string} options.from Người gửi mặc định (`MAIL_FROM`), ví dụ `"CineVN <no-reply@cinemavn.demo>"`
  * @param {boolean} [options.secure] TLS ngay từ đầu (`SMTP_SECURE`); mặc định chỉ bật với cổng 465
  * @param {string} [options.user] Tài khoản SMTP (`SMTP_USER`); bỏ trống thì không đăng nhập
  * @param {string} [options.pass] Mật khẩu SMTP (`SMTP_PASS`)

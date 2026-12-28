@@ -42,7 +42,7 @@ describe.skipIf(!DB_URL)('Issue #12 — Cinemas & Admin Users Integration Tests 
 
   it('CRUD Cinemas, chặn trùng slug (409), chặn xóa rạp đang có phòng (409) và quản lý Admin Users không lộ password_hash', async () => {
     const createRes = await request(app).post('/api/v1/cinemas').send({
-      name: 'CinemaVN Test Integration',
+      name: 'CineVN Test Integration',
       slug: 'cinemavn-test-integration',
       address: '99 Nguyễn Huệ, Quận 1, TP. Hồ Chí Minh',
       city: 'TP. Hồ Chí Minh',
@@ -52,7 +52,7 @@ describe.skipIf(!DB_URL)('Issue #12 — Cinemas & Admin Users Integration Tests 
 
     // HTTP 409 khi trùng slug cụm rạp
     const dupRes = await request(app).post('/api/v1/cinemas').send({
-      name: 'CinemaVN Duplicate',
+      name: 'CineVN Duplicate',
       slug: 'cinemavn-test-integration',
       address: '100 Nguyễn Huệ',
       city: 'TP. Hồ Chí Minh',
@@ -114,7 +114,7 @@ describe.skipIf(!DB_URL)('Issue #12 — Cinemas & Admin Users Integration Tests 
 
   it('lọc và sắp xếp GET /api/v1/cinemas, cập nhật PATCH /api/v1/cinemas/:id (200/409/404) và lọc/cập nhật Admin Users trên PostgreSQL 17', async () => {
     const created = await request(app).post('/api/v1/cinemas').send({
-      name: 'CinemaVN Đà Nẵng Center',
+      name: 'CineVN Đà Nẵng Center',
       slug: 'cinemavn-da-nang-center',
       address: '10 Bạch Đằng, Hải Châu, Đà Nẵng',
       city: 'Đà Nẵng',
@@ -133,9 +133,9 @@ describe.skipIf(!DB_URL)('Issue #12 — Cinemas & Admin Users Integration Tests 
     // PATCH /api/v1/cinemas/:id thành công (200)
     const patchedCinema = await request(app)
       .patch(`/api/v1/cinemas/${createdId}`)
-      .send({ name: 'CinemaVN Đà Nẵng Mới', isActive: true });
+      .send({ name: 'CineVN Đà Nẵng Mới', isActive: true });
     expect(patchedCinema.status).toBe(200);
-    expect(patchedCinema.body.data.name).toBe('CinemaVN Đà Nẵng Mới');
+    expect(patchedCinema.body.data.name).toBe('CineVN Đà Nẵng Mới');
     expect(patchedCinema.body.data.isActive).toBe(true);
 
     // PATCH trùng slug -> 409 CINEMA_SLUG_CONFLICT

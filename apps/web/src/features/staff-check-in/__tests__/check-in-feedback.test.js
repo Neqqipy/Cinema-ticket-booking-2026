@@ -65,7 +65,7 @@ describe('check-in-feedback helpers', () => {
           message: 'Vé đã được soát',
           details: [{ field: 'checkedInAt', message: '2026-12-25T05:30:00.000Z' }],
         },
-        { assignedCinemaName: 'CinemaVN Nguyễn Văn Cừ' },
+        { assignedCinemaName: 'CineVN Nguyễn Văn Cừ' },
       );
 
       expect(feedback.kind).toBe(CHECK_IN_FEEDBACK_KINDS.ALREADY_USED);
@@ -81,12 +81,12 @@ describe('check-in-feedback helpers', () => {
           code: 'BOOKING_NOT_FOUND',
           message: 'Không tìm thấy vé thuộc cụm rạp này',
         },
-        { assignedCinemaName: 'CinemaVN Nguyễn Văn Cừ' },
+        { assignedCinemaName: 'CineVN Nguyễn Văn Cừ' },
       );
 
       expect(feedback.kind).toBe(CHECK_IN_FEEDBACK_KINDS.WRONG_CINEMA);
       expect(feedback.title).toBe('Sai cụm rạp hoặc không tìm thấy vé');
-      expect(feedback.description).toContain('CinemaVN Nguyễn Văn Cừ');
+      expect(feedback.description).toContain('CineVN Nguyễn Văn Cừ');
     });
 
     it('classifies unpaid/cancelled/signature errors as invalid and strips internal rule codes', () => {

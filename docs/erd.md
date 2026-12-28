@@ -297,6 +297,6 @@ erDiagram
 
 Các con số dưới đây là dữ liệu mẫu đề xuất phục vụ demo đủ 5 luồng nghiệp vụ (không phải giới hạn cứng của schema):
 
-- `02_cinemas_auditoriums_seats.js`: 3 cụm rạp (TP.HCM & Hà Nội, gồm `CinemaVN Nguyễn Văn Cừ` gắn `cinema_id` cho `manager.nvc@cinemavn.demo` và `staff.nvc@cinemavn.demo` khi `cinema_id IS NULL`), 7 phòng chiếu (`2D`, `3D`, `IMAX`, cả phòng cột chẵn và cột lẻ) kèm sơ đồ ghế đầy đủ (`standard`, `vip`, `couple`).
+- `02_cinemas_auditoriums_seats.js`: 3 cụm rạp (TP.HCM & Hà Nội, gồm `CineVN Nguyễn Văn Cừ` gắn `cinema_id` cho `manager.nvc@cinemavn.demo` và `staff.nvc@cinemavn.demo` khi `cinema_id IS NULL`), 7 phòng chiếu (`2D`, `3D`, `IMAX`, cả phòng cột chẵn và cột lẻ) kèm sơ đồ ghế đầy đủ (`standard`, `vip`, `couple`).
 - `03_genres_movies.js`: 8 thể loại, 8 phim (`now_showing`, `coming_soon`, `ended`) và liên kết `movie_genres`.
 - `04_pricing_and_concessions.js`: 72 quy tắc giá phủ kín 24 giờ (`[00:00:00, 24:00:00)` theo `Asia/Ho_Chi_Minh`) và 6 combo bắp nước.

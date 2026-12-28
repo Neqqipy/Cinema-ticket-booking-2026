@@ -13,7 +13,7 @@ const TODAY_VN = getTodayVnDate();
 
 const CINEMA_1 = {
   id: '11111111-1111-4111-8111-111111111101',
-  name: 'CinemaVN Nguyễn Văn Cừ',
+  name: 'CineVN Nguyễn Văn Cừ',
 };
 
 const MOVIE_1 = {

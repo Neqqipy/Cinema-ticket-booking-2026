@@ -14,7 +14,7 @@ describe('createMailer', () => {
         return info;
       },
     };
-    const mailer = createMailer({ from: '"CinemaVN Ticket" <no-reply@cinemavn.demo>', transport });
+    const mailer = createMailer({ from: '"CineVN Ticket" <no-reply@cinemavn.demo>', transport });
 
     const result = await mailer.send({
       to: 'an@example.com',
@@ -26,7 +26,7 @@ describe('createMailer', () => {
     expect(result.messageId).toMatch(/^<.+@.+>$/);
     expect(sent).toHaveLength(1);
     expect(sent[0]).toMatchObject({
-      from: { address: 'no-reply@cinemavn.demo', name: 'CinemaVN Ticket' },
+      from: { address: 'no-reply@cinemavn.demo', name: 'CineVN Ticket' },
       to: [{ address: 'an@example.com', name: '' }],
       subject: 'Xác thực email',
       html: '<p>Xin chào Nguyễn An</p>',

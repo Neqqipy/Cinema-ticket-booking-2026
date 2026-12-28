@@ -228,7 +228,7 @@ export function renderSepayReturnHtml({ payment, returnStatus = '', retryCheckou
     <div class="actions">
       ${retryButtonHtml}
       <a class="${lookupBtnClass}" href="${safeLookupUrl}">Tra cứu vé điện tử</a>
-      <a class="btn btn-secondary" href="${safeHomeUrl}">Quay về trang chủ CinemaVN</a>
+      <a class="btn btn-secondary" href="${safeHomeUrl}">Quay về trang chủ CineVN</a>
     </div>
   </main>
 </body>

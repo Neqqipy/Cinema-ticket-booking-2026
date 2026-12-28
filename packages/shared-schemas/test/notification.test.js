@@ -60,7 +60,7 @@ describe('schema email đơn đặt vé', () => {
   const booking = { to: 'an@example.com', customerName: 'Nguyễn An', bookingCode: 'CVN-ABCD2345' };
   const ticket = {
     movieTitle: 'Mai',
-    cinemaName: 'CinemaVN',
+    cinemaName: 'CineVN',
     auditoriumName: 'Phòng 1',
     startsAt: '2026-12-26T12:30:00.000Z',
     seats: ['A1', 'AB12'],

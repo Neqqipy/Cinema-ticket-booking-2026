@@ -179,7 +179,7 @@ services:
       GMAIL_CLIENT_ID: ${GMAIL_CLIENT_ID:-}
       GMAIL_CLIENT_SECRET: ${GMAIL_CLIENT_SECRET:-}
       GMAIL_REFRESH_TOKEN: ${GMAIL_REFRESH_TOKEN:-}
-      MAIL_FROM: ${MAIL_FROM:-CinemaVN Ticket <no-reply@cinemavn.demo>}
+      MAIL_FROM: ${MAIL_FROM:-CineVN Ticket <no-reply@cinemavn.demo>}
     ports:
       - '${NOTIFICATION_PORT:-3002}:3002'
     depends_on:

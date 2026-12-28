@@ -8,7 +8,7 @@ export const DEMO_PASSWORD = 'CinemaVN@2026';
  * `cinema_id` của manager/staff sẽ được gắn với cụm rạp Nguyễn Văn Cừ khi có seed `cinemas` (issue #6).
  */
 export const DEMO_USERS = [
-  { email: 'admin@cinemavn.demo', full_name: 'Quản trị viên CinemaVN', role: 'admin', phone: '0901000001' },
+  { email: 'admin@cinemavn.demo', full_name: 'Quản trị viên CineVN', role: 'admin', phone: '0901000001' },
   { email: 'manager.nvc@cinemavn.demo', full_name: 'Trần Minh Quản', role: 'manager', phone: '0901000002' },
   { email: 'staff.nvc@cinemavn.demo', full_name: 'Lê Thu Soát', role: 'staff', phone: '0901000003' },
   { email: 'customer01@cinemavn.demo', full_name: 'Nguyễn Văn An', role: 'customer', phone: '0901000004' },

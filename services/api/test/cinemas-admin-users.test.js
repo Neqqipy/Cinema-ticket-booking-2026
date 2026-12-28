@@ -30,7 +30,7 @@ function makeAuthGuard(role) {
 describe('Issue #12 — API CRUD Cụm rạp và Quản lý người dùng (Supertest với auth test double)', () => {
   const sampleCinema = {
     id: CINEMA_ID,
-    name: 'CinemaVN Landmark 81',
+    name: 'CineVN Landmark 81',
     slug: 'cinemavn-landmark-81',
     address: '720A Điện Biên Phủ, Bình Thạnh, TP. Hồ Chí Minh',
     city: 'TP. Hồ Chí Minh',
@@ -122,7 +122,7 @@ describe('Issue #12 — API CRUD Cụm rạp và Quản lý người dùng (Supe
     const app = createApp({ cinemasService, requireAdmin: makeAuthGuard('admin') });
 
     const payload = {
-      name: 'CinemaVN Landmark 81',
+      name: 'CineVN Landmark 81',
       slug: 'cinemavn-landmark-81',
       address: '720A Điện Biên Phủ, Bình Thạnh, TP. Hồ Chí Minh',
       city: 'TP. Hồ Chí Minh',
@@ -228,7 +228,7 @@ describe('Issue #12 — API CRUD Cụm rạp và Quản lý người dùng (Supe
     const app = createApp({ cinemasService, requireAdmin: makeAuthGuard('admin') });
 
     const payloadWithoutIsActive = {
-      name: 'CinemaVN Mặc Định',
+      name: 'CineVN Mặc Định',
       slug: 'cinemavn-mac-dinh',
       address: '123 Lê Lợi, Quận 1, TP. Hồ Chí Minh',
       city: 'TP. Hồ Chí Minh',

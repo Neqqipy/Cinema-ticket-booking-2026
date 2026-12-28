@@ -39,13 +39,13 @@ describe('POST /booking-confirmation', () => {
     expect(res.status).toBe(202);
     expect(res.body).toEqual({ data: { messageId: '<m-1@cinemavn.demo>' } });
     expect(mail.to).toBe('khach@example.com');
-    expect(mail.subject).toBe('Vé điện tử CinemaVN - Mã đặt chỗ CVN-ABCD2345');
+    expect(mail.subject).toBe('Vé điện tử CineVN - Mã đặt chỗ CVN-ABCD2345');
     for (const content of [mail.html, mail.text].map(normalize)) {
       for (const expected of [
         'Nguyễn Văn An',
         'CVN-ABCD2345',
         'Mai',
-        'CinemaVN Nguyễn Văn Cừ - 227 Nguyễn Văn Cừ, Quận 5',
+        'CineVN Nguyễn Văn Cừ - 227 Nguyễn Văn Cừ, Quận 5',
         'Phòng 1',
         '19:30, Thứ Bảy, 26/12/2026',
         'A1, A2',
@@ -135,7 +135,7 @@ describe('POST /booking-cancelled', () => {
     const { res, mail } = await post('/booking-cancelled', body);
 
     expect(res.status).toBe(202);
-    expect(mail.subject).toBe('Xác nhận hủy vé CinemaVN - Mã đặt chỗ CVN-ABCD2345');
+    expect(mail.subject).toBe('Xác nhận hủy vé CineVN - Mã đặt chỗ CVN-ABCD2345');
     expect(normalize(mail.html)).toContain('279.000 ₫');
     expect(mail.text).toContain('Ghế: A1, A2');
     expect(mail.text).toContain('đã được hoàn');
