@@ -30,11 +30,24 @@ export const fullNameSchema = z
   .min(2, 'Họ tên tối thiểu 2 ký tự')
   .max(100, 'Họ tên tối đa 100 ký tự');
 
-/** Số điện thoại Việt Nam: bắt đầu bằng 0 hoặc +84, theo sau 9–10 chữ số. */
+/**
+ * Mã quốc gia (`+84`, `0084`, hoặc `84` khi phần sau đủ một số điện thoại), có thể bị lặp hoặc theo sau bởi số 0.
+ * Chỉ coi `84` thứ hai là lặp khi sau nó còn đủ một số điện thoại, vì 084 cũng là đầu số di động thật.
+ */
+const COUNTRY_CODE_PATTERN = /^(?:\+84|0084|84(?=\d{9,10}$))(?:\+?84(?=\d{9,10}$))?0?(\d+)$/;
+
+/** Bỏ khoảng trắng, dấu chấm, gạch nối, ngoặc và đổi mã quốc gia về số 0 đầu: `+84 789 441 629` thành `0789441629`. */
+export function normalizePhone(value) {
+  const compact = value.replace(/[\s.()-]/g, '');
+  const match = COUNTRY_CODE_PATTERN.exec(compact);
+  return match ? `0${match[1]}` : compact;
+}
+
+/** Số điện thoại Việt Nam, nhận cả dạng có dấu cách hoặc `+84`; kết quả luôn là `0` theo sau 9–10 chữ số. */
 export const phoneSchema = z
   .string({ error: 'Số điện thoại phải là chuỗi ký tự' })
-  .trim()
-  .regex(/^(?:\+84|0)\d{9,10}$/, 'Số điện thoại không hợp lệ');
+  .overwrite(normalizePhone)
+  .refine((value) => /^0\d{9,10}$/.test(value), 'Số điện thoại không hợp lệ');
 
 /**
  * Body của `POST /api/v1/auth/register`. Trường lạ (ví dụ `role`) bị loại bỏ,
@@ -63,6 +76,15 @@ export const loginBodySchema = z.object({
     .refine((value) => byteLength(value) <= PASSWORD_MAX_BYTES, `Mật khẩu tối đa ${PASSWORD_MAX_BYTES} byte`),
 });
 
+/** Body của `POST /api/v1/auth/google`: mã ủy quyền OAuth 2.0 trả về từ Google Identity Services. */
+export const googleLoginBodySchema = z.object({
+  code: z
+    .string({ error: 'Mã xác thực Google là bắt buộc' })
+    .trim()
+    .min(1, 'Mã xác thực Google là bắt buộc')
+    .max(2048, 'Mã xác thực Google không hợp lệ'),
+});
+
 /** Body của `POST /api/v1/auth/resend-verification`: email của tài khoản cần gửi lại liên kết xác thực. */
 export const resendVerificationBodySchema = z.object({ email: emailSchema });
 
@@ -80,6 +102,48 @@ export const updateProfileBodySchema = z
   })
   .refine((body) => body.fullName !== undefined || body.phone !== undefined, 'Cần ít nhất một trường để cập nhật');
 
+/** Độ dài tối đa của data URL ảnh đại diện, nằm dưới giới hạn body JSON 100kb của Core API. */
+export const AVATAR_MAX_LENGTH = 80_000;
+
+/** Phần đầu (base64) của file ảnh thật, để không nhận dữ liệu khác được gắn nhãn là ảnh. */
+const AVATAR_SIGNATURES = { jpeg: /^\/9j\//, png: /^iVBORw0KGgo/, webp: /^UklGR.{6}XRUJQ/ };
+
+function isAvatarDataUrl(value) {
+  const match = /^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/]+={0,2})$/.exec(value);
+  return match !== null && AVATAR_SIGNATURES[match[1]].test(match[2]);
+}
+
+/** Body của `PUT /api/v1/auth/me/avatar`: ảnh JPEG, PNG hoặc WebP đã thu nhỏ, dạng data URL base64. */
+export const updateAvatarBodySchema = z.object({
+  image: z
+    .string({ error: 'Vui lòng chọn ảnh' })
+    .max(AVATAR_MAX_LENGTH, 'Ảnh quá lớn')
+    .refine(isAvatarDataUrl, 'Chỉ nhận ảnh JPG, PNG hoặc WebP'),
+});
+
+const currentPasswordSchema = loginBodySchema.shape.password;
+const googleCodeSchema = googleLoginBodySchema.shape.code;
+
+/** Body của `PUT /api/v1/auth/me/password`. Tài khoản chưa có mật khẩu xác nhận bằng `googleCode`. */
+export const changePasswordBodySchema = z
+  .object({
+    currentPassword: currentPasswordSchema.optional(),
+    googleCode: googleCodeSchema.optional(),
+    newPassword: passwordSchema,
+  })
+  .refine((body) => body.currentPassword !== undefined || body.googleCode !== undefined, {
+    path: ['currentPassword'],
+    message: 'Vui lòng nhập mật khẩu hiện tại',
+  });
+
+/** Body của `DELETE /api/v1/auth/me`: phải xác nhận lại bằng mật khẩu hoặc Google. */
+export const deleteAccountBodySchema = z
+  .object({ password: currentPasswordSchema.optional(), googleCode: googleCodeSchema.optional() })
+  .refine((body) => body.password !== undefined || body.googleCode !== undefined, {
+    path: ['password'],
+    message: 'Vui lòng nhập mật khẩu',
+  });
+
 /** Refresh token gốc trong cookie: 32 byte ngẫu nhiên mã hóa base64url (đúng 43 ký tự). */
 export const refreshTokenSchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/, 'Refresh token không hợp lệ');
 
@@ -90,13 +154,4 @@ export const verifyEmailBodySchema = z.object({
     .trim()
     .min(1, 'Mã xác thực là bắt buộc')
     .max(256, 'Mã xác thực không hợp lệ'),
-});
-
-/** Body của `POST /api/v1/auth/google`: mã ủy quyền OAuth 2.0 trả về từ Google Identity Services. */
-export const googleLoginBodySchema = z.object({
-  code: z
-    .string({ error: 'Mã xác thực Google là bắt buộc' })
-    .trim()
-    .min(1, 'Mã xác thực Google là bắt buộc')
-    .max(2048, 'Mã xác thực Google không hợp lệ'),
 });
