@@ -96,17 +96,15 @@ export function createApp({
     app.use('/api/v1/payments', createPaymentsRouter({ paymentService, serviceAuth, checkoutTokens }));
     if (paymentProvider === 'sepay' && sepayGateway) {
       app.use('/api/v1/webhooks/sepay', createSepayWebhookRouter({ paymentService, sepayGateway, logger }));
-      if (enableMockCheckout) {
-        app.use(
-          '/checkout',
-          createSepayCheckoutRouter({
-            paymentService,
-            checkoutTokens,
-            sepayGateway,
-            webAppUrl,
-          }),
-        );
-      }
+      app.use(
+        '/checkout',
+        createSepayCheckoutRouter({
+          paymentService,
+          checkoutTokens,
+          sepayGateway,
+          webAppUrl,
+        }),
+      );
     } else if (enableMockCheckout) {
       app.use('/checkout', createMockCheckoutRouter({ paymentService, checkoutTokens }));
     }

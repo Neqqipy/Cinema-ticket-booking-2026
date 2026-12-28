@@ -46,7 +46,8 @@ const sepayGateway =
       })
     : undefined;
 
-// Production (Cloud) không công khai /openapi.json của dịch vụ nội bộ.
+// Production (Cloud) không công khai /openapi.json và mặc định tắt mock-checkout trừ khi bật rõ ENABLE_MOCK_CHECKOUT=true.
+const enableMockCheckout = env.ENABLE_MOCK_CHECKOUT ?? env.NODE_ENV !== 'production';
 const server = createApp({
   logger,
   paymentService,
@@ -54,20 +55,29 @@ const server = createApp({
   checkoutTokens,
   checkDatabase: () => db.raw('SELECT 1'),
   exposeOpenApi: env.NODE_ENV !== 'production',
+  enableMockCheckout,
   paymentProvider: env.PAYMENT_PROVIDER,
   sepayGateway,
   webAppUrl: env.WEB_APP_URL || 'http://localhost:5173',
 }).listen(env.PAYMENT_PORT, (err) => {
   if (err) throw err;
   logger.info(
-    { port: env.PAYMENT_PORT, nodeEnv: env.NODE_ENV, paymentProvider: env.PAYMENT_PROVIDER },
+    { port: env.PAYMENT_PORT, nodeEnv: env.NODE_ENV, paymentProvider: env.PAYMENT_PROVIDER, enableMockCheckout },
     `đang chạy tại http://localhost:${env.PAYMENT_PORT}`,
   );
 });
 
+const outboxRetryTimer = setInterval(() => {
+  webhookDispatcher.retryFailedDeliveries?.().catch((err) => {
+    logger.warn({ err: err?.message }, 'Lỗi chu kỳ quét gửi lại webhook thanh toán');
+  });
+}, 30_000);
+outboxRetryTimer.unref();
+
 /** Dừng nhận request mới rồi đóng pool CSDL khi `docker compose stop` gửi SIGTERM. */
 function shutdown(signal) {
   logger.info({ signal }, 'đang dừng dịch vụ');
+  clearInterval(outboxRetryTimer);
   server.close(() => db.destroy().finally(() => process.exit(0)));
 }
 process.once('SIGTERM', shutdown);

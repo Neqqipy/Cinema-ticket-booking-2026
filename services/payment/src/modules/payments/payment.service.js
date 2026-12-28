@@ -45,6 +45,7 @@ export function createPaymentService({
   generateProviderRef = defaultProviderRef,
   webhookDispatcher,
 }) {
+  const refundIdempotencyKeys = new Map();
   async function notifyWebhookSafely(transactionDto, eventType) {
     if (!webhookDispatcher) return;
     try {
@@ -168,12 +169,16 @@ export function createPaymentService({
      * Lưu ý: `reason` chỉ được ghi vào log JSON (`pino`) để truy vết, không lưu thành cột trong `payment_transactions`.
      */
     async refund(id, { reason, idempotencyKey } = {}) {
+      const normalizedKey = typeof idempotencyKey === 'string' ? idempotencyKey.trim() : '';
       const updated = await db.transaction(async (trx) => {
         const existing = await trx('payment_transactions').where({ id }).forUpdate().first(PAYMENT_COLUMNS);
         if (!existing) {
           throw paymentNotFound();
         }
         if (existing.status === 'refunded') {
+          if (normalizedKey && refundIdempotencyKeys.get(id) === normalizedKey) {
+            return existing;
+          }
           throw new HttpError(409, 'PAYMENT_ALREADY_REFUNDED', 'Giao dịch này đã được hoàn tiền trước đó');
         }
         if (existing.status !== 'succeeded') {
@@ -188,6 +193,9 @@ export function createPaymentService({
           .where({ id })
           .update({ status: 'refunded', refunded_at: now() })
           .returning(PAYMENT_COLUMNS);
+        if (normalizedKey) {
+          refundIdempotencyKeys.set(id, normalizedKey);
+        }
         return row;
       });
 
@@ -307,7 +315,12 @@ export function createPaymentService({
         });
 
         const dto = toPaymentDto(result.row);
-        const eventType = outcome === 'succeeded' ? 'payment.succeeded' : 'payment.failed';
+        const eventType =
+          dto.status === 'succeeded'
+            ? 'payment.succeeded'
+            : dto.status === 'refunded'
+              ? 'payment.refunded'
+              : 'payment.failed';
 
         if (!result.idempotent) {
           getLogger(logger)?.info(
@@ -354,6 +367,12 @@ export function createPaymentService({
           (err.constraint === 'uq_payment_transactions_succeeded_booking' ||
             err.constraint === 'uq_payment_transactions_provider_ref')
         ) {
+          if (err.constraint === 'uq_payment_transactions_provider_ref' && providerRef) {
+            const byRef = await db('payment_transactions').where({ provider_ref: providerRef }).first(PAYMENT_COLUMNS);
+            if (!byRef || byRef.booking_code !== bookingCode) {
+              throw providerRefConflict();
+            }
+          }
           const existing = await db('payment_transactions')
             .where({ booking_code: bookingCode, status: 'succeeded' })
             .first(PAYMENT_COLUMNS);
@@ -373,7 +392,12 @@ export function createPaymentService({
               );
               return { transaction: dto, idempotent: true, duplicatePayment: true };
             }
-            const eventType = outcome === 'succeeded' ? 'payment.succeeded' : 'payment.failed';
+            const eventType =
+              dto.status === 'succeeded'
+                ? 'payment.succeeded'
+                : dto.status === 'refunded'
+                  ? 'payment.refunded'
+                  : 'payment.failed';
             await ensureCoreWebhookDelivered(dto, eventType);
             return { transaction: dto, idempotent: true };
           }

@@ -21,9 +21,9 @@ export const sepayBankWebhookPayloadSchema = z
     content: z.string().trim().default(''),
     transferType: z.enum(['in', 'out']),
     transferAmount: z
-      .union([z.number(), z.string()])
+      .union([z.number(), z.string().trim().min(1, 'Số tiền transferAmount không được rỗng')])
       .transform((val) => Number(val))
-      .refine((val) => Number.isFinite(val) && val >= 0, 'Số tiền transferAmount không hợp lệ'),
+      .refine((val) => Number.isInteger(val) && val >= 0, 'Số tiền transferAmount phải là số nguyên không âm'),
     referenceCode: z.string().trim().nullable().optional(),
     description: z.string().trim().nullable().optional(),
   })
@@ -61,10 +61,10 @@ export function parseInvoiceNumber(invoiceNumber) {
 export function extractInvoiceFromTransfer({ code, content }) {
   const candidates = [code, content].filter(Boolean).map((v) => String(v).trim());
   for (const text of candidates) {
-    const realMatch = REAL_BOOKING_CODE_RE.exec(text);
-    if (realMatch) return `CVN-${realMatch[1].toUpperCase()}`;
     const seedMatch = SEED_BOOKING_CODE_RE.exec(text);
     if (seedMatch) return `CVN-${seedMatch[1]}-${seedMatch[2].toUpperCase()}`;
+    const realMatch = REAL_BOOKING_CODE_RE.exec(text);
+    if (realMatch) return `CVN-${realMatch[1].toUpperCase()}`;
   }
   return '';
 }

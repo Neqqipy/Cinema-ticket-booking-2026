@@ -41,132 +41,197 @@ export function createWebhookDispatcher({
   now = () => new Date(),
   generateEventId = defaultEventId,
 }) {
-  return {
-    async dispatch({ transaction, eventType }) {
-      const lookupQuery = db('webhook_deliveries').where({ transaction_id: transaction.id, event_type: eventType });
-      const existingDelivery =
-        typeof lookupQuery?.orderBy === 'function'
-          ? await lookupQuery
-              .orderBy('created_at', 'desc')
-              .first(['id', 'event_id', 'attempts', 'http_status', 'delivered_at'])
-          : null;
+  async function loadExistingDelivery(transactionId, eventType) {
+    const lookupQuery = db('webhook_deliveries').where({ transaction_id: transactionId, event_type: eventType });
+    return typeof lookupQuery?.orderBy === 'function'
+      ? lookupQuery.orderBy('created_at', 'desc').first(['id', 'event_id', 'attempts', 'http_status', 'delivered_at'])
+      : null;
+  }
 
-      if (existingDelivery?.delivered_at) {
-        return {
-          deliveryId: existingDelivery.id,
-          eventId: existingDelivery.event_id,
-          eventType,
-          delivered: true,
-          attempts: Number(existingDelivery.attempts) || 0,
-          httpStatus: existingDelivery.http_status ?? 200,
-        };
-      }
+  async function dispatch({ transaction, eventType }) {
+    const existingDelivery = await loadExistingDelivery(transaction.id, eventType);
 
-      const eventId = existingDelivery?.event_id ?? generateEventId();
-      const occurredAt = now();
-
-      const payload = {
-        eventId,
+    if (existingDelivery?.delivered_at) {
+      return {
+        deliveryId: existingDelivery.id,
+        eventId: existingDelivery.event_id,
         eventType,
-        transactionId: transaction.id,
-        bookingCode: transaction.bookingCode,
-        amountVnd: transaction.amountVnd,
-        providerRef: transaction.providerRef ?? null,
-        occurredAt: occurredAt.toISOString(),
+        delivered: true,
+        attempts: Number(existingDelivery.attempts) || 0,
+        httpStatus: existingDelivery.http_status ?? 200,
       };
-      const rawBody = Buffer.from(JSON.stringify(payload), 'utf8');
+    }
 
-      let delivery = existingDelivery;
-      const priorAttempts = Number(existingDelivery?.attempts) || 0;
-      if (!delivery) {
+    const generatedEventId = existingDelivery?.event_id ?? generateEventId();
+    let delivery = existingDelivery;
+    let priorAttempts = Number(existingDelivery?.attempts) || 0;
+
+    if (!delivery) {
+      try {
         const [inserted] = await db('webhook_deliveries')
           .insert({
-            event_id: eventId,
+            event_id: generatedEventId,
             transaction_id: transaction.id,
             event_type: eventType,
             attempts: 0,
           })
           .returning(['id', 'event_id']);
         delivery = inserted;
+      } catch (err) {
+        if (err?.code === '23505') {
+          const raced = await loadExistingDelivery(transaction.id, eventType);
+          if (raced?.delivered_at) {
+            return {
+              deliveryId: raced.id,
+              eventId: raced.event_id,
+              eventType,
+              delivered: true,
+              attempts: Number(raced.attempts) || 0,
+              httpStatus: raced.http_status ?? 200,
+            };
+          }
+          if (raced) {
+            delivery = raced;
+            priorAttempts = Number(raced.attempts) || 0;
+          } else {
+            throw err;
+          }
+        } else {
+          throw err;
+        }
       }
+    }
 
-      let lastHttpStatus = null;
-      let delivered = false;
-      let attempts = priorAttempts;
+    const eventId = delivery?.event_id ?? generatedEventId;
+    const occurredAt = now();
 
-      for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
-        attempts = priorAttempts + attempt;
-        const attemptTime = now();
-        const timestamp = String(Math.floor(attemptTime.getTime() / 1000));
-        const signature = signWebhookPayload({ secret, timestamp, rawBody });
+    const payload = {
+      eventId,
+      eventType,
+      transactionId: transaction.id,
+      bookingCode: transaction.bookingCode,
+      amountVnd: transaction.amountVnd,
+      providerRef: transaction.providerRef ?? null,
+      occurredAt: occurredAt.toISOString(),
+    };
+    const rawBody = Buffer.from(JSON.stringify(payload), 'utf8');
 
-        try {
-          const response = await fetchImpl(targetUrl, {
-            method: 'POST',
-            headers: {
-              'content-type': 'application/json',
-              [WEBHOOK_HEADERS.EVENT_ID]: eventId,
-              [WEBHOOK_HEADERS.TIMESTAMP]: timestamp,
-              [WEBHOOK_HEADERS.SIGNATURE]: signature,
-            },
-            body: rawBody,
-            signal: AbortSignal.timeout(timeoutMs),
+    const atomicIncrementAttempts = () => (typeof db.raw === 'function' ? db.raw('attempts + 1') : undefined);
+
+    let lastHttpStatus = null;
+    let delivered = false;
+    let attempts = priorAttempts;
+
+    for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+      attempts = priorAttempts + attempt;
+      const attemptTime = now();
+      const timestamp = String(Math.floor(attemptTime.getTime() / 1000));
+      const signature = signWebhookPayload({ secret, timestamp, rawBody });
+
+      try {
+        const response = await fetchImpl(targetUrl, {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            [WEBHOOK_HEADERS.EVENT_ID]: eventId,
+            [WEBHOOK_HEADERS.TIMESTAMP]: timestamp,
+            [WEBHOOK_HEADERS.SIGNATURE]: signature,
+          },
+          body: rawBody,
+          signal: AbortSignal.timeout(timeoutMs),
+        });
+
+        await response.body?.cancel?.().catch(() => {});
+
+        lastHttpStatus = response.status;
+        const isSuccess = response.status >= 200 && response.status < 300;
+
+        await db('webhook_deliveries')
+          .where({ id: delivery.id })
+          .update({
+            attempts: atomicIncrementAttempts() ?? attempts,
+            http_status: response.status,
+            last_attempt_at: attemptTime,
+            ...(isSuccess ? { delivered_at: attemptTime } : {}),
           });
 
-          lastHttpStatus = response.status;
-          const isSuccess = response.status >= 200 && response.status < 300;
+        if (isSuccess) {
+          delivered = true;
+          getLogger(logger)?.info(
+            { eventId, eventType, transactionId: transaction.id, httpStatus: response.status, attempts },
+            'Đã gửi webhook thanh toán thành công',
+          );
+          break;
+        }
 
-          await db('webhook_deliveries')
-            .where({ id: delivery.id })
-            .update({
-              attempts,
-              http_status: response.status,
-              last_attempt_at: attemptTime,
-              ...(isSuccess ? { delivered_at: attemptTime } : {}),
-            });
-
-          if (isSuccess) {
-            delivered = true;
-            getLogger(logger)?.info(
-              { eventId, eventType, transactionId: transaction.id, httpStatus: response.status, attempts },
-              'Đã gửi webhook thanh toán thành công',
-            );
-            break;
-          }
-
-          // Không retry các lỗi 4xx (client/signature/validation error)
-          if (response.status < 500) {
-            getLogger(logger)?.warn(
-              { eventId, eventType, transactionId: transaction.id, httpStatus: response.status, attempts },
-              'Core API từ chối webhook thanh toán (4xx)',
-            );
-            break;
-          }
-        } catch (err) {
-          lastHttpStatus = null;
-          await db('webhook_deliveries').where({ id: delivery.id }).update({
-            attempts,
+        // Không retry các lỗi 4xx (client/signature/validation error)
+        if (response.status < 500) {
+          getLogger(logger)?.warn(
+            { eventId, eventType, transactionId: transaction.id, httpStatus: response.status, attempts },
+            'Core API từ chối webhook thanh toán (4xx)',
+          );
+          break;
+        }
+      } catch (err) {
+        lastHttpStatus = null;
+        await db('webhook_deliveries')
+          .where({ id: delivery.id })
+          .update({
+            attempts: atomicIncrementAttempts() ?? attempts,
+            http_status: null,
             last_attempt_at: attemptTime,
           });
-          getLogger(logger)?.warn(
-            { eventId, eventType, transactionId: transaction.id, attempts, err: err?.message },
-            'Lỗi mạng khi gửi webhook thanh toán',
-          );
-        }
-
-        if (attempt < maxAttempts) {
-          await sleep(retryDelayMs * attempt);
-        }
+        getLogger(logger)?.warn(
+          { eventId, eventType, transactionId: transaction.id, attempts, err: err?.message },
+          'Lỗi mạng khi gửi webhook thanh toán',
+        );
       }
 
-      return {
-        deliveryId: delivery.id,
-        eventId,
-        eventType,
-        delivered,
-        attempts,
-        httpStatus: lastHttpStatus,
-      };
-    },
+      if (attempt < maxAttempts) {
+        await sleep(retryDelayMs * attempt);
+      }
+    }
+
+    return {
+      deliveryId: delivery.id,
+      eventId,
+      eventType,
+      delivered,
+      attempts,
+      httpStatus: lastHttpStatus,
+    };
+  }
+
+  async function retryFailedDeliveries({ limit = 5, maxTotalAttempts = 10 } = {}) {
+    const query = db('webhook_deliveries as d');
+    if (typeof query?.join !== 'function') return 0;
+    const rows = await query
+      .join('payment_transactions as t', 't.id', 'd.transaction_id')
+      .whereNull('d.delivered_at')
+      .andWhere('d.attempts', '<', maxTotalAttempts)
+      .andWhere((qb) => qb.whereNull('d.http_status').orWhere('d.http_status', '>=', 500))
+      .orderBy('d.last_attempt_at', 'asc')
+      .limit(limit)
+      .select('d.event_type', 't.id', 't.booking_code', 't.amount_vnd', 't.provider_ref');
+
+    let retried = 0;
+    for (const row of rows) {
+      await dispatch({
+        transaction: {
+          id: row.id,
+          bookingCode: row.booking_code,
+          amountVnd: Number(row.amount_vnd),
+          providerRef: row.provider_ref ?? null,
+        },
+        eventType: row.event_type,
+      });
+      retried += 1;
+    }
+    return retried;
+  }
+
+  return {
+    dispatch,
+    retryFailedDeliveries,
   };
 }
