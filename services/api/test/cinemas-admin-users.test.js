@@ -409,4 +409,52 @@ describe('Issue #12 — API CRUD Cụm rạp và Quản lý người dùng (Supe
       code: 'USER_NOT_FOUND',
     });
   });
+
+  it('adminUsersService.list sắp xếp vai trò theo cấp bậc admin -> manager -> staff -> customer', async () => {
+    const orderByRawCalls = [];
+    const orderByCalls = [];
+    const countQuery = {
+      count: vi.fn().mockResolvedValue([{ count: '0' }]),
+    };
+    const dataQuery = {
+      select: vi.fn().mockReturnThis(),
+      orderByRaw: vi.fn((sql) => {
+        orderByRawCalls.push(sql);
+        return dataQuery;
+      }),
+      orderBy: vi.fn((col, dir) => {
+        orderByCalls.push([col, dir]);
+        return dataQuery;
+      }),
+      limit: vi.fn().mockReturnThis(),
+      offset: vi.fn().mockResolvedValue([]),
+    };
+    const baseQuery = {
+      where: vi.fn().mockReturnThis(),
+      whereNotNull: vi.fn().mockReturnThis(),
+      whereNull: vi.fn().mockReturnThis(),
+      clone: vi
+        .fn()
+        .mockReturnValueOnce(countQuery)
+        .mockReturnValueOnce(dataQuery)
+        .mockReturnValueOnce(countQuery)
+        .mockReturnValueOnce(dataQuery),
+    };
+    const dbMock = vi.fn(() => baseQuery);
+    const adminUsersService = createAdminUsersService({ db: dbMock });
+
+    await adminUsersService.list({ sort: 'role' });
+    await adminUsersService.list({ sort: '-role' });
+
+    expect(orderByRawCalls).toEqual([
+      "CASE role WHEN 'admin' THEN 1 WHEN 'manager' THEN 2 WHEN 'staff' THEN 3 WHEN 'customer' THEN 4 ELSE 5 END asc",
+      "CASE role WHEN 'admin' THEN 1 WHEN 'manager' THEN 2 WHEN 'staff' THEN 3 WHEN 'customer' THEN 4 ELSE 5 END desc",
+    ]);
+    expect(orderByCalls).toEqual([
+      ['created_at', 'desc'],
+      ['id', 'asc'],
+      ['created_at', 'desc'],
+      ['id', 'asc'],
+    ]);
+  });
 });
