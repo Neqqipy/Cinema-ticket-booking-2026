@@ -313,9 +313,11 @@ export function AnalyticsDashboardView({ heading, subtitle, allowCinemaFilter = 
                 }}
                 pagination={{
                   page: moviePage,
-                  pageSize: 5,
+                  pageSize: movieTableState.state.pageSize,
+                  pageSizeOptions: MOVIE_PAGE_SIZE_OPTIONS,
                   totalItems: totalMovies,
                   onPageChange: movieTableState.setPage,
+                  onPageSizeChange: movieTableState.setPageSize,
                   showSummary: false,
                   showPageSize: false,
                   hideWhenSinglePage: true,

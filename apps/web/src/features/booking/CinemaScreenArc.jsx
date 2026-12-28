@@ -1,3 +1,4 @@
+import { useId } from 'react';
 import { cn } from '@/lib/utils';
 
 const SCREEN_CONFIGS = {
@@ -34,9 +35,10 @@ const SCREEN_CONFIGS = {
  * Màn hình chiếu dạng cong mô phỏng rạp chiếu phim thực tế (2D / 3D / IMAX).
  */
 export function CinemaScreenArc({ format = '2D', className }) {
+  const uniqueId = useId();
   const normalized = String(format || '2D').toUpperCase();
   const config = SCREEN_CONFIGS[normalized] ?? SCREEN_CONFIGS['2D'];
-  const gradientId = `cinema-screen-glow-${normalized.toLowerCase()}`;
+  const gradientId = `cinema-screen-glow-${normalized.toLowerCase()}-${uniqueId.replace(/:/g, '')}`;
 
   return (
     <div className={cn('mx-auto w-full select-none', className)}>
