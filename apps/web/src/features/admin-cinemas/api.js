@@ -66,7 +66,7 @@ export function fetchSeatMatrix(auditoriumId, signal) {
 }
 
 export function replaceSeatLayout(auditoriumId, payload) {
-  return apiRequest(`/auditoriums/${encodeURIComponent(auditoriumId)}/seats`, {
+  return apiRequest(`/auditoriums/${encodeURIComponent(auditoriumId)}/seats/layout`, {
     method: 'PUT',
     body: payload,
   });

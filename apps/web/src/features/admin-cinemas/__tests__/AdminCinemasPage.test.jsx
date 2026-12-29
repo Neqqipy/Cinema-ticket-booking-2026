@@ -185,7 +185,7 @@ describe('AdminCinemasPage', () => {
         });
       }
 
-      if (url.pathname.endsWith('/seats') && method === 'PUT') {
+      if (url.pathname.endsWith('/seats/layout') && method === 'PUT') {
         seatsDb = body.seats.map((s, idx) => ({
           id: `33333333-3333-4333-8333-3333333333${String(idx + 1).padStart(2, '0')}`,
           auditoriumId: AUDITORIUM_1.id,
